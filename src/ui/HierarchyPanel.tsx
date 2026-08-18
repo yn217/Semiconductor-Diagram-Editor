@@ -31,9 +31,15 @@ const MODES: { value: ModulePresentationMode; label: string }[] = [
 
 export interface HierarchyPanelProps {
   model: SemanticModel;
-  /** 図の起点 Module。ドリルダウン中は topModule と異なる。 */
+  /**
+   * 図の起点を示すInstance path。
+   * - undefined: topModuleが起点
+   * - "soc_top": top内のu_coreインスタンスの先のcoreモジュール
+   * - "soc_top/u_core/u_dma": さらに下の層へ
+   */
   rootModule: string;
-  onDrillDown: (moduleName: string) => void;
+  /** instance path形式で呼び出し。 */
+  onDrillDown: (instancePath: string) => void;
   /** 階層ドリルダウンの Back/Forward (仕様書 §5.1 階層GUI拡張)。 */
   canGoBack: boolean;
   canGoForward: boolean;
@@ -41,10 +47,10 @@ export interface HierarchyPanelProps {
   onGoForward: () => void;
   /** 構造上の親モジュールへ移動。top module のときは無操作。 */
   onParent: () => void;
-  /** Focus (subtree filter) の状態。undefined のとき全体表示。 */
+  /** Focus (subtree filter) の状態。instance path形式。undefined のとき全体表示。 */
   focusRoot: string | undefined;
-  /** Focus の設定/解除。 */
-  onSetFocus: (moduleName: string | undefined) => void;
+  /** Focus の設定/解除。instance path形式で受け取る。 */
+  onSetFocus: (instancePath: string | undefined) => void;
   presentationOverrides: Record<string, string>;
   onPresentationChange: (symbolId: string, mode: ModulePresentationMode) => void;
   selection?: ReadonlySet<string>;
@@ -53,11 +59,37 @@ export interface HierarchyPanelProps {
 
 export function HierarchyPanel(props: HierarchyPanelProps) {
   const { model, rootModule, focusRoot } = props;
-  const root = model.modules.get(rootModule);
+
+  /**
+   * Instance pathをモジュール定義に解決する。
+   * "soc_top/u_core/u_dma" → その最後のモジュール定義を返す
+   */
+  const resolveModuleFromInstancePath = (path: string): ModuleModel | undefined => {
+    if (!path || path === model.topModule) return model.modules.get(model.topModule);
+
+    const segments = path.split('/');
+    let currentModuleName = model.topModule;
+
+    for (let i = 1; i < segments.length; i++) {
+      const instanceName = segments[i]!;
+      const module = model.modules.get(currentModuleName);
+      if (!module) break;
+
+      // symbolsByInstanceName があるなら使う (効率的)
+      const symbol = module.symbolsByInstanceName?.get(instanceName) ??
+        module.symbols.find((s) => s.instanceName === instanceName);
+
+      if (!symbol?.moduleName) break;
+      currentModuleName = symbol.moduleName;
+    }
+    return model.modules.get(currentModuleName);
+  };
+
+  const root = resolveModuleFromInstancePath(rootModule);
 
   // Focus が設定されているときは focusRoot のモジュールから開始
-  const displayRoot = focusRoot ? model.modules.get(focusRoot) : root;
-  const displayRootName = focusRoot ?? rootModule;
+  const displayRoot = focusRoot ? resolveModuleFromInstancePath(focusRoot) : root;
+  const displayRootPath = focusRoot ?? rootModule;
 
   // Current-hierarchy row への ref (auto-scroll 用)
   const currentHierarchyRef = useRef<HTMLDivElement | null>(null);
@@ -69,41 +101,37 @@ export function HierarchyPanel(props: HierarchyPanelProps) {
     }
   }, [rootModule]); // focusRoot は変わっても current hierarchy 行自体は変わらないので rootModule のみ
 
-  // Focus 対象: 選択中の instance id を Module 名へ解決する (selection は instance id の集合であり、
-  // Module 名そのものではない — Focus は Module 名を必要とするため、必ずここで解決する)
-  const resolveModuleNameFromInstanceId = (instanceId: string): string | undefined => {
-    for (const m of model.modules.values()) {
-      for (const symbol of m.symbols) {
-        if (symbol.id === instanceId && symbol.moduleName) {
-          return symbol.moduleName;
-        }
-      }
-    }
-    return undefined;
-  };
-  const selectedIds = props.selection ? Array.from(props.selection) : [];
-  const firstSelectedModule =
-    selectedIds.length > 0 ? resolveModuleNameFromInstanceId(selectedIds[0]!) : undefined;
-
-  // Breadcrumb: focus root の path を計算
-  const focusBreadcrumbPath: string[] = [];
-  if (focusRoot && focusRoot !== model.topModule) {
-    // Focus root から top module まで遡る
-    const buildPath = (moduleName: string): string[] => {
-      if (moduleName === model.topModule) return [model.topModule];
-      // moduleName を child として持つ親を探す
-      for (const [parentName, parentModule] of model.modules) {
-        if (parentName === moduleName) continue;
-        for (const symbol of parentModule.symbols) {
-          if (symbol.moduleName === moduleName) {
-            return [...buildPath(parentName), moduleName];
+  /**
+   * Focus 対象: 選択中の instance id から Instance path を構築する。
+   * 現在の rootModule を起点に、そのモジュール定義配下を DFS して instanceId を探し、
+   * 実際に辿った instance name の連なりとして絶対 path (top からの path) を組み立てる。
+   * bare moduleName を返すと `resolveModuleFromInstancePath` がそれを path として
+   * 誤解釈し (スラッシュが無いので即 topModule に解決してしまう)、Focus が全体表示に
+   * 化けてしまうため、必ず正しい path を組み立てて返すこと。
+   */
+  const resolveInstancePathFromInstanceId = (instanceId: string): string | undefined => {
+    const rootDef = resolveModuleFromInstancePath(rootModule);
+    if (!rootDef) return undefined;
+    const search = (mod: ModuleModel, path: string, seen: ReadonlySet<string>): string | undefined => {
+      if (seen.has(mod.name)) return undefined;
+      const nextSeen = new Set(seen).add(mod.name);
+      for (const symbol of mod.symbols) {
+        if (symbol.id === instanceId) return `${path}/${symbol.instanceName}`;
+        if (symbol.moduleName) {
+          const child = model.modules.get(symbol.moduleName);
+          if (child) {
+            const found = search(child, `${path}/${symbol.instanceName}`, nextSeen);
+            if (found) return found;
           }
         }
       }
-      return [moduleName];
+      return undefined;
     };
-    focusBreadcrumbPath.push(...buildPath(focusRoot));
-  }
+    return search(rootDef, rootModule, new Set());
+  };
+  const selectedIds = props.selection ? Array.from(props.selection) : [];
+  const firstSelectedInstancePath =
+    selectedIds.length > 0 ? resolveInstancePathFromInstanceId(selectedIds[0]!) : undefined;
 
   return (
     <section className="panel">
@@ -142,11 +170,11 @@ export function HierarchyPanel(props: HierarchyPanelProps) {
           <button
             type="button"
             onClick={() => {
-              if (firstSelectedModule && firstSelectedModule !== rootModule) {
-                props.onSetFocus(firstSelectedModule);
+              if (firstSelectedInstancePath && firstSelectedInstancePath !== rootModule) {
+                props.onSetFocus(firstSelectedInstancePath);
               }
             }}
-            disabled={!firstSelectedModule || firstSelectedModule === rootModule}
+            disabled={!firstSelectedInstancePath || firstSelectedInstancePath === rootModule}
             title="選択モジュールの subtree に絞る"
             className="hierarchy-panel__nav-btn"
           >
@@ -159,7 +187,7 @@ export function HierarchyPanel(props: HierarchyPanelProps) {
       {focusRoot && (
         <div className="hierarchy-panel__focus-header">
           <span className="hierarchy-panel__focus-label">
-            Focus: {focusBreadcrumbPath.length > 0 ? focusBreadcrumbPath.join(' > ') : focusRoot}
+            Focus: {focusRoot}
           </span>
           <button
             type="button"
@@ -169,6 +197,15 @@ export function HierarchyPanel(props: HierarchyPanelProps) {
           >
             ✕
           </button>
+        </div>
+      )}
+
+      {/* Current hierarchy indicator when focus hides it */}
+      {focusRoot && focusRoot !== rootModule && (
+        <div className="hierarchy-panel__current-indicator">
+          <span className="hierarchy-panel__current-label">
+            Current: {rootModule}
+          </span>
         </div>
       )}
 
@@ -187,14 +224,15 @@ export function HierarchyPanel(props: HierarchyPanelProps) {
         </button>
       )}
 
-      {!displayRoot && <p className="app__note">Module "{displayRootName}" が解決できない。</p>}
+      {!displayRoot && <p className="app__note">Module "{displayRootPath}" が解決できない。</p>}
       {displayRoot && (
         <ModuleNode
           module={displayRoot}
           depth={0}
           seen={new Set()}
           currentHierarchyRef={currentHierarchyRef}
-          isCurrent={displayRootName === rootModule}
+          instancePath={displayRootPath}
+          currentHierarchyPath={rootModule}
           {...props}
         />
       )}
@@ -209,7 +247,8 @@ function ModuleNode({
   instanceName,
   instanceId,
   currentHierarchyRef,
-  isCurrent,
+  instancePath,
+  currentHierarchyPath,
   ...props
 }: HierarchyPanelProps & {
   module: ModuleModel;
@@ -220,23 +259,26 @@ function ModuleNode({
   instanceId?: string;
   /** Ref to attach to current-hierarchy row for auto-scroll */
   currentHierarchyRef: React.MutableRefObject<HTMLDivElement | null>;
-  /** Whether this node represents the current hierarchy root */
-  isCurrent: boolean;
+  /** This node's instance path (e.g., "soc_top/u_core") */
+  instancePath: string;
+  /** Current hierarchy path passed down for comparison */
+  currentHierarchyPath: string;
 }) {
   const nextSeen = new Set(seen).add(module.name);
   const selected = instanceId !== undefined && (props.selection?.has(instanceId) ?? false);
-  const isCurrentRow = isCurrent && !instanceName; // Only top-level, not instances
+  // current hierarchy は instance path で比較する
+  const isCurrentRow = instancePath === currentHierarchyPath;
 
   const headerProps = instanceId
     ? {
         // Instance: Single Click = 選択、Double Click = 階層へ入る (指示Aフェーズ6)
         onClick: (e: React.MouseEvent) => props.onSelect?.(instanceId, e.shiftKey || e.ctrlKey),
-        onDoubleClick: () => props.onDrillDown(module.name),
+        onDoubleClick: () => props.onDrillDown(instancePath),
         title: `${instanceName} : ${module.name} (ダブルクリックで階層へ入る)`,
       }
     : {
         // 最上位 (Instance ではない) はこれまでどおり Single Click で起点にする
-        onClick: () => props.onDrillDown(module.name),
+        onClick: () => props.onDrillDown(instancePath),
         title: `${module.name} を図の起点にする`,
       };
 
@@ -271,7 +313,8 @@ function ModuleNode({
           depth={depth + 1}
           seen={nextSeen}
           currentHierarchyRef={currentHierarchyRef}
-          isCurrent={false}
+          parentInstancePath={instancePath}
+          currentHierarchyPath={currentHierarchyPath}
           {...props}
         />
       ))}
@@ -284,14 +327,18 @@ function SymbolNode({
   depth,
   seen,
   currentHierarchyRef,
-  isCurrent,
+  parentInstancePath,
+  currentHierarchyPath,
   ...props
 }: HierarchyPanelProps & {
   symbol: SymbolModel;
   depth: number;
   seen: ReadonlySet<string>;
   currentHierarchyRef: React.MutableRefObject<HTMLDivElement | null>;
-  isCurrent: boolean;
+  /** Parent node's instance path */
+  parentInstancePath: string;
+  /** Current hierarchy path passed down for comparison */
+  currentHierarchyPath: string;
 }) {
   const child = symbol.moduleName ? props.model.modules.get(symbol.moduleName) : undefined;
   const mode = (props.presentationOverrides[symbol.id] ??
@@ -302,25 +349,20 @@ function SymbolNode({
   const showChildren = expandable && (mode === 'expanded' || mode === 'inline' || mode === 'expanded-depth');
   const selected = props.selection?.has(symbol.id) ?? false;
 
-  // Instance が current hierarchy になることはない (current hierarchy は Module で、Instance ではない)
-  const isCurrentRow = false;
-
-  let labelClasses = `tree__label${selected ? ' is-selected' : ''}`;
-  if (isCurrentRow) {
-    labelClasses += ' is-current-hierarchy';
-  }
+  // この symbol instance のパス
+  const childInstancePath = `${parentInstancePath}/${symbol.instanceName}`;
 
   return (
     <div className="tree__node" style={{ marginLeft: 14 }}>
-      <div className={labelClasses} ref={isCurrentRow ? currentHierarchyRef : null}>
+      <div className="tree__label">
         <span className="tree__icon tree__icon--instance" title={expandable ? 'Module Instance' : 'Symbol'}>
           {expandable ? '▭' : '▪'}
         </span>
         <button
           type="button"
-          className="tree__instance tree__instance--link"
+          className={`tree__instance tree__instance--link${selected ? ' is-selected' : ''}`}
           onClick={(e) => props.onSelect?.(symbol.id, e.shiftKey || e.ctrlKey)}
-          onDoubleClick={expandable ? () => props.onDrillDown(child!.name) : undefined}
+          onDoubleClick={expandable ? () => props.onDrillDown(childInstancePath) : undefined}
           title={expandable ? `${symbol.instanceName} : ${child!.name} (ダブルクリックで階層へ入る)` : symbol.instanceName}
         >
           {expandable && child ? `${symbol.instanceName} : ${child.name}` : symbol.instanceName}
@@ -364,7 +406,8 @@ function SymbolNode({
           instanceName={symbol.instanceName}
           instanceId={symbol.id}
           currentHierarchyRef={currentHierarchyRef}
-          isCurrent={child.name === props.rootModule}
+          instancePath={childInstancePath}
+          currentHierarchyPath={currentHierarchyPath}
           {...props}
         />
       )}

@@ -135,7 +135,7 @@ describe('updateStyle', () => {
       const baseText = 'symbol {\n  stroke: #333333;\n}\n\nnet {\n  stroke-width: 2;\n}\n';
       // 新しい stylesheet は 1つの rule だけ
       const newSheet = parseStylesheet('module {\n  fill: yellow;\n}\n');
-      const result = updateStyle(baseText, [{ op: 'replace-stylesheet', rules: newSheet.rules }]);
+      const result = updateStyle(baseText, [{ op: 'replace-stylesheet', rules: newSheet.rules, atConstraints: newSheet.atConstraints }]);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       // 古い rules は消える
@@ -149,7 +149,7 @@ describe('updateStyle', () => {
     it('replace-stylesheet は複数 rules を含める', () => {
       const baseText = 'symbol {\n  stroke: #333333;\n}\n';
       const newSheet = parseStylesheet('module {\n  fill: yellow;\n}\n\nnet {\n  stroke: red;\n}\n');
-      const result = updateStyle(baseText, [{ op: 'replace-stylesheet', rules: newSheet.rules }]);
+      const result = updateStyle(baseText, [{ op: 'replace-stylesheet', rules: newSheet.rules, atConstraints: newSheet.atConstraints }]);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.text).not.toContain('symbol');
@@ -160,7 +160,7 @@ describe('updateStyle', () => {
     it('replace-stylesheet は rule order を保つ', () => {
       const baseText = '';
       const newSheet = parseStylesheet('symbol {\n  x: 1;\n}\n\nnet {\n  y: 2;\n}\n\njunction {\n  z: 3;\n}\n');
-      const result = updateStyle(baseText, [{ op: 'replace-stylesheet', rules: newSheet.rules }]);
+      const result = updateStyle(baseText, [{ op: 'replace-stylesheet', rules: newSheet.rules, atConstraints: newSheet.atConstraints }]);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       // Verify all 3 rules are present in the output
@@ -176,6 +176,58 @@ describe('updateStyle', () => {
       const junctionIdx = result.text.indexOf('junction');
       expect(symbolIdx).toBeLessThan(netIdx);
       expect(netIdx).toBeLessThan(junctionIdx);
+    });
+
+    it('@constraint を削除する（削除されたものは含まない）', () => {
+      const baseText = '@constraint WIDTH_MIN {\n  min-width: 100;\n}\n\n@constraint HEIGHT_MIN {\n  min-height: 50;\n}\n';
+      const newSheet = parseStylesheet('@constraint WIDTH_MIN {\n  min-width: 100;\n}\n');
+      // 新しい sheet には HEIGHT_MIN が含まれていない
+      const result = updateStyle(baseText, [{ op: 'replace-stylesheet', rules: newSheet.rules, atConstraints: newSheet.atConstraints }]);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      // WIDTH_MIN は保持される
+      expect(result.text).toContain('@constraint WIDTH_MIN');
+      expect(result.text).toContain('min-width: 100;');
+      // HEIGHT_MIN は削除される
+      expect(result.text).not.toContain('HEIGHT_MIN');
+      expect(result.text).not.toContain('min-height: 50;');
+    });
+
+    it('@constraint と rules の両方を含める', () => {
+      const baseText = '';
+      const newSheet = parseStylesheet('symbol {\n  fill: blue;\n}\n\n@constraint LAYOUT_FIT {\n  layout-mode: fit-content;\n}\n');
+      const result = updateStyle(baseText, [{ op: 'replace-stylesheet', rules: newSheet.rules, atConstraints: newSheet.atConstraints }]);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.text).toContain('symbol');
+      expect(result.text).toContain('fill: blue;');
+      expect(result.text).toContain('@constraint LAYOUT_FIT');
+      expect(result.text).toContain('layout-mode: fit-content;');
+    });
+
+    it('rule と @constraint の順序を保つ', () => {
+      const baseText = '';
+      const newSheet = parseStylesheet('symbol {\n  a: 1;\n}\n\n@constraint C1 {\n  b: 2;\n}\n\nnet {\n  c: 3;\n}\n\n@constraint C2 {\n  d: 4;\n}\n');
+      const result = updateStyle(baseText, [{ op: 'replace-stylesheet', rules: newSheet.rules, atConstraints: newSheet.atConstraints }]);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      // すべてが present
+      expect(result.text).toContain('symbol');
+      expect(result.text).toContain('a: 1;');
+      expect(result.text).toContain('@constraint C1');
+      expect(result.text).toContain('b: 2;');
+      expect(result.text).toContain('net');
+      expect(result.text).toContain('c: 3;');
+      expect(result.text).toContain('@constraint C2');
+      expect(result.text).toContain('d: 4;');
+      // 順序を確認
+      const symbolIdx = result.text.indexOf('symbol');
+      const c1Idx = result.text.indexOf('@constraint C1');
+      const netIdx = result.text.indexOf('net');
+      const c2Idx = result.text.indexOf('@constraint C2');
+      expect(symbolIdx).toBeLessThan(c1Idx);
+      expect(c1Idx).toBeLessThan(netIdx);
+      expect(netIdx).toBeLessThan(c2Idx);
     });
   });
 

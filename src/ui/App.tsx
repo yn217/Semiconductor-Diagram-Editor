@@ -74,6 +74,13 @@ export function App() {
     past: (string | undefined)[];
     future: (string | undefined)[];
   }>({ current: undefined, past: [], future: [] });
+  /**
+   * Instance path形式での現在地。
+   * - undefined: topModuleを起点にする
+   * - "soc_top": topModuleの直下のモジュール
+   * - "soc_top/u_core": topModuleの下の u_core インスタンス内のモジュール
+   * - "soc_top/u_core/u_dma": さらに階層を下る
+   */
   const rootModule = drillNav.current;
   const setRootModule = useCallback((next: string | undefined) => {
     setDrillNav({ current: next, past: [], future: [] });
@@ -101,7 +108,7 @@ export function App() {
   const drillPast = drillNav.past;
   const drillFuture = drillNav.future;
 
-  // Focus root: subtree filter (新規, 完全に独立した状態)
+  // Focus root: subtree filter (新規, 完全に独立した状態) - パス形式
   const [focusRoot, setFocusRoot] = useState<string | undefined>(undefined);
 
   const [presentationOverrides, setPresentationOverrides] = useState<Record<string, string>>({});
@@ -124,6 +131,8 @@ export function App() {
   const [cssText, setCssText] = useState<string | undefined>(undefined);
   /** CSS エディタのパースエラー。 */
   const [cssParseErrors, setCssParseErrors] = useState<{ line: number; message: string }[]>([]);
+  /** CSS エディタのローカル編集フラグ。ユーザーの入力後、次のコミット値変更を無視するために使う (JsonEditor と同じパターン)。 */
+  const localCssRef = useRef(false);;
 
   const loaded = useDocumentStore((s) => s.loaded);
   const loading = useDocumentStore((s) => s.loading);
@@ -144,28 +153,66 @@ export function App() {
   const fileOverlay = useDocumentStore((s) => s.fileOverlay);
   const projectWorkspace = useProjectWorkspace();
 
+  /**
+   * Instance pathを module nameへ解決する。
+   * path="soc_top/u_core/u_dma" → その最終的なモジュール定義名を返す
+   * 裸のモジュール名 (e.g., "core") も受け取る場合があり、その場合はそのまま返す
+   */
+  const resolveModuleNameFromInstancePath = useCallback(
+    (path: string): string => {
+      if (!loaded) return path;
+      if (!path) return loaded.model.topModule;
+
+      const segments = path.split('/');
+
+      // 最初のセグメントがtopModuleでない場合、裸のモジュール名として返す
+      // (パスではなく、ProblemsPanel など他のソースから来た裸の名前)
+      if (segments.length === 1 && segments[0] !== loaded.model.topModule) {
+        return segments[0]!;
+      }
+
+      // topModuleからスタート
+      if (segments[0] !== loaded.model.topModule) {
+        return segments[0] ?? loaded.model.topModule;
+      }
+
+      let currentModuleName = loaded.model.topModule;
+
+      for (let i = 1; i < segments.length; i++) {
+        const instanceName = segments[i]!;
+        const module = loaded.model.modules.get(currentModuleName);
+        if (!module) break;
+
+        // symbolsByInstanceName がある場合はそれを使う (効率的)
+        const symbol = module.symbolsByInstanceName?.get(instanceName) ??
+          module.symbols.find((s) => s.instanceName === instanceName);
+
+        if (!symbol?.moduleName) break;
+        currentModuleName = symbol.moduleName;
+      }
+      return currentModuleName;
+    },
+    [loaded],
+  );
+
+  // layoutOptions に渡すrootModuleは常に bare module name である必要がある
+  // (layout.ts は model.modules.get(rootName) する)
+  const resolvedLayoutRootModule = rootModule ? resolveModuleNameFromInstancePath(rootModule) : undefined;
+
   const layoutOptions = useMemo(
-    () => ({ detailLevel, presentationOverrides, ...(rootModule ? { rootModule } : {}) }),
-    [detailLevel, presentationOverrides, rootModule],
+    () => ({ detailLevel, presentationOverrides, ...(resolvedLayoutRootModule ? { rootModule: resolvedLayoutRootModule } : {}) }),
+    [detailLevel, presentationOverrides, resolvedLayoutRootModule],
   );
   const diagram = useDiagramLayout(loaded, layoutOptions);
 
-  const effectiveRoot = rootModule ?? loaded?.model.topModule ?? '';
+  const effectiveRoot = resolvedLayoutRootModule ?? loaded?.model.topModule ?? '';
 
-  // 現在の hierarchy の親を取得する。Module の構造上の親を見つける
+  // 現在の hierarchy の親を取得する。Instance path から1つ上の階層へ戻る
   const goToParent = useCallback(() => {
     if (!loaded || !rootModule || rootModule === loaded.model.topModule) return;
-    // rootModule のインスタンスを持つ親モジュールを探す
-    for (const [moduleName, module] of loaded.model.modules) {
-      if (moduleName === rootModule) continue;
-      // このモジュール配下に rootModule が child として存在するか確認
-      for (const symbol of module.symbols) {
-        if (symbol.moduleName === rootModule) {
-          navigateRoot(moduleName);
-          return;
-        }
-      }
-    }
+    const segments = rootModule.split('/');
+    if (segments.length <= 1) return; // すでに最上位
+    navigateRoot(segments.slice(0, -1).join('/'));
   }, [loaded, rootModule, navigateRoot]);
 
   const contentRect = useMemo<Rect>(
@@ -386,6 +433,22 @@ export function App() {
     void load();
   }, [editorMode, isV2, styleFilePath, projectWorkspace.isFolderBacked]);
 
+  // CSS エディタのコミット値をファイルオーバーレイから同期する (JsonEditor と同じパターン)
+  // Undo/Redo 時にエディタを最新状態に保つ
+  useEffect(() => {
+    if (!isV2 || !styleFilePath) return;
+
+    if (localCssRef.current) {
+      localCssRef.current = false;
+      return;
+    }
+
+    const committedCss = fileOverlay[styleFilePath];
+    if (committedCss !== undefined && committedCss !== cssText) {
+      setCssText(committedCss);
+    }
+  }, [fileOverlay, styleFilePath, isV2, cssText]);
+
   /**
    * JSON/CSS エディタの編集をレイヤへ流す。
    * 解析できない途中状態では何もしない——打鍵ごとに図が消えるのを防ぐ。
@@ -396,6 +459,7 @@ export function App() {
         // CSS エディタの場合は parse errors を表示するだけで、自動適用はしない
         const sheet = parseStylesheet(text);
         setCssParseErrors(sheet.errors);
+        localCssRef.current = true;
         setCssText(text);
         return;
       }
@@ -693,7 +757,7 @@ export function App() {
                             }
                             setCssParseErrors([]);
                             // 追加/更新だけでなく削除も含め、編集後の stylesheet を丸ごと安全に置換する
-                            const ops: StyleUpdateOp[] = [{ op: 'replace-stylesheet', rules: sheet.rules }];
+                            const ops: StyleUpdateOp[] = [{ op: 'replace-stylesheet', rules: sheet.rules, atConstraints: sheet.atConstraints }];
                             await updateStyleAt('CSS 編集', ops);
                           }
                         : undefined
@@ -716,8 +780,8 @@ export function App() {
               {loaded && (
                 <HierarchyPanel
                   model={loaded.model}
-                  rootModule={effectiveRoot}
-                  onDrillDown={(m) => navigateRoot(m === loaded.model.topModule ? undefined : m)}
+                  rootModule={rootModule ?? loaded.model.topModule}
+                  onDrillDown={(instancePath) => navigateRoot(instancePath === loaded.model.topModule ? undefined : instancePath)}
                   canGoBack={drillPast.length > 0}
                   canGoForward={drillFuture.length > 0}
                   onGoBack={goBack}
@@ -760,7 +824,11 @@ export function App() {
                   issues={diagram.issues}
                   selection={selection}
                   onSelectEntity={selectAndReveal}
-                  onDrillDown={(m) => navigateRoot(m === loaded?.model.topModule ? undefined : m)}
+                  onDrillDown={(moduleName) => {
+                    // ProblemsPanel passes bare module names (not paths)
+                    // Convert bare module name to path or undefined
+                    navigateRoot(moduleName === loaded?.model.topModule ? undefined : moduleName);
+                  }}
                 />
               )}
             </aside>

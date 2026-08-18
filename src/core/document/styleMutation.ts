@@ -14,7 +14,7 @@
 
 import { parseStylesheet } from '../style/parser';
 import { serializeStylesheet } from '../style/serialize';
-import type { CompiledSelector, Declaration, Rule } from '../style/types';
+import type { AtConstraint, CompiledSelector, Declaration, Rule } from '../style/types';
 
 // ---------------------------------------------------------------- Style (diagram.css)
 
@@ -23,7 +23,7 @@ export type StyleUpdateOp =
   | { selector: string; declarations: Record<string, string> } // add/update rule
   | { op: 'remove-rule'; selector: string }
   | { op: 'remove-declaration'; selector: string; property: string }
-  | { op: 'replace-stylesheet'; rules: readonly Rule[] };
+  | { op: 'replace-stylesheet'; rules: readonly Rule[]; atConstraints: readonly AtConstraint[] };
 
 export type StyleMutationResult = { ok: true; text: string } | { ok: false; error: { message: string } };
 
@@ -44,11 +44,10 @@ export function updateStyle(baseText: string, ops: readonly StyleUpdateOp[]): St
 
   for (const op of ops) {
     if ('op' in op && op.op === 'replace-stylesheet') {
-      // 完全置換: @constraint は保持、rules は全置き換え
-      sheet.rules = (op.rules as Rule[]).map((rule, idx) => ({
-        ...rule,
-        order: idx,
-      }));
+      // 完全置換: rules と @constraint の両方を置き換える
+      // order 値は parse 時に保持されているため、そのまま使用する
+      sheet.rules = op.rules as Rule[];
+      sheet.atConstraints = op.atConstraints as AtConstraint[];
       continue;
     }
 

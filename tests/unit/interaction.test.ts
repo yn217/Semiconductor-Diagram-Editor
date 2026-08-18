@@ -5,7 +5,14 @@
  * 「Text 入力中に単キー Shortcut を奪わない」は明示的に検証する。
  */
 
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+
+import { describe, expect, it, vi } from 'vitest';
+import React from 'react';
+import { renderHook, act } from '@testing-library/react';
+
+import type { LayoutNode } from '../../src/core/layout/types';
+import { useCanvasInteraction } from '../../src/interaction/useCanvasInteraction';
 
 import {
   buildProfile,
@@ -377,35 +384,296 @@ describe('シンボルドラッグのプレビュー動作', () => {
   /**
    * ドラッグ移動時、ドキュメント状態は pointermove では変更されず、
    * pointerup でのみ確定されることを検証 (仕様書 phase 12)。
+   *
+   * 実際のフック動作を駆動するテスト。React Testing Library の renderHook + act で、
+   * 本物のハンドラを呼び出し、dragPreview 状態変化と onMoveSymbols コールバック
+   * の呼び出しを検証する。
    */
-  it('pointermove 中はドキュメント変更なし、dragPreview のみ更新', () => {
-    // ドラッグ中の pointermove イベントが発火されたと想定
-    // ユースケース: マウスを (100,100) から (150,120) へドラッグ (dx=50, dy=20)
 
-    // この状態では onMoveSymbols は呼ばれるべきではない（実装は dragPreview 更新のみ）
-    // dragPreview インターフェースの構造を検証
+  /**
+   * Mock SVG Element for testing. Provides getBoundingClientRect and pointer capture methods.
+   */
+  function createMockSvgElement() {
+    return {
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        right: 500,
+        bottom: 500,
+        width: 500,
+        height: 500,
+        x: 0,
+        y: 0,
+      }),
+      focus: vi.fn(),
+      setPointerCapture: vi.fn(),
+      releasePointerCapture: vi.fn(),
+    };
+  }
 
-    const dragPreview = { offsets: new Map([['sym1', { dx: 50, dy: 20 }]]) };
-    expect(dragPreview.offsets.get('sym1')).toEqual({ dx: 50, dy: 20 });
-  });
+  /**
+   * React synthetic event を作成するヘルパー。
+   * 実際のイベントプロパティを持つオブジェクトを返す。
+   */
+  function createPointerEvent(
+    clientX: number,
+    clientY: number,
+    pointerId: number,
+    button: number = 0,
+    buttons: number = button ? 1 : 0,
+  ): React.PointerEvent {
+    const mockElement = createMockSvgElement();
+    return {
+      clientX,
+      clientY,
+      pointerId,
+      button,
+      buttons,
+      currentTarget: mockElement as any,
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    } as unknown as React.PointerEvent;
+  }
 
-  it('ドラッグプレビューは複数選択も同じオフセットで適用', () => {
-    const dragPreview = {
-      offsets: new Map([
-        ['sym1', { dx: 50, dy: 20 }],
-        ['sym2', { dx: 50, dy: 20 }],
-        ['sym3', { dx: 50, dy: 20 }],
-      ]),
+  function createKeyEvent(key: string): React.KeyboardEvent {
+    return {
+      key,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      metaKey: false,
+      target: {} as any,
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    } as unknown as React.KeyboardEvent;
+  }
+
+  // Simple verification that the hook initializes
+  it('Hook initializes with correct tool and returns handlers', () => {
+    const options = {
+      profile: VERDI,
+      contentRect: { x: 0, y: 0, w: 500, h: 500 },
+      selectionRects: [],
+      undo: vi.fn(),
+      redo: vi.fn(),
+      clearSelection: vi.fn(),
+      flat: [] as LayoutNode[],
+      selection: new Set<string>(),
+      onSelectionReplace: vi.fn(),
+      onMoveSymbols: vi.fn(),
+      onResizeSymbol: vi.fn(),
     };
 
-    expect(dragPreview.offsets.size).toBe(3);
-    expect(dragPreview.offsets.get('sym1')).toEqual({ dx: 50, dy: 20 });
-    expect(dragPreview.offsets.get('sym2')).toEqual({ dx: 50, dy: 20 });
-    expect(dragPreview.offsets.get('sym3')).toEqual({ dx: 50, dy: 20 });
+    const { result } = renderHook(() => useCanvasInteraction(options));
+
+    expect(result.current.tool).toBe('select');
+    expect(result.current.handlers).toBeDefined();
+    expect(result.current.dragPreview).toBeUndefined();
   });
 
-  it('dragPreview が undefined の場合、何も適用されない (ドラッグ外)', () => {
-    const dragPreview = undefined;
-    expect(dragPreview).toBeUndefined();
+
+  // ===== Scenario 1: Normal drag commits once on pointerup =====
+  it('Scenario 1 - Normal drag: pointermove updates dragPreview, pointerup commits once', () => {
+    // Setup: Single symbol positioned at origin
+    // 部分的な mock: hitTest/drag が実際に読むフィールド (id/rect/ports) だけ与える
+    const layoutNode1 = {
+      id: 'sym1',
+      rect: { x: 0, y: 0, w: 100, h: 100 },
+      ports: new Map(),
+    } as unknown as LayoutNode;
+
+    const onMoveSymbols = vi.fn();
+    const onResizeSymbol = vi.fn();
+    const onSelectionReplace = vi.fn();
+
+    // Viewport and canvas dimensions sized 1:1 for simpler math
+    const options = {
+      profile: VERDI,
+      contentRect: { x: 0, y: 0, w: 500, h: 500 },
+      selectionRects: [],
+      undo: vi.fn(),
+      redo: vi.fn(),
+      clearSelection: vi.fn(),
+      flat: [layoutNode1],
+      selection: new Set(['sym1']),
+      onSelectionReplace,
+      onMoveSymbols,
+      onResizeSymbol,
+    };
+
+    const { result } = renderHook(() => useCanvasInteraction(options));
+
+    // Setup SVG element with proper DOMRect-like mock
+    // Canvas 500x500 pixels displays model 500x500
+    const mockSvgElement = {
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        right: 500,
+        bottom: 500,
+        width: 500,
+        height: 500,
+        x: 0,
+        y: 0,
+      }),
+      focus: () => {},
+      setPointerCapture: () => {},
+      releasePointerCapture: () => {},
+    };
+
+    act(() => {
+      result.current.handlers.ref(mockSvgElement as unknown as SVGSVGElement);
+    });
+
+    // Act: pointerdown on sym1's CENTER (50,50) — a corner point like (10,10) falls
+    // within HANDLE_HIT_PX of the "nw" resize handle (rect corner at 0,0), which makes
+    // onPointerDown grab a resize-handle drag instead of a move-drag, and resize drags
+    // never populate `dragPreview`. Using the rect's center avoids every handle safely.
+    const pointerDownEvent = createPointerEvent(50, 50, 1, 0, 0);
+
+    act(() => {
+      result.current.handlers.onPointerDown(pointerDownEvent);
+    });
+
+    // Assert: No dragPreview yet (movement threshold not met, drag just initiated)
+    expect(result.current.dragPreview).toBeUndefined();
+    expect(onMoveSymbols).not.toHaveBeenCalled();
+
+    // Act: pointermove to (60, 60) = 10px delta, exceeds DRAG_THRESHOLD_PX (4px)
+    const pointerMoveEvent1 = createPointerEvent(60, 60, 1, 0, 1);
+
+    act(() => {
+      result.current.handlers.onPointerMove(pointerMoveEvent1);
+    });
+
+    // Assert: dragPreview is now set, but onMoveSymbols NOT called yet
+    expect(result.current.dragPreview).toBeDefined();
+    expect(result.current.dragPreview?.offsets.get('sym1')).toBeDefined();
+    expect(onMoveSymbols).not.toHaveBeenCalled();
+
+    const previewOffsetAfterFirstMove = result.current.dragPreview?.offsets.get('sym1');
+
+    // Act: Another pointermove to (70, 70) = further movement
+    const pointerMoveEvent2 = createPointerEvent(70, 70, 1, 0, 1);
+
+    act(() => {
+      result.current.handlers.onPointerMove(pointerMoveEvent2);
+    });
+
+    // Assert: dragPreview is updated, but still no onMoveSymbols call
+    expect(result.current.dragPreview).toBeDefined();
+    expect(onMoveSymbols).not.toHaveBeenCalled();
+
+    // The offset should have changed (we moved further)
+    const previewOffsetAfterSecondMove = result.current.dragPreview?.offsets.get('sym1');
+    expect(previewOffsetAfterSecondMove).not.toEqual(previewOffsetAfterFirstMove);
+
+    // Act: pointerup to finalize the drag
+    const pointerUpEvent = createPointerEvent(70, 70, 1, 0, 0);
+
+    act(() => {
+      result.current.handlers.onPointerUp(pointerUpEvent);
+    });
+
+    // Assert: onMoveSymbols is called EXACTLY ONCE with final position
+    expect(onMoveSymbols).toHaveBeenCalledTimes(1);
+    const updates = onMoveSymbols.mock.calls[0]![0];
+    expect(updates).toHaveLength(1);
+    expect(updates[0].id).toBe('sym1');
+    // Final position should be defined
+    expect(updates[0].x).toBeDefined();
+    expect(updates[0].y).toBeDefined();
+
+    // Assert: dragPreview is cleared after pointerup
+    expect(result.current.dragPreview).toBeUndefined();
+  });
+
+  // ===== Scenario 2: Escape cancel discards preview without mutation =====
+  it('Scenario 2: Escape キー cancel で dragPreview クリア、onMoveSymbols は呼ばれない', () => {
+    // 部分的な mock: hitTest/drag が実際に読むフィールド (id/rect/ports) だけ与える
+    const layoutNode1 = {
+      id: 'sym1',
+      rect: { x: 0, y: 0, w: 100, h: 100 },
+      ports: new Map(),
+    } as unknown as LayoutNode;
+
+    const onMoveSymbols = vi.fn();
+    const onResizeSymbol = vi.fn();
+    const onSelectionReplace = vi.fn();
+    const clearSelection = vi.fn();
+
+    const options = {
+      profile: VERDI,
+      contentRect: { x: 0, y: 0, w: 500, h: 500 },
+      selectionRects: [],
+      undo: vi.fn(),
+      redo: vi.fn(),
+      clearSelection,
+      flat: [layoutNode1],
+      selection: new Set(['sym1']),
+      onSelectionReplace,
+      onMoveSymbols,
+      onResizeSymbol,
+    };
+
+    const { result } = renderHook(() => useCanvasInteraction(options));
+
+    // Setup SVG element with proper DOMRect-like mock
+    const mockSvgElement = {
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        right: 500,
+        bottom: 500,
+        width: 500,
+        height: 500,
+        x: 0,
+        y: 0,
+      }),
+      focus: () => {},
+      setPointerCapture: () => {},
+      releasePointerCapture: () => {},
+    };
+
+    act(() => {
+      result.current.handlers.ref(mockSvgElement as unknown as SVGSVGElement);
+    });
+
+    // Act: pointerdown to start drag, at sym1's CENTER (50,50) — see Scenario 1's
+    // comment: a corner point like (10,10) grabs the "nw" resize handle instead.
+    const pointerDownEvent = createPointerEvent(50, 50, 1, 0, 0);
+
+    act(() => {
+      result.current.handlers.onPointerDown(pointerDownEvent);
+    });
+
+    // Act: pointermove to trigger dragPreview (move to 60,60 = 10px delta)
+    const pointerMoveEvent = createPointerEvent(60, 60, 1, 0, 1);
+
+    act(() => {
+      result.current.handlers.onPointerMove(pointerMoveEvent);
+    });
+
+    // Assert: dragPreview is active before cancel
+    expect(result.current.dragPreview).toBeDefined();
+    expect(result.current.dragPreview?.offsets.size).toBe(1);
+    expect(onMoveSymbols).not.toHaveBeenCalled();
+
+    // Act: Escape key to cancel drag
+    // The hook maps Escape to 'tool.cancel' command, which calls cancelDrag()
+    const escapeEvent = createKeyEvent('Escape');
+
+    act(() => {
+      result.current.handlers.onKeyDown(escapeEvent);
+    });
+
+    // Assert: dragPreview is fully cleared after cancel
+    expect(result.current.dragPreview).toBeUndefined();
+
+    // Assert: onMoveSymbols was NEVER called (cancel discards without mutation)
+    expect(onMoveSymbols).not.toHaveBeenCalled();
+
+    // Assert: clearSelection was called (tool.cancel clears selection too)
+    expect(clearSelection).toHaveBeenCalled();
   });
 });

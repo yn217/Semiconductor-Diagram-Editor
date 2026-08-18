@@ -1082,6 +1082,28 @@ body {
   color: #fff;
 }
 
+/* 現在の hierarchy が Focus で隠れている場合の表示 */
+.hierarchy-panel__current-indicator {
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  background: #e8f4f8;
+  border: 1px solid #00bcd4;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.hierarchy-panel__current-label {
+  font-family: Consolas, 'Courier New', monospace;
+  color: var(--text);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 現在の hierarchy 行のハイライト (is-selected よりも強い) */
 .tree__label.is-current-hierarchy {
   background: #e3f2fd;

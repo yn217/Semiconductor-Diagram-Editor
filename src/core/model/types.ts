@@ -85,6 +85,28 @@ export type DetailLevel = 'concept' | 'architecture' | 'rtl' | 'gate';
 /** 仕様書 §10: 論理接続は保持したまま表示だけ落とす。 */
 export type SignalVisibility = 'full' | 'port-only' | 'hidden';
 
+// ---------------------------------------------------------------- drawing-defaults.json (continued)
+
+/** 制約タイプの列挙値。型とzod スキーマの両方の Source of Truth として使用。 */
+export const CONSTRAINT_TYPES = [
+  'align',
+  'distribute',
+  'size',
+  'position',
+  'order',
+  'contain',
+  'content-padding',
+  'edge-distance',
+  'same-size',
+  'grid',
+  'avoid-overlap',
+  'prefix-grid',
+  'match-axis-position',
+  'route-via',
+  'port-side',
+  'aspect-ratio',
+] as const;
+
 // ---------------------------------------------------------------- circuit.json
 
 export interface PortJson {
@@ -221,23 +243,7 @@ export interface CircuitJson {
 
 // ---------------------------------------------------------------- drawing-defaults.json
 
-export type ConstraintType =
-  | 'align'
-  | 'distribute'
-  | 'size'
-  | 'position'
-  | 'order'
-  | 'contain'
-  | 'content-padding'
-  | 'edge-distance'
-  | 'same-size'
-  | 'grid'
-  | 'avoid-overlap'
-  | 'prefix-grid'
-  | 'match-axis-position'
-  | 'route-via'
-  | 'port-side'
-  | 'aspect-ratio';
+export type ConstraintType = typeof CONSTRAINT_TYPES[number];
 
 export type ConstraintStrength = 'required' | 'strong' | 'preferred' | 'weak' | 'disabled';
 

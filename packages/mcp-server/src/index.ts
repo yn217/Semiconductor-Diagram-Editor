@@ -16,6 +16,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 
 import { registerBuiltinSymbols } from '../../../src/core/symbols/defs';
+import { CONSTRAINT_TYPES } from '../../../src/core/model/types';
 import { listProjects, openProject } from './projectStore';
 import { getEntity, getModuleSummary, getProblems, queryEntities } from './query';
 import {
@@ -56,7 +57,7 @@ before/after. modifiedEntities[].changes and modifiedPorts[].changes give proper
 requires the same expectedRevision draft_patch was created with). draft_patch accepts a list of
 Stable-ID-based operations (update_entity, add_entity, remove_entity, move_entity, resize_entity,
 add_port, update_port, remove_port, add_net, update_net, remove_net, add_junction,
-update_junction, remove_junction, update_style, add_constraint, update_constraint,
+update_junction, remove_junction, update_style, remove_style, add_constraint, update_constraint,
 remove_constraint) applied together as one transaction. In a v2 project (separate
 circuit/layout.json/diagram.css files), one draft_patch call can touch all of them at once —
 move_entity/resize_entity target layout.json and update_style targets diagram.css (in a v1
@@ -373,11 +374,15 @@ const patchOperationSchema = z.discriminatedUnion('op', [
     declarations: z.record(z.string()).describe('property: value のペア (例: {"stroke": "#333333"})'),
   }),
   z.object({
+    op: z.literal('remove_style'),
+    selector: z.string().describe('SSS Selector (例: symbol[type="ff"])。完全一致する Rule を削除する'),
+  }),
+  z.object({
     op: z.literal('add_constraint'),
     constraint: z
       .object({
         id: z.string().describe('新規 constraint id (override 層内で重複禁止、update/remove の対象キーになる)'),
-        type: z.string().describe('align/distribute/position/size/content-padding 等、ConstraintType のいずれか'),
+        type: z.enum(CONSTRAINT_TYPES).describe('align/distribute/position/size/content-padding 等、ConstraintType のいずれか'),
       })
       .passthrough()
       .describe('ConstraintJson (position: {entities,at}, size: {entities,size,aspectRatio}, align: {entities,alignment} 等、type ごとに追加フィールドを持つ)'),

@@ -787,6 +787,95 @@ describe('MCP Production Acceptance: Scenario B (Multi-file, 実 stdio process)'
     expect(layoutAfter).toBe(originalMultiLayout);
     expect(styleAfter).toBe(originalMultiStyle);
   });
+
+  it('remove_style: update_style で追加した Rule を remove_style で削除し、diagram.css から実際に削除されることを確認', async () => {
+    const opened = await client.call<{ revision: string }>('open_project', { projectId: MULTIFILE_PROJECT_ID });
+
+    // まず update_style で新しい Rule を追加
+    const addStyleDraft = await client.call<{
+      ok: boolean;
+      draft?: { draftId: string };
+    }>('draft_patch', {
+      projectId: MULTIFILE_PROJECT_ID,
+      expectedRevision: opened.revision,
+      operations: [{ op: 'update_style', selector: 'symbol[type="logic"]', declarations: { fill: '#ff0000' } }],
+    });
+    expect(addStyleDraft.ok).toBe(true);
+
+    const addStyleCommit = await client.call<{ ok: boolean; newRevision: string }>('commit_draft', {
+      draftId: addStyleDraft.draft!.draftId,
+      expectedRevision: opened.revision,
+    });
+    expect(addStyleCommit.ok).toBe(true);
+
+    // 追加されたことを確認
+    let styleText = await readFile(MULTIFILE_STYLE_PATH, 'utf-8');
+    expect(styleText).toContain('symbol[type="logic"]');
+    expect(styleText).toContain('fill: #ff0000;');
+
+    // 次に remove_style で削除
+    const afterAdd = await client.call<{ revision: string }>('open_project', { projectId: MULTIFILE_PROJECT_ID });
+    const removeStyleDraft = await client.call<{
+      ok: boolean;
+      draft?: { draftId: string };
+    }>('draft_patch', {
+      projectId: MULTIFILE_PROJECT_ID,
+      expectedRevision: afterAdd.revision,
+      operations: [{ op: 'remove_style', selector: 'symbol[type="logic"]' }],
+    });
+    expect(removeStyleDraft.ok).toBe(true);
+
+    const removeStyleCommit = await client.call<{ ok: boolean; newRevision: string }>('commit_draft', {
+      draftId: removeStyleDraft.draft!.draftId,
+      expectedRevision: afterAdd.revision,
+    });
+    expect(removeStyleCommit.ok).toBe(true);
+
+    // 削除されたことを確認
+    styleText = await readFile(MULTIFILE_STYLE_PATH, 'utf-8');
+    expect(styleText).not.toContain('symbol[type="logic"]');
+    expect(styleText).not.toContain('fill: #ff0000;');
+
+    // 再 Open で revision が変わっていることを確認
+    const reOpened = await client.call<{ revision: string }>('open_project', { projectId: MULTIFILE_PROJECT_ID });
+    expect(reOpened.revision).toBe(removeStyleCommit.newRevision);
+  });
+
+  it('add_constraint の type に無効な値を指定すると、zod スキーマ検証により draft_patch が error を返す', async () => {
+    const opened = await client.call<{ revision: string }>('open_project', { projectId: MULTIFILE_PROJECT_ID });
+
+    // 無効な constraint type を指定して draft_patch を呼び出す
+    // zod 検証に引っかかり、error が返るはず
+    let validationErrorThrown = false;
+    try {
+      await client.call<{ ok: boolean; draft?: { draftId: string } }>('draft_patch', {
+        projectId: MULTIFILE_PROJECT_ID,
+        expectedRevision: opened.revision,
+        operations: [
+          {
+            op: 'add_constraint',
+            constraint: {
+              id: 'c-invalid-type',
+              type: 'invalid-constraint-type', // ConstraintType に存在しない値
+              entities: ['ff-001'],
+            },
+          } as unknown,
+        ],
+      });
+    } catch (err) {
+      // zod validation error により例外が thrown されることを期待
+      expect(err).toBeInstanceOf(Error);
+      const msg = (err as Error).message;
+      // エラーメッセージに "error" または "MCP" が含まれていることを確認 (内容は実装依存)
+      expect(msg.toLowerCase()).toContain('error');
+      validationErrorThrown = true;
+    }
+    expect(validationErrorThrown).toBe(true);
+
+    // ディスク内容が一切変更されないこと
+    const styleAfter = await readFile(MULTIFILE_STYLE_PATH, 'utf-8');
+    expect(styleAfter).toBe(originalMultiStyle);
+  });
 });
 
 describe('Phase 10: feature-showcase サンプルが実 stdio 経由で到達できる', () => {
