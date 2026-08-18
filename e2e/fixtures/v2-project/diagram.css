@@ -1,0 +1,14 @@
+/* Test CSS for E2E tests */
+processor {
+  fill: blue;
+  stroke: darkblue;
+}
+
+memory {
+  fill: green;
+  stroke: darkgreen;
+}
+
+@constraint processor port-alignment {
+  alignment: center;
+}
