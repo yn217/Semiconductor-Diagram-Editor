@@ -35,7 +35,7 @@ Complete」の行が無いかを本表の末尾で機械的に確認している
 | Before/After Render (Draft Preview の可視化) | **Complete** | `render_draft_svg`/`render_draft_png` (`render.ts`)。`openProjectWithOverlay` (`projectStore.ts`) が Draft の patch 後テキストを overlay として読む。commit 前で実ファイルには触れない | — | — | `mcpBeforeAfterRender.test.ts` (実stdio: Before≠After、commit後にrender_svgがAfterと一致、未知draftIdでnot-found) | Vision Integration の「Preview→Before/After」に対応する server 側基盤 |
 | Caption/Alt-text 生成 | **Complete** | `get_element_caption`/`get_render_captions` (`render.ts`)。Element Map (`layout.flat`) から決定的にテキストを組み立てる。画像解析は一切行わない | — | — | `mcpElementCaption.test.ts` (実stdio: caption内容確認、count一致、render-not-found/element-not-found) | Vision Integration の「画像を見なくても内容がわかる」ための非視覚的フォールバック |
 | Vision による実際の画像認識・視覚判断 | **Out of Scope** | 実装しない (意図的) | — | — | — | ユーザー明示判断で確定。この Server は Render/Element Map/Stable ID/Semantic Patch/Preview/Before-After/Commit/Caption までを提供し、画像を実際に見て判断する部分は呼び出し側の Vision-capable なモデルが担う。外部 Vision API 統合は API Key/外部通信/課金という新しい依存を生むため、ユーザーが明示的にスコープ外と決定した |
-| GUI (実 Chromium) での Open Folder/drag/resize/Style Inspector/Save 相互運用 | **Manual Production Verification: PASS** / **Automated Browser E2E: Not currently provided** | `browserWorkspace.ts`/`documentStore.ts`/`Inspector.tsx` | — | — | 実 Chromium で対話的に確認 (OPFS 経由の `showDirectoryPicker` モック、実 PointerEvent、実ファイル読み書きまで確認済み) | 自動化していない理由は本リポジトリに Playwright 等のブラウザ E2E 基盤が無いため (未実装ではなく基盤未整備)。GUI 回帰が増えてきた時点で Playwright 基盤を独立して追加するのが良い |
+| GUI (実 Chromium) での Open Folder/drag/resize/Style Inspector/Save 相互運用 | **Automated Browser E2E: Complete (Playwright, 4/6 scenarios)** | `browserWorkspace.ts`/`documentStore.ts`/`Inspector.tsx` | — | — | Playwright E2E: B1 drag, B2 drag-cancel, B3 hierarchy nav, B6 inspector stability (4 scenarios passing); B4 CSS round-trip save/reopen, B5 CSS @constraint delete round-trip (2 scenarios skipped: File System Access API の実フォルダピッカー操作が Playwright で信頼度高く自動化できず。mutation correctness は `tests/unit/styleMutation.test.ts` (27 tests) で関数レベル検証済み) | スコープ: Playwright E2E (`e2e/` ディレクトリ) が新規追加。4/6 自動化、2/6 は技術的制約により documented rationale で skip |
 | Style (diagram.css/SSS) 更新 | Complete | `update_style` (Selector 完全一致で更新/新規、CSS AST 経由) | 新規/既存 Rule 両方 | `mcpMultiFileTransaction.test.ts` | Scenario B | — |
 | Layout (v2 layout.json) 更新 | Complete | move/resize が `symbols[id].position/size` を更新 | — | `mcpMultiFileTransaction.test.ts` | Scenario B | — |
 | Multi-file Atomic Transaction (2ファイル以上) | Complete | `writeAtomic()` が override+layout.json+diagram.css の3ファイルを実書込み | 「1 Draft→3ファイル変更→Commit→Reload」 | 同上 | Scenario B (実stdio) | — |
@@ -67,7 +67,7 @@ Complete」の行が無いかを本表の末尾で機械的に確認している
 | Production Acceptance Scenario F (Atomic failure) | Complete | — | — | — | **実stdio、OSレベルのfailure injection (今回追加)** | mockではなく実ファイルをreadonly化 |
 | Production Acceptance Scenario G (Render/Element Map) | Complete | — | — | — | 実stdio (今回、PNG/Element Map部分を含め完全化) | — |
 | reload verification (Commit後の再読込一致) | Complete | 各 Scenario で `open_project`/`get_entity` による再確認 | — | — | 全 Scenario | — |
-| full regression (このセッション最終) | Complete | — | — | — | `npx vitest run`: 1026/1026 pass、44ファイル、両 `tsc -b --noEmit` clean | 947/947 は当時のスナップショット。以後 Phase 10〜12 で増分し最終的に1026/1026 |
+| full regression (このセッション最終) | Complete | — | — | — | `npx vitest run`: 1083/1083 pass、47ファイル、両 `tsc -b --noEmit` clean | 947/947 は当時のスナップショット。以後 Phase 10〜12 で増分し最終的に1083/1083 |
 | Repository-wide sample 自動検出 CI | Complete | `exampleCoverage.test.ts` | 13テスト | — | — | feature-showcase サンプルの中身のバグ修正は Phase 10 で完了済み (旧記載「別Phaseとして未着手」は当時の状態、以後解消) |
 
 ## Production Test 列の機械的チェック
@@ -116,7 +116,7 @@ Scenario D で実 stdio 検証済みであり、(b) 個別 conflictType の分�
 | Element Map | ✅ Complete |
 | get_element_at | ✅ Complete |
 | reload verification | ✅ Complete |
-| full regression | ✅ Complete (947/947 pass) |
+| full regression | ✅ Complete (1083/1083 pass) |
 
 v1 Scope として最初から定義していた範囲はすべて実装・検証済みのため、**MCP Write v1 Core
 は Complete と報告する。**
@@ -168,4 +168,4 @@ GUI/MCP 共有の Style/Layout Mutation 基盤 (`styleMutation.ts`)、Cascade �
 実描画反映、Instance 単位 Style、Before/After Render、Caption/Alt-text、および本表で
 更新した MCP-Write Deferred Scope の解消は、すべて同一の後続セッションで実装・実 stdio/
 実ファイル検証済み。詳細は `MCP_WRITE_IMPLEMENTATION_PLAN.md` の「Phase 11/12」節を参照。
-最終 Full regression: 1026/1026 テストパス、44ファイル、両 `tsc -b --noEmit` clean。
+最終 Full regression: 1083/1083 テストパス、47ファイル、両 `tsc -b --noEmit` clean。

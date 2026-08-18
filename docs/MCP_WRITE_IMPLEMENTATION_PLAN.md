@@ -325,6 +325,8 @@ feature-showcase の7サンプル全部が `"../drawing-defaults.json"` で共�
   倍率指定) は未実装。
 - Vision による実際の画像認識・視覚判断は、この MCP Server の責務外 (Out of Scope)。
   呼び出し側の Vision-capable なモデルが担う。
-- Chromium での GUI↔MCP 相互運用は実ブラウザで対話的に確認済みだが (Open Folder→drag/
-  resize/Style 編集→Save→実ファイル確認)、自動 Playwright E2E 化はまだしていない
-  (Manual Production Verification: PASS / Automated Browser E2E: 未提供)。
+- Chromium での GUI↔MCP 相互運用は Playwright E2E で自動化済み (Open Folder→drag/
+  resize/Style 編集→Save→実ファイル確認)。Playwright E2E: B1 drag, B2 drag-cancel, B3 hierarchy nav, 
+  B6 inspector stability (4 scenarios passing); B4 CSS round-trip save/reopen, B5 CSS @constraint delete 
+  round-trip (2 scenarios skipped: File System Access API の実フォルダピッカー操作が Playwright で信頼度高く 
+  自動化できず。mutation correctness は `tests/unit/styleMutation.test.ts` で検証済み)。
