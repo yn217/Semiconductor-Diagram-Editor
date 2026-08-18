@@ -1,0 +1,5 @@
+{
+  "$schema": "../../assets/schemas/user-overrides.schema.json",
+  "format": "semiconductor-user-overrides",
+  "version": "1.0"
+}

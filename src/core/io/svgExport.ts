@@ -1,0 +1,221 @@
+/**
+ * SVG エクスポート。
+ *
+ * 仕様書は「SVG を第一級 Renderer/Export 形式とする」と定めている。
+ * 画面と同じ SvgNode ツリーから書き出すので、見えているものと出力が一致する。
+ * React には依存しない (core だけで完結する)。
+ */
+
+import type { DiagramLayout, LayoutEdge, LayoutNode, PortPlacement } from '../layout/types';
+import { frameStyleFor, visibilityOf, type LayoutSettings } from '../layout/settings';
+import { circle, g, line, node, rect, text, toSvgString, r2 } from '../symbols/svg';
+import type { SvgNode } from '../symbols/types';
+
+export interface ExportOptions {
+  /** 余白 (論理単位)。 */
+  margin?: number;
+  /** 文書タイトル。`<title>` として埋め込む。 */
+  title?: string;
+  /** ピクセル寸法。省略時は論理単位をそのまま使う。 */
+  pixelWidth?: number;
+  /**
+   * 部分領域だけを書き出す (論理座標系、余白を含まない図の座標)。
+   * 省略時は従来どおり文書全体 (+margin) を書き出す。
+   */
+  viewport?: { x: number; y: number; w: number; h: number };
+}
+
+export function exportSvg(
+  layout: DiagramLayout,
+  settings: LayoutSettings,
+  options: ExportOptions = {},
+): string {
+  const margin = options.margin ?? 24;
+  const fullW = layout.size.w + margin * 2;
+  const fullH = layout.size.h + margin * 2;
+  const vb = options.viewport
+    ? options.viewport
+    : { x: -margin, y: -margin, w: fullW, h: fullH };
+  const scale = options.pixelWidth ? options.pixelWidth / vb.w : 1;
+
+  const children: SvgNode[] = [];
+  if (options.title) children.push({ tag: 'title', text: options.title });
+
+  children.push(styleNode());
+  children.push(rect(-margin, -margin, fullW, fullH, { fill: settings.background }));
+  children.push(renderNode(layout.root, settings));
+
+  const root = node(
+    'svg',
+    {
+      xmlns: 'http://www.w3.org/2000/svg',
+      viewBox: `${r2(vb.x)} ${r2(vb.y)} ${r2(vb.w)} ${r2(vb.h)}`,
+      width: r2(vb.w * scale),
+      height: r2(vb.h * scale),
+      'font-family': 'Arial, Helvetica, sans-serif',
+    },
+    children,
+  );
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${toSvgString(root)}\n`;
+}
+
+/**
+ * 画面用 CSS と同じ見た目を出力へ埋め込む。
+ * 外部 CSS に依存すると、単体の .svg として開いたときに崩れる。
+ */
+function styleNode(): SvgNode {
+  return {
+    tag: 'style',
+    text: `
+.frame__title{font-size:11px;font-weight:700;fill:#17202b}
+.port__tab{fill:#eef2f7;stroke:none}
+.port--output .port__tab{fill:#fdecdd}
+.port--inout .port__tab{fill:#ede4fb}
+.port__label{font-size:8px;fill:#334155}
+.node__instance-name{font-size:8.5px;fill:#175cd3;font-family:Consolas,monospace}
+.edge__line{stroke:#1f2937;stroke-width:1.3;fill:none;stroke-linejoin:round}
+.edge__line--bus{stroke-width:2.4}
+.edge--clock .edge__line{stroke:#2166bb}
+.edge--reset .edge__line{stroke:#c0392b}
+.edge__junction{fill:#111827}
+`.trim(),
+    attrs: { type: 'text/css' },
+  };
+}
+
+function renderNode(n: LayoutNode, settings: LayoutSettings): SvgNode {
+  if (n.kind === 'module-expanded') {
+    return g({ class: 'node node--module' }, [
+      moduleFrame(n, settings),
+      g({ class: 'node__edges' }, n.edges.map((e) => edge(e, settings))),
+      ...n.children.map((c) => renderNode(c, settings)),
+    ]);
+  }
+
+  const children: SvgNode[] = [];
+  if (n.instance) {
+    children.push(g({ transform: `translate(${r2(n.rect.x)} ${r2(n.rect.y)})` }, [n.instance.node]));
+  }
+  if (settings.showInstanceName && n.kind !== 'placeholder') {
+    children.push(
+      text(n.rect.x + n.rect.w / 2, n.rect.y + n.rect.h + 11, n.instanceName, {
+        class: 'node__instance-name',
+        weight: 400,
+      }),
+    );
+  }
+  return g({ class: `node node--${n.kind}` }, children);
+}
+
+function moduleFrame(n: LayoutNode, settings: LayoutSettings): SvgNode {
+  const style = frameStyleFor(settings, n.depth);
+  const { x, y, w, h } = n.rect;
+
+  const children: SvgNode[] = [
+    rect(x, y, w, h, {
+      rx: 3,
+      fill: style.fill,
+      stroke: style.stroke,
+      'stroke-width': style.strokeWidth,
+    }),
+    line(x, y + n.headerHeight, x + w, y + n.headerHeight, {
+      stroke: style.stroke,
+      'stroke-width': style.strokeWidth * 0.6,
+      opacity: 0.45,
+    }),
+  ];
+
+  const title = frameTitle(n, settings);
+  if (title) {
+    children.push(
+      text(x + 8, y + n.headerHeight / 2, title, {
+        class: 'frame__title',
+        anchor: 'start',
+        baseline: 'middle',
+      }),
+    );
+  }
+
+  for (const p of n.ports.values()) {
+    const marker = portMarker(p, settings);
+    if (marker) children.push(marker);
+  }
+
+  return g({ class: 'frame' }, children);
+}
+
+function frameTitle(n: LayoutNode, settings: LayoutSettings): string {
+  const p = n.symbol.presentation;
+  const parts: string[] = [];
+  if ((p.showModuleName ?? settings.showModuleName) && n.moduleName) parts.push(n.moduleName);
+  if ((p.showInstanceName ?? settings.showInstanceName) && n.instanceName !== n.moduleName) {
+    parts.push(`(${n.instanceName})`);
+  }
+  return parts.join(' ');
+}
+
+function portMarker(p: PortPlacement, settings: LayoutSettings): SvgNode | undefined {
+  if (!p.visible) return undefined;
+
+  const horizontal = p.side === 'left' || p.side === 'right';
+  const half = settings.portMarker.width / 2;
+
+  const tab = horizontal
+    ? {
+        x: Math.min(p.outer.x, p.inner.x),
+        y: p.outer.y - half,
+        w: Math.abs(p.inner.x - p.outer.x),
+        h: settings.portMarker.width,
+      }
+    : {
+        x: p.outer.x - half,
+        y: Math.min(p.outer.y, p.inner.y),
+        w: settings.portMarker.width,
+        h: Math.abs(p.inner.y - p.outer.y),
+      };
+
+  const children: SvgNode[] = [
+    rect(tab.x, tab.y, Math.max(tab.w, 1), Math.max(tab.h, 1), { class: 'port__tab' }),
+  ];
+
+  if (settings.portLabels.show && visibilityOf(settings, p.port.role) === 'full') {
+    const d = settings.portLabels.distance;
+    const lx = horizontal ? (p.side === 'left' ? p.inner.x + d : p.inner.x - d) : p.outer.x;
+    const width =
+      typeof p.port.width === 'number' && p.port.width > 1 ? `[${p.port.width - 1}:0]` : '';
+    children.push(
+      text(lx, p.inner.y, `${p.port.displayName ?? p.port.name}${width}`, {
+        class: 'port__label',
+        anchor: horizontal ? (p.side === 'left' ? 'start' : 'end') : 'middle',
+        weight: 400,
+      }),
+    );
+  }
+
+  return g({ class: `port port--${p.port.direction}` }, children);
+}
+
+function edge(e: LayoutEdge, settings: LayoutSettings): SvgNode {
+  if (!e.visible) return g(undefined, []);
+
+  const bus = typeof e.net.width === 'number' && e.net.width > 1;
+  const children: SvgNode[] = e.paths.map((path) =>
+    node('polyline', {
+      class: `edge__line${bus ? ' edge__line--bus' : ''}`,
+      points: path.map((p) => `${r2(p.x)},${r2(p.y)}`).join(' '),
+    }),
+  );
+
+  for (const j of e.junctions) {
+    children.push(
+      settings.junctions.shape === 'square'
+        ? rect(j.at.x - j.diameter / 2, j.at.y - j.diameter / 2, j.diameter, j.diameter, {
+            class: 'edge__junction',
+          })
+        : circle(j.at.x, j.at.y, j.diameter / 2, { class: 'edge__junction' }),
+    );
+  }
+
+  return g({ class: `edge edge--${e.net.role ?? 'data'}` }, children);
+}

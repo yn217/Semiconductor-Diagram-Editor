@@ -1,0 +1,29 @@
+{
+  "$schema": "../schemas/user-overrides.schema.json",
+  "format": "semiconductor-user-overrides",
+  "version": "1.0",
+  "drawing": {
+    "moduleOverrides": {
+      "cpu_core": {
+        "contentPadding": {
+          "left": {
+            "mode": "fixed",
+            "value": 80,
+            "unit": "pt"
+          }
+        }
+      }
+    },
+    "symbolOverrides": {
+      "ff-001": {
+        "size": {
+          "mode": "percent",
+          "scale": 120
+        },
+        "aspectRatio": {
+          "mode": "preserve"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/workspace-state.schema.json",
+  "title": "Workspace State",
+  "description": "Viewport・選択・開いているPanelなど Document 外の GUI 状態。原則 Local Storage (uiPrefs) が正だが、ファイルとしても保存・共有できるよう形だけ定義する。読み書きの自動化は今回のスコープ外。",
+  "type": "object",
+  "properties": {
+    "format": { "const": "semiconductor-workspace-state" },
+    "version": { "type": "string" },
+    "viewport": {
+      "type": "object",
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "selection": { "type": "array", "items": { "type": "string" } },
+    "expandedModules": { "type": "array", "items": { "type": "string" } },
+    "activeJsonTab": { "type": "string" },
+    "panelLayout": {
+      "type": "object",
+      "properties": {
+        "showJson": { "type": "boolean" },
+        "showSidePanel": { "type": "boolean" },
+        "jsonPanelWidth": { "type": "number" },
+        "sidePanelWidth": { "type": "number" },
+        "layoutSplit": { "enum": ["left-right", "top-bottom"] }
+      },
+      "additionalProperties": false
+    },
+    "problemsFilter": { "enum": ["all", "error", "warning", "info"] }
+  },
+  "required": ["format", "version"],
+  "additionalProperties": false
+}

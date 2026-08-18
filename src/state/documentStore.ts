@@ -1,0 +1,612 @@
+/**
+ * ドキュメント状態。
+ *
+ * 保持するのは **解決前のレイヤ群** であって解決結果ではない (仕様書 §3.2)。
+ * `loaded` は派生値で、レイヤが変わるたびに作り直す。
+ *
+ * GUI 編集はすべて `edit()` を通り、user-overrides レイヤへの差分として入る。
+ * ここを迂回して解決済みモデルを直接書き換える経路を作らないこと——
+ * 保存しても再現しない図ができる。
+ *
+ * Phase 11 (SSS/Style System 完全化) で v2 project の style/layout 編集が加わった。
+ * v2 の diagram.css / layout.json は「レイヤ」ではなく実ファイルなので、
+ * `layers` とは別に `fileOverlay` (repo-relative path → 編集後テキスト) で持つ。
+ * 実ファイルへの読み書きは `ProjectWorkspace` (`core/io/workspace.ts`) を介して行い、
+ * GUI 専用の File I/O をこのファイルや App.tsx に直接書かない (11.A)。
+ * `fileOverlay` はあくまで編集中 state/undo-redo/preview 用であって、それ自体を
+ * v2 の正式な保存形式にしない —— 最終的には必ず `saveToDirectory()` で
+ * Workspace 経由の実ファイルへ書き戻ってはじめて「保存された」ことになる。
+ */
+
+import { create } from 'zustand';
+
+import { IssueCollector } from '../core/issues/issues';
+import { buildFrom, loadProject, type FileReader, type LoadedProject } from '../core/document/load';
+import { updateLayout, updateStyle, type LayoutMutationOp, type StyleUpdateOp } from '../core/document/styleMutation';
+import { isPermissionError, type ProjectWorkspace } from '../core/io/workspace';
+import type { SymbolPortProvider } from '../core/model/semantic';
+import type { DocumentLayer } from '../core/document/resolve';
+import { parseTolerant } from '../core/schema/tolerantParse';
+import type {
+  CircuitJson,
+  DrawingJson,
+  ProjectJson,
+  UserOverridesJson,
+} from '../core/model/types';
+import {
+  canRedo,
+  canUndo,
+  EMPTY_HISTORY,
+  pushHistory,
+  redo as redoHistory,
+  undo as undoHistory,
+  type EditableLayers,
+  type History,
+} from './history';
+
+/** `project.json` からの相対パスを畳む。ブラウザでも Node でも同じ結果にするため自前で処理する。 */
+function dirnameOf(p: string): string {
+  const i = p.lastIndexOf('/');
+  return i <= 0 ? '' : p.slice(0, i);
+}
+function joinPath(base: string, rel: string): string {
+  const raw = base === '' ? rel : `${base}/${rel}`;
+  const out: string[] = [];
+  for (const seg of raw.split('/')) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') out.pop();
+    else out.push(seg);
+  }
+  return out.join('/');
+}
+
+/** v2 project (`circuits`/`stylesheets` を持つ) かどうか。`load.ts` の `isV2Project` と同じ判定。 */
+function isV2(project: ProjectJson | undefined): boolean {
+  return Array.isArray(project?.circuits) && project.circuits.length > 0;
+}
+
+/** v2 project の layout.json / 末尾 stylesheet への絶対 (read-root からの相対) パス。 */
+function layoutPathOf(projectPath: string, project: ProjectJson | undefined): string | undefined {
+  if (typeof project?.layout !== 'string' || project.layout.length === 0) return undefined;
+  return joinPath(dirnameOf(projectPath), project.layout);
+}
+function stylePathOf(projectPath: string, project: ProjectJson | undefined): string | undefined {
+  const sheets = project?.stylesheets;
+  if (!Array.isArray(sheets) || sheets.length === 0) return undefined;
+  return joinPath(dirnameOf(projectPath), String(sheets[sheets.length - 1]));
+}
+
+/**
+ * 編集可能なレイヤ一式。project は読み込み元の情報で、編集対象ではない。
+ *
+ * `EditableLayers` (history.ts) は `fileOverlay` を含むが、それは「今このスナップショット時点の
+ * style/layout オーバーレイ」であって `layers` (このストアの現在値) 側には別の
+ * トップレベル state フィールド (`fileOverlay`) として持つ。ここで extends すると
+ * `layers` を作るすべての箇所で不要な `fileOverlay` 指定を強制してしまうため、
+ * 必要なフィールドだけを明示的に複製する。
+ */
+export interface DocumentLayers {
+  project: ProjectJson | undefined;
+  circuit: Partial<CircuitJson> | undefined;
+  drawingDefaults: Partial<DrawingJson> | undefined;
+  overrides: UserOverridesJson;
+}
+
+/** 履歴に載せる部分だけを取り出す。 */
+function snapshot(layers: DocumentLayers, fileOverlay: Record<string, string>): EditableLayers {
+  return {
+    circuit: layers.circuit,
+    drawingDefaults: layers.drawingDefaults,
+    overrides: layers.overrides,
+    fileOverlay,
+  };
+}
+
+const EMPTY_OVERRIDES: UserOverridesJson = {
+  format: 'semiconductor-user-overrides',
+  version: '1.0',
+};
+
+/** `loadProject` を呼びつつ実際に読まれた全パスを記録する。MCP `projectStore.ts` の `recordingReader` と同じ発想。 */
+async function loadWithRecording(
+  projectPath: string,
+  read: FileReader,
+  options: Parameters<typeof loadProject>[2],
+): Promise<{ loaded: LoadedProject; readPaths: string[] }> {
+  const reads = new Set<string>();
+  const recording: FileReader = async (p) => {
+    const text = await read(p);
+    reads.add(p);
+    return text;
+  };
+  const loaded = await loadProject(projectPath, recording, options);
+  return { loaded, readPaths: [...reads] };
+}
+
+/** `fileOverlay` を優先し、無ければ Workspace/元の read から読む FileReader。 */
+function overlayReader(base: FileReader, overlay: Record<string, string>): FileReader {
+  return async (path) => {
+    if (Object.prototype.hasOwnProperty.call(overlay, path)) return overlay[path]!;
+    return base(path);
+  };
+}
+
+export type SaveResult =
+  | { ok: true }
+  | { ok: false; error: 'no-workspace' | 'external-modification' | 'write-failed' | 'permission-denied' };
+
+export interface DocumentState {
+  layers: DocumentLayers;
+  loaded: LoadedProject | undefined;
+  loading: boolean;
+  lastValid: LoadedProject | undefined;
+  /** GUI 一時状態。保存されず、履歴にも残らない。 */
+  transient: DocumentLayer;
+  history: History;
+  portProvider: SymbolPortProvider | undefined;
+  /** 直近の操作名。Status バーに出す。 */
+  lastAction: string | undefined;
+
+  // ---- Phase 11: v2-aware workspace persistence ----
+  /** 開いている project が v2 (`circuits`/`stylesheets`) かどうか。open 時点で確定させ、以降揺らさない (11.D)。 */
+  isV2: boolean;
+  /** 開いた project.json への repo-relative パス。`undefined` は何も開いていない/レイヤのみの状態 (テスト等)。 */
+  projectPath: string | undefined;
+  /** open 時点の read 関数。overlay-aware な再読み込みで、overlay に無いファイルを読むのに使う。 */
+  baseRead: FileReader | undefined;
+  /** 実ディレクトリ (File System Access API)。無ければ v2 の style/layout 編集は保存できない (プレビューは可)。 */
+  workspace: ProjectWorkspace | undefined;
+  /** v2: layout.json への repo-relative パス。 */
+  layoutFilePath: string | undefined;
+  /** v2: 末尾 stylesheet (diagram.css) への repo-relative パス。書き込みはここへ集約する。 */
+  styleFilePath: string | undefined;
+  /** style/layout ファイルへの編集オーバーレイ (repo-relative path → 編集後テキスト)。保存前の編集中 state。 */
+  fileOverlay: Record<string, string>;
+  /** open 時点で `loadProject` が実際に読んだ全パス。revision 計算・外部変更検出の対象集合。 */
+  readPaths: string[];
+  /** open (または直近の save) 時点の revision。11.F の外部変更検出の基準。 */
+  openedRevision: string | undefined;
+  /** 直近の保存操作の結果。UI がエラー表示に使う。 */
+  saveError: string | undefined;
+
+  setPortProvider: (p: SymbolPortProvider) => void;
+  /** 既存の FileReader ベースの open。サンプル選択・テストなど、実ディレクトリを介さない読み込みに使う。 */
+  open: (projectPath: string, read: FileReader) => Promise<void>;
+  /** `ProjectWorkspace` (File System Access API 等) 経由で project folder を開く (11.B)。 */
+  openWorkspace: (workspace: ProjectWorkspace, projectPath: string) => Promise<void>;
+
+  /**
+   * override レイヤを書き換え、履歴へ積む。
+   * `mutate` は現在の overrides を受け取り、新しい overrides を返す純関数。
+   */
+  edit: (
+    label: string,
+    mutate: (current: UserOverridesJson) => UserOverridesJson,
+    mergeKey?: string,
+  ) => void;
+
+  /** circuit レイヤの編集 (rename、JSON エディタ)。 */
+  editCircuit: (label: string, mutate: (current: CircuitJson) => CircuitJson) => void;
+
+  /** drawing-defaults レイヤの編集 (JSON エディタ)。 */
+  editDrawing: (label: string, mutate: (current: DrawingJson) => DrawingJson) => void;
+
+  /**
+   * v2 project の diagram.css (末尾 stylesheet) を Style Inspector / MCP と共通の
+   * `updateStyle()` (`core/document/styleMutation.ts`) で編集する (11.3/11.4)。
+   * v2 かつ styleFilePath が無ければ何もしない (v1 project には適用できない)。
+   */
+  updateStyleAt: (label: string, ops: readonly StyleUpdateOp[]) => Promise<void>;
+
+  /**
+   * v2 project の layout.json を Canvas drag/resize / MCP と共通の `updateLayout()` で
+   * 編集する (11.2/11.3)。v1 project では旧来どおり `edit()` (drawing.layoutConstraints)
+   * を使うこと —— v2 で `drawing.layoutConstraints` に書くのは禁止 (11.2/11.C)。
+   */
+  updateLayoutAt: (label: string, ops: readonly LayoutMutationOp[]) => Promise<void>;
+
+  /**
+   * `fileOverlay` を実ファイルへ書き戻す (11.C/11.E)。File System Access API に
+   * OS レベルの複数ファイル atomic commit は無いため、ここは best-effort な
+   * 順次書き込みであり、MCP (Node) 側の snapshot+rollback transaction と同等だとは
+   * 主張しない。書き込み前に `openedRevision` と現在のディスク内容を比較し、
+   * 一致しなければ外部変更ありとして書き込みを止める (11.F)。
+   */
+  saveToDirectory: () => Promise<SaveResult>;
+
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+
+  setTransient: (layer: DocumentLayer) => void;
+};
+
+/** レイヤから解決結果を作り直す (in-memory のみ。style/layout ファイル編集は経由しない)。 */
+function rebuild(
+  layers: DocumentLayers,
+  transient: DocumentLayer,
+  portProvider: SymbolPortProvider | undefined,
+): LoadedProject {
+  const issues = new IssueCollector();
+  return buildFrom(
+    {
+      drawingDefaults: layers.drawingDefaults,
+      circuit: layers.circuit,
+      userOverrides: [layers.overrides],
+      transient,
+    },
+    layers.project,
+    issues,
+    { portProvider },
+  );
+}
+
+export const useDocumentStore = create<DocumentState>((set, get) => ({
+  layers: { project: undefined, circuit: undefined, drawingDefaults: undefined, overrides: EMPTY_OVERRIDES },
+  loaded: undefined,
+  loading: false,
+  lastValid: undefined,
+  transient: {},
+  history: EMPTY_HISTORY,
+  portProvider: undefined,
+  lastAction: undefined,
+
+  isV2: false,
+  projectPath: undefined,
+  baseRead: undefined,
+  workspace: undefined,
+  layoutFilePath: undefined,
+  styleFilePath: undefined,
+  fileOverlay: {},
+  readPaths: [],
+  openedRevision: undefined,
+  saveError: undefined,
+
+  setPortProvider: (portProvider) => set({ portProvider }),
+
+  open: async (projectPath, read) => {
+    set({ loading: true });
+    const { lastValid, portProvider, transient } = get();
+    const { loaded, readPaths } = await loadWithRecording(projectPath, read, { lastValid, portProvider, transient });
+
+    set({
+      layers: {
+        project: loaded.project,
+        circuit: loaded.resolved.circuit,
+        // 読み込んだ時点の描画設定を defaults 層として保持する。
+        // 以降の GUI 編集は overrides 層に積まれるので、元ファイルは汚れない
+        drawingDefaults: loaded.resolved.drawing,
+        overrides: EMPTY_OVERRIDES,
+      },
+      loaded,
+      loading: false,
+      history: EMPTY_HISTORY,
+      lastAction: undefined,
+      lastValid: loaded.usedFallback ? lastValid : loaded,
+
+      isV2: isV2(loaded.project),
+      projectPath,
+      baseRead: read,
+      workspace: undefined,
+      layoutFilePath: layoutPathOf(projectPath, loaded.project),
+      styleFilePath: stylePathOf(projectPath, loaded.project),
+      fileOverlay: {},
+      readPaths,
+      openedRevision: undefined,
+      saveError: undefined,
+    });
+  },
+
+  openWorkspace: async (workspace, projectPath) => {
+    set({ loading: true });
+    const { lastValid, portProvider, transient } = get();
+    const read: FileReader = (p) => workspace.readText(p);
+    const { loaded, readPaths } = await loadWithRecording(projectPath, read, { lastValid, portProvider, transient });
+    const openedRevision = await workspace.getRevision(readPaths);
+
+    set({
+      layers: {
+        project: loaded.project,
+        circuit: loaded.resolved.circuit,
+        drawingDefaults: loaded.resolved.drawing,
+        overrides: EMPTY_OVERRIDES,
+      },
+      loaded,
+      loading: false,
+      history: EMPTY_HISTORY,
+      lastAction: `Project folder を開いた: ${workspace.name}`,
+      lastValid: loaded.usedFallback ? lastValid : loaded,
+
+      isV2: isV2(loaded.project),
+      projectPath,
+      baseRead: read,
+      workspace,
+      layoutFilePath: layoutPathOf(projectPath, loaded.project),
+      styleFilePath: stylePathOf(projectPath, loaded.project),
+      fileOverlay: {},
+      readPaths,
+      openedRevision,
+      saveError: undefined,
+    });
+  },
+
+  edit: (label, mutate, mergeKey) => {
+    const { layers, transient, portProvider, history, fileOverlay } = get();
+    const nextOverrides = mutate(layers.overrides);
+    if (nextOverrides === layers.overrides) return;
+
+    const before = snapshot(layers, fileOverlay);
+    const nextLayers = { ...layers, overrides: nextOverrides };
+    const after = snapshot(nextLayers, fileOverlay);
+
+    set({
+      layers: nextLayers,
+      loaded: rebuild(nextLayers, transient, portProvider),
+      history: pushHistory(
+        history,
+        mergeKey === undefined ? { label, before, after } : { label, before, after, mergeKey },
+      ),
+      lastAction: label,
+    });
+  },
+
+  editCircuit: (label, mutate) => {
+    const { layers, transient, portProvider, history, fileOverlay } = get();
+    const before = snapshot(layers, fileOverlay);
+    const nextLayers = { ...layers, circuit: mutate((layers.circuit ?? {}) as CircuitJson) };
+
+    set({
+      layers: nextLayers,
+      loaded: rebuild(nextLayers, transient, portProvider),
+      history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay) }),
+      lastAction: label,
+    });
+  },
+
+  editDrawing: (label, mutate) => {
+    const { layers, transient, portProvider, history, fileOverlay } = get();
+    const before = snapshot(layers, fileOverlay);
+    const nextLayers = {
+      ...layers,
+      drawingDefaults: mutate((layers.drawingDefaults ?? {}) as DrawingJson),
+    };
+
+    set({
+      layers: nextLayers,
+      loaded: rebuild(nextLayers, transient, portProvider),
+      history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay) }),
+      lastAction: label,
+    });
+  },
+
+  updateStyleAt: async (label, ops) => {
+    const { isV2: v2, styleFilePath, workspace, baseRead, fileOverlay, layers, transient, portProvider, history, projectPath } =
+      get();
+    if (!v2 || !styleFilePath || !workspace || !baseRead || !projectPath) {
+      set({ lastAction: `${label}: v2 project folder が開かれていないため適用できない` });
+      return;
+    }
+
+    const read = overlayReader(baseRead, fileOverlay);
+    const currentText = await read(styleFilePath).catch(() => '');
+    const result = updateStyle(currentText, ops);
+    if (!result.ok) {
+      set({ lastAction: `${label}: ${result.error.message}` });
+      return;
+    }
+
+    const nextOverlay = { ...fileOverlay, [styleFilePath]: result.text };
+    await rebuildFromOverlay(get, set, {
+      label,
+      nextOverlay,
+      layers,
+      transient,
+      portProvider,
+      history,
+      projectPath,
+      baseRead,
+    });
+  },
+
+  updateLayoutAt: async (label, ops) => {
+    const { isV2: v2, layoutFilePath, workspace, baseRead, fileOverlay, layers, transient, portProvider, history, projectPath } =
+      get();
+    if (!v2 || !layoutFilePath || !workspace || !baseRead || !projectPath) {
+      set({ lastAction: `${label}: v2 project folder が開かれていないため適用できない` });
+      return;
+    }
+
+    const read = overlayReader(baseRead, fileOverlay);
+    const currentText = await read(layoutFilePath).catch(() => '{}');
+    const parsed = parseTolerant<Record<string, unknown>>(currentText);
+    const base = parsed.ok ? parsed.value : {};
+    const nextLayout = updateLayout(base, ops);
+
+    const nextOverlay = { ...fileOverlay, [layoutFilePath]: `${JSON.stringify(nextLayout, null, 2)}\n` };
+    await rebuildFromOverlay(get, set, {
+      label,
+      nextOverlay,
+      layers,
+      transient,
+      portProvider,
+      history,
+      projectPath,
+      baseRead,
+    });
+  },
+
+  saveToDirectory: async () => {
+    const { workspace, fileOverlay, openedRevision, readPaths, projectPath, portProvider, transient, lastValid } = get();
+    if (!workspace || !projectPath) return { ok: false, error: 'no-workspace' };
+    if (Object.keys(fileOverlay).length === 0) return { ok: true };
+
+    // 11.F: 保存前に「開いた時点で実際に読んだファイル集合」の現在のディスク内容を
+    // 比較する。MCP や他プロセスがその間に書き換えていたら、無言で上書きしない。
+    if (openedRevision !== undefined) {
+      const currentRevision = await workspace.getRevision(readPaths);
+      if (currentRevision !== openedRevision) {
+        set({ saveError: 'external-modification' });
+        return { ok: false, error: 'external-modification' };
+      }
+    }
+
+    const files = Object.entries(fileOverlay).map(([path, content]) => ({ path, content }));
+    try {
+      await workspace.writeMany(files);
+    } catch (e) {
+      // 11.G: 権限が失われた場合は write-failed と区別する。どちらの場合も
+      // IndexedDB (autosave) へ黙ってフォールバックして "保存できた" ことにはしない —
+      // fileOverlay はそのまま残るので、ユーザーは失敗を認識した上で再試行できる。
+      const error = isPermissionError(e) ? 'permission-denied' : 'write-failed';
+      set({ saveError: error });
+      return { ok: false, error };
+    }
+
+    const read: FileReader = (p) => workspace.readText(p);
+    const { loaded, readPaths: newReadPaths } = await loadWithRecording(projectPath, read, {
+      portProvider,
+      transient,
+      lastValid,
+    });
+    const newRevision = await workspace.getRevision(newReadPaths);
+
+    set({
+      layers: {
+        project: loaded.project,
+        circuit: loaded.resolved.circuit,
+        drawingDefaults: loaded.resolved.drawing,
+        overrides: get().layers.overrides,
+      },
+      loaded,
+      lastValid: loaded.usedFallback ? lastValid : loaded,
+      fileOverlay: {},
+      readPaths: newReadPaths,
+      openedRevision: newRevision,
+      saveError: undefined,
+      lastAction: `保存した: ${files.map((f) => f.path).join(', ')}`,
+    });
+    return { ok: true };
+  },
+
+  undo: async () => {
+    const { history, layers, transient, portProvider, baseRead, projectPath, workspace } = get();
+    const result = undoHistory(history);
+    if (!result) return;
+
+    const nextLayers = { ...layers, ...result.layers };
+    const nextOverlay = result.layers.fileOverlay;
+    if (workspace && baseRead && projectPath) {
+      await rebuildFromOverlay(get, set, {
+        label: `元に戻す: ${result.label}`,
+        nextOverlay,
+        layers: nextLayers,
+        transient,
+        portProvider,
+        history: result.history,
+        projectPath,
+        baseRead,
+        skipHistoryPush: true,
+      });
+      return;
+    }
+    set({
+      layers: nextLayers,
+      loaded: rebuild(nextLayers, transient, portProvider),
+      history: result.history,
+      lastAction: `元に戻す: ${result.label}`,
+    });
+  },
+
+  redo: async () => {
+    const { history, layers, transient, portProvider, baseRead, projectPath, workspace } = get();
+    const result = redoHistory(history);
+    if (!result) return;
+
+    const nextLayers = { ...layers, ...result.layers };
+    const nextOverlay = result.layers.fileOverlay;
+    if (workspace && baseRead && projectPath) {
+      await rebuildFromOverlay(get, set, {
+        label: `やり直す: ${result.label}`,
+        nextOverlay,
+        layers: nextLayers,
+        transient,
+        portProvider,
+        history: result.history,
+        projectPath,
+        baseRead,
+        skipHistoryPush: true,
+      });
+      return;
+    }
+    set({
+      layers: nextLayers,
+      loaded: rebuild(nextLayers, transient, portProvider),
+      history: result.history,
+      lastAction: `やり直す: ${result.label}`,
+    });
+  },
+
+  canUndo: () => canUndo(get().history),
+  canRedo: () => canRedo(get().history),
+
+  setTransient: (transient) => {
+    const { layers, portProvider } = get();
+    set({ transient, loaded: rebuild(layers, transient, portProvider) });
+  },
+}));
+
+/**
+ * `fileOverlay` を更新した上で `loadProject` を再実行し、state / history をまとめて反映する。
+ * `updateStyleAt`/`updateLayoutAt`/`undo`/`redo` (workspace あり時) が共有する。
+ * v2 の style/layout 変更は `drawingDefaults`/`layoutConstraints` の再コンパイルを伴うため、
+ * `rebuild()` (in-memory layers だけの再構成) では反映できず、必ず `loadProject` をやり直す。
+ */
+async function rebuildFromOverlay(
+  get: () => DocumentState,
+  set: (partial: Partial<DocumentState>) => void,
+  args: {
+    label: string;
+    nextOverlay: Record<string, string>;
+    layers: DocumentLayers;
+    transient: DocumentLayer;
+    portProvider: SymbolPortProvider | undefined;
+    history: History;
+    projectPath: string;
+    baseRead: FileReader;
+    skipHistoryPush?: boolean;
+  },
+): Promise<void> {
+  const read = overlayReader(args.baseRead, args.nextOverlay);
+  const { lastValid } = get();
+  const { loaded, readPaths } = await loadWithRecording(args.projectPath, read, {
+    portProvider: args.portProvider,
+    transient: args.transient,
+    lastValid,
+  });
+
+  const nextLayers: DocumentLayers = {
+    ...args.layers,
+    project: loaded.project,
+    circuit: loaded.resolved.circuit,
+    drawingDefaults: loaded.resolved.drawing,
+  };
+
+  const history = args.skipHistoryPush
+    ? args.history
+    : pushHistory(args.history, {
+        label: args.label,
+        before: snapshot(args.layers, get().fileOverlay),
+        after: snapshot(nextLayers, args.nextOverlay),
+      });
+
+  set({
+    layers: nextLayers,
+    loaded,
+    lastValid: loaded.usedFallback ? lastValid : loaded,
+    fileOverlay: args.nextOverlay,
+    readPaths,
+    history,
+    lastAction: args.label,
+  });
+}

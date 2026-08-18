@@ -1,0 +1,313 @@
+/**
+ * SVG Renderer (仕様書 §12 の Renderer 層)。
+ *
+ * Document Model からは完全に分離してあり、入力は DiagramLayout と描画設定だけ。
+ * ここでレイアウト計算をしないこと——描いたものと配置結果が食い違う原因になる。
+ */
+
+import { Fragment, type ReactElement } from 'react';
+
+import type { DiagramLayout, LayoutEdge, LayoutNode, PortPlacement } from '../core/layout/types';
+import { frameStyleFor, type LayoutSettings } from '../core/layout/settings';
+import { visibilityOf } from '../core/layout/settings';
+import { SvgTree } from './SvgTree';
+import type { DragPreview } from '../interaction/useCanvasInteraction';
+
+export interface DiagramViewProps {
+  layout: DiagramLayout;
+  settings: LayoutSettings;
+  selection?: ReadonlySet<string>;
+  /** ドラッグ移動中のプレビュー位置オフセット (ドキュメント変更なし、視覚フィードバックのみ)。 */
+  dragPreview?: DragPreview;
+  /** `alt` は Alt+クリックによる「JSON へ移動」ジェスチャーを示す。 */
+  onSelect?: (id: string, additive: boolean, alt: boolean) => void;
+}
+
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect }: DiagramViewProps) {
+  return (
+    <g className="diagram">
+      <NodeView
+        node={layout.root}
+        settings={settings}
+        selection={selection}
+        dragPreview={dragPreview}
+        onSelect={onSelect}
+      />
+    </g>
+  );
+}
+
+// ---------------------------------------------------------------- ノード
+
+function NodeView({
+  node,
+  settings,
+  selection,
+  dragPreview,
+  onSelect,
+}: {
+  node: LayoutNode;
+  settings: LayoutSettings;
+  selection?: ReadonlySet<string>;
+  dragPreview?: DragPreview;
+  onSelect?: (id: string, additive: boolean, alt: boolean) => void;
+}): ReactElement {
+  const selected = selection?.has(node.id) ?? false;
+  const dragOffset = dragPreview?.offsets.get(node.id);
+
+  const handle = onSelect
+    ? (e: React.MouseEvent) => {
+        e.stopPropagation();
+        onSelect(node.id, e.shiftKey || e.ctrlKey, e.altKey);
+      }
+    : undefined;
+
+  if (node.kind === 'module-expanded') {
+    const transform = dragOffset
+      ? `translate(${node.rect.x + dragOffset.dx} ${node.rect.y + dragOffset.dy})`
+      : `translate(${node.rect.x} ${node.rect.y})`;
+    return (
+      <g
+        className={`node node--module${selected ? ' is-selected' : ''}`}
+        transform={transform}
+        onClick={handle}
+      >
+        <ModuleFrame node={node} settings={settings} selected={selected} />
+
+        {/* 内部配線は子ノードの下に敷く */}
+        <g className="node__edges" transform={`translate(${-node.rect.x} ${-node.rect.y})`}>
+          {node.edges.map((edge) => (
+            <EdgeView key={edge.net.name} edge={edge} settings={settings} />
+          ))}
+        </g>
+
+        <g transform={`translate(${-node.rect.x} ${-node.rect.y})`}>
+          {node.children.map((c) => (
+            <NodeView
+              key={c.id}
+              node={c}
+              settings={settings}
+              selection={selection}
+              dragPreview={dragPreview}
+              onSelect={onSelect}
+            />
+          ))}
+        </g>
+      </g>
+    );
+  }
+
+  // Symbol ライブラリで描くノード
+  const transform = dragOffset
+    ? `translate(${node.rect.x + dragOffset.dx} ${node.rect.y + dragOffset.dy})`
+    : `translate(${node.rect.x} ${node.rect.y})`;
+  return (
+    <g
+      className={`node node--${node.kind}${selected ? ' is-selected' : ''}`}
+      transform={transform}
+      onClick={handle}
+    >
+      {node.instance && <SvgTree node={node.instance.node} />}
+
+      {selected && (
+        <rect
+          className="node__selection"
+          x={-3}
+          y={-3}
+          width={node.rect.w + 6}
+          height={node.rect.h + 6}
+          fill="none"
+        />
+      )}
+
+      <InstanceLabel node={node} settings={settings} />
+    </g>
+  );
+}
+
+/** collapsed Symbol の下に出す Instance 名。 */
+function InstanceLabel({ node, settings }: { node: LayoutNode; settings: LayoutSettings }) {
+  if (!settings.showInstanceName || node.kind === 'placeholder') return null;
+  return (
+    <text
+      className="node__instance-name"
+      x={node.rect.w / 2}
+      y={node.rect.h + 11}
+      textAnchor="middle"
+    >
+      {node.instanceName}
+    </text>
+  );
+}
+
+// ---------------------------------------------------------------- Module 枠
+
+/**
+ * Module の枠。深度ごとに線幅と色を変える (仕様書 §5.1)。
+ * Header に Module 名と Instance 名を出し、その下から内側余白が始まる。
+ */
+function ModuleFrame({
+  node,
+  settings,
+  selected,
+}: {
+  node: LayoutNode;
+  settings: LayoutSettings;
+  selected: boolean;
+}) {
+  const style = frameStyleFor(settings, node.depth);
+  const { w, h } = node.rect;
+
+  return (
+    <g className="frame">
+      <rect
+        className="frame__body"
+        x={0}
+        y={0}
+        width={w}
+        height={h}
+        rx={3}
+        fill={style.fill}
+        stroke={selected ? '#175cd3' : style.stroke}
+        strokeWidth={style.strokeWidth}
+        vectorEffect="non-scaling-stroke"
+      />
+
+      {/* Header。区切り線から下が内容領域 */}
+      <line
+        className="frame__header-rule"
+        x1={0}
+        y1={node.headerHeight}
+        x2={w}
+        y2={node.headerHeight}
+        stroke={style.stroke}
+        strokeWidth={style.strokeWidth * 0.6}
+        vectorEffect="non-scaling-stroke"
+      />
+
+      <FrameTitle node={node} settings={settings} />
+
+      {[...node.ports.values()].map((p) => (
+        <PortMarker key={p.port.name} placement={p} node={node} settings={settings} />
+      ))}
+    </g>
+  );
+}
+
+function FrameTitle({ node, settings }: { node: LayoutNode; settings: LayoutSettings }) {
+  // 優先度は Instance > Diagram > Document (仕様書 §4.3)
+  const presentation = node.symbol.presentation;
+  const showModule = presentation.showModuleName ?? settings.showModuleName;
+  const showInstance = presentation.showInstanceName ?? settings.showInstanceName;
+
+  const parts: string[] = [];
+  if (showModule && node.moduleName) parts.push(node.moduleName);
+  if (showInstance && node.instanceName !== node.moduleName) parts.push(`(${node.instanceName})`);
+  if (parts.length === 0) return null;
+
+  return (
+    <text className="frame__title" x={8} y={node.headerHeight / 2} dominantBaseline="middle">
+      {parts.join(' ')}
+    </text>
+  );
+}
+
+/**
+ * inset-tab の Port マーカー (仕様書 §4.4)。
+ *
+ * 枠内側へ隙間0で密着する。外部接続点は枠線上 (outer)、
+ * 内部接続点は Tab の内端 (inner)。
+ */
+function PortMarker({
+  placement,
+  node,
+  settings,
+}: {
+  placement: PortPlacement;
+  node: LayoutNode;
+  settings: LayoutSettings;
+}) {
+  if (!placement.visible) return null;
+
+  const { port, side, outer, inner } = placement;
+  // frame は node.rect 原点へ平行移動済みなので、ローカル座標へ戻す
+  const o = { x: outer.x - node.rect.x, y: outer.y - node.rect.y };
+  const i = { x: inner.x - node.rect.x, y: inner.y - node.rect.y };
+
+  const half = settings.portMarker.width / 2;
+  const horizontal = side === 'left' || side === 'right';
+
+  const tab = horizontal
+    ? { x: Math.min(o.x, i.x), y: o.y - half, w: Math.abs(i.x - o.x), h: settings.portMarker.width }
+    : { x: o.x - half, y: Math.min(o.y, i.y), w: settings.portMarker.width, h: Math.abs(i.y - o.y) };
+
+  const showLabel =
+    settings.portLabels.show && visibilityOf(settings, port.role) === 'full';
+
+  const labelX = horizontal
+    ? side === 'left'
+      ? i.x + settings.portLabels.distance
+      : i.x - settings.portLabels.distance
+    : o.x;
+  const anchor = horizontal ? (side === 'left' ? 'start' : 'end') : 'middle';
+
+  return (
+    <g className={`port port--${port.direction}`}>
+      <rect
+        className="port__tab"
+        x={tab.x}
+        y={tab.y}
+        width={Math.max(tab.w, 1)}
+        height={Math.max(tab.h, 1)}
+        vectorEffect="non-scaling-stroke"
+      />
+      {showLabel && (
+        <text className="port__label" x={labelX} y={i.y} textAnchor={anchor} dominantBaseline="middle">
+          {port.displayName ?? port.name}
+          {typeof port.width === 'number' && port.width > 1 ? `[${port.width - 1}:0]` : ''}
+        </text>
+      )}
+    </g>
+  );
+}
+
+// ---------------------------------------------------------------- 配線
+
+function EdgeView({ edge, settings }: { edge: LayoutEdge; settings: LayoutSettings }) {
+  // hidden の Net は描かない。ただし論理接続は保持され Validation は継続する (§10)
+  if (!edge.visible) return null;
+
+  const cls = `edge edge--${edge.net.role ?? 'data'}`;
+  const bus = typeof edge.net.width === 'number' && edge.net.width > 1;
+
+  return (
+    <g className={cls}>
+      {edge.paths.map((path, i) => (
+        <polyline
+          key={i}
+          className={`edge__line${bus ? ' edge__line--bus' : ''}`}
+          points={path.map((p) => `${p.x},${p.y}`).join(' ')}
+          fill="none"
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+
+      {/* 丸を描くのは明示 Junction だけ。交差点には置かない (§7.4) */}
+      {edge.junctions.map((j) => (
+        <Fragment key={j.id}>
+          {settings.junctions.shape === 'square' ? (
+            <rect
+              className="edge__junction"
+              x={j.at.x - j.diameter / 2}
+              y={j.at.y - j.diameter / 2}
+              width={j.diameter}
+              height={j.diameter}
+            />
+          ) : (
+            <circle className="edge__junction" cx={j.at.x} cy={j.at.y} r={j.diameter / 2} />
+          )}
+        </Fragment>
+      ))}
+    </g>
+  );
+}

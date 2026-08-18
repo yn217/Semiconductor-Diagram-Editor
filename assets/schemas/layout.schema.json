@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/layout.schema.json",
+  "title": "Semiconductor Diagram Layout",
+  "description": "GUI操作で確定した個別の位置・サイズ・配線経路。すべて Stable ID をキーにする (指示B §7)。回路の意味 (circuit.json) にも見た目の既定値 (diagram.css) にも属さない、インスタンス単位の最終結果だけを持つ。",
+  "type": "object",
+  "$defs": {
+    "measure2d": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "unit": { "enum": ["pt", "px"] }
+      },
+      "additionalProperties": false
+    },
+    "size2d": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 },
+        "unit": { "enum": ["pt", "px"] }
+      },
+      "additionalProperties": false
+    },
+    "moduleLayout": {
+      "type": "object",
+      "properties": {
+        "position": { "$ref": "#/$defs/measure2d" },
+        "size": { "$ref": "#/$defs/size2d" },
+        "presentation": { "enum": ["collapsed", "expanded", "expanded-depth", "inline", "blackbox"] }
+      },
+      "additionalProperties": false
+    },
+    "symbolLayout": {
+      "type": "object",
+      "properties": {
+        "position": { "$ref": "#/$defs/measure2d" },
+        "size": { "$ref": "#/$defs/size2d" }
+      },
+      "additionalProperties": false
+    },
+    "junctionLayout": {
+      "type": "object",
+      "required": ["position"],
+      "properties": {
+        "position": { "$ref": "#/$defs/measure2d" }
+      },
+      "additionalProperties": false
+    },
+    "netLayout": {
+      "type": "object",
+      "properties": {
+        "routeMode": { "enum": ["auto", "manual-with-auto-endpoints", "manual"] },
+        "waypoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["x", "y"],
+            "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "format": { "const": "semiconductor-layout" },
+    "version": { "type": "string" },
+    "id": { "type": "string", "minLength": 1 },
+    "modules": { "type": "object", "additionalProperties": { "$ref": "#/$defs/moduleLayout" } },
+    "symbols": { "type": "object", "additionalProperties": { "$ref": "#/$defs/symbolLayout" } },
+    "junctions": { "type": "object", "additionalProperties": { "$ref": "#/$defs/junctionLayout" } },
+    "nets": { "type": "object", "additionalProperties": { "$ref": "#/$defs/netLayout" } },
+    "extensions": { "type": "object" }
+  },
+  "required": ["format", "version", "id"],
+  "additionalProperties": false
+}

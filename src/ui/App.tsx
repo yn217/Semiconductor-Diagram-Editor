@@ -1,0 +1,789 @@
+/**
+ * 画面のルート。ハッシュで2画面を切り替える。
+ *
+ *   #/          回路図 Canvas + 階層 / Problems / Status
+ *   #/catalog   シンボル一覧。仕様書 §6 の目視照合用
+ */
+
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { useDocumentStore } from '../state/documentStore';
+import { useUiPrefs } from '../state/uiPrefs';
+import { Splitter } from './Splitter';
+import { SAMPLE_PROJECT_PATH, SAMPLES, sampleReader } from '../core/io/sampleReader';
+import { useProjectWorkspace } from './useProjectWorkspace';
+import { registerBuiltinSymbols } from '../core/symbols/defs';
+import { createPortProvider } from '../core/symbols/registry';
+import { resolveSymbolStyle } from '../core/symbols/style';
+import { useCanvasInteraction } from '../interaction/useCanvasInteraction';
+import { isTextEntryTarget } from '../interaction/bindings';
+import { positionConstraint, sizeConstraint, upsertConstraint } from '../interaction/symbolEdits';
+import type { DetailLevel, Rect } from '../core/model/types';
+import { parseStylesheet } from '../core/style/parser';
+import type { StyleUpdateOp } from '../core/document/styleMutation';
+import { locateAllInSource, type SourceRange } from '../core/io/sourceLocate';
+import type { LayoutNode } from '../core/layout/types';
+import { Canvas } from './Canvas';
+import { HierarchyPanel } from './HierarchyPanel';
+import { Inspector } from './Inspector';
+import { CdcPanel } from './CdcPanel';
+import { ProblemsPanel } from './ProblemsPanel';
+import { StatusBar } from './StatusBar';
+import { CatalogPage } from './CatalogPage';
+import { Toolbar } from './Toolbar';
+// Monaco は重い (bundle の大半を占める)。JSON パネルを開いたときだけ読み込む
+const JsonEditorPanel = lazy(() =>
+  import('./JsonEditor').then((m) => ({ default: m.JsonEditorPanel })),
+);
+import type { EntityKey, JsonEditorPanelHandle } from './JsonEditor';
+import { exportSvg } from '../core/io/svgExport';
+import { saveFile } from '../core/io/fileSystem';
+import { parseTolerant } from '../core/schema/tolerantParse';
+import { AUTOSAVE_KEY, createAutosaver, createStore } from '../core/io/persist';
+import type { SchemaName } from '../core/schema/validate';
+import type { CircuitJson, DrawingJson } from '../core/model/types';
+import { useDiagramLayout } from './useDiagramLayout';
+
+registerBuiltinSymbols();
+
+type Route = 'document' | 'catalog';
+
+function currentRoute(): Route {
+  return window.location.hash.startsWith('#/catalog') ? 'catalog' : 'document';
+}
+
+const EMPTY_RECT: Rect = { x: 0, y: 0, w: 100, h: 100 };
+const EMPTY_FLAT: readonly LayoutNode[] = [];
+
+export function App() {
+  const [route, setRoute] = useState<Route>(currentRoute);
+  const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+
+  // 階層ナビゲーションの状態 (仕様書 §5.1, §5.2)
+  const [detailLevel, setDetailLevel] = useState<DetailLevel>('rtl');
+  /**
+   * ドリルダウンの現在地と Back/Forward 履歴 (仕様書 §5.1 階層GUI拡張)。
+   * ブラウザ履歴と同じ形: past は現在より前に居た場所、future は back した後に
+   * forward で戻れる場所。新規ドリルダウンは future を破棄する。
+   * 3つを1つの state にまとめているのは、個別の useState だと
+   * 相互参照する更新 (back で current/past/future を同時に動かす) が
+   * setState の更新関数の入れ子越しでは正しく協調しないため。
+   */
+  const [drillNav, setDrillNav] = useState<{
+    current: string | undefined;
+    past: (string | undefined)[];
+    future: (string | undefined)[];
+  }>({ current: undefined, past: [], future: [] });
+  const rootModule = drillNav.current;
+  const setRootModule = useCallback((next: string | undefined) => {
+    setDrillNav({ current: next, past: [], future: [] });
+  }, []);
+  const navigateRoot = useCallback((next: string | undefined) => {
+    setDrillNav((nav) => {
+      if (next === nav.current) return nav;
+      return { current: next, past: [...nav.past, nav.current], future: [] };
+    });
+  }, []);
+  const goBack = useCallback(() => {
+    setDrillNav((nav) => {
+      if (nav.past.length === 0) return nav;
+      const prev = nav.past[nav.past.length - 1];
+      return { current: prev, past: nav.past.slice(0, -1), future: [nav.current, ...nav.future] };
+    });
+  }, []);
+  const goForward = useCallback(() => {
+    setDrillNav((nav) => {
+      if (nav.future.length === 0) return nav;
+      const next = nav.future[0]!;
+      return { current: next, past: [...nav.past, nav.current], future: nav.future.slice(1) };
+    });
+  }, []);
+  const drillPast = drillNav.past;
+  const drillFuture = drillNav.future;
+
+  // Focus root: subtree filter (新規, 完全に独立した状態)
+  const [focusRoot, setFocusRoot] = useState<string | undefined>(undefined);
+
+  const [presentationOverrides, setPresentationOverrides] = useState<Record<string, string>>({});
+  const editorMode = useUiPrefs((s) => s.editorMode);
+  const toggleEditorMode = useUiPrefs((s) => s.toggleEditorMode);
+  const showSidePanel = useUiPrefs((s) => s.showSidePanel);
+  const toggleShowSidePanel = useUiPrefs((s) => s.toggleShowSidePanel);
+  const jsonPanelWidth = useUiPrefs((s) => s.jsonPanelWidth);
+  const setJsonPanelWidth = useUiPrefs((s) => s.setJsonPanelWidth);
+  const resetJsonPanelWidth = useUiPrefs((s) => s.resetJsonPanelWidth);
+  const sidePanelWidth = useUiPrefs((s) => s.sidePanelWidth);
+  const setSidePanelWidth = useUiPrefs((s) => s.setSidePanelWidth);
+  const resetSidePanelWidth = useUiPrefs((s) => s.resetSidePanelWidth);
+  /** Tab で一時的に両パネルを隠しているか。表示状態そのものは変えずに上書きする。 */
+  const [panelsHiddenByTab, setPanelsHiddenByTab] = useState(false);
+  /** 図形 ⇄ JSON ナビゲーション。ツールバーと設定の両方から切り替えられる。 */
+  const [sourceNavEnabled, setSourceNavEnabled] = useState(true);
+  const [navNotice, setNavNotice] = useState<string | undefined>(undefined);
+  /** CSS エディタの表示用テキスト (workspace から読み込んだもの、またはメモリから復元したもの)。 */
+  const [cssText, setCssText] = useState<string | undefined>(undefined);
+  /** CSS エディタのパースエラー。 */
+  const [cssParseErrors, setCssParseErrors] = useState<{ line: number; message: string }[]>([]);
+
+  const loaded = useDocumentStore((s) => s.loaded);
+  const loading = useDocumentStore((s) => s.loading);
+  const open = useDocumentStore((s) => s.open);
+  const setPortProvider = useDocumentStore((s) => s.setPortProvider);
+  const undo = useDocumentStore((s) => s.undo);
+  const redo = useDocumentStore((s) => s.redo);
+  const history = useDocumentStore((s) => s.history);
+  const layers = useDocumentStore((s) => s.layers);
+  const editCircuit = useDocumentStore((s) => s.editCircuit);
+  const editDrawing = useDocumentStore((s) => s.editDrawing);
+  const edit = useDocumentStore((s) => s.edit);
+  const updateLayoutAt = useDocumentStore((s) => s.updateLayoutAt);
+  const updateStyleAt = useDocumentStore((s) => s.updateStyleAt);
+  const isV2 = useDocumentStore((s) => s.isV2);
+  const layoutFilePath = useDocumentStore((s) => s.layoutFilePath);
+  const styleFilePath = useDocumentStore((s) => s.styleFilePath);
+  const fileOverlay = useDocumentStore((s) => s.fileOverlay);
+  const projectWorkspace = useProjectWorkspace();
+
+  const layoutOptions = useMemo(
+    () => ({ detailLevel, presentationOverrides, ...(rootModule ? { rootModule } : {}) }),
+    [detailLevel, presentationOverrides, rootModule],
+  );
+  const diagram = useDiagramLayout(loaded, layoutOptions);
+
+  const effectiveRoot = rootModule ?? loaded?.model.topModule ?? '';
+
+  // 現在の hierarchy の親を取得する。Module の構造上の親を見つける
+  const goToParent = useCallback(() => {
+    if (!loaded || !rootModule || rootModule === loaded.model.topModule) return;
+    // rootModule のインスタンスを持つ親モジュールを探す
+    for (const [moduleName, module] of loaded.model.modules) {
+      if (moduleName === rootModule) continue;
+      // このモジュール配下に rootModule が child として存在するか確認
+      for (const symbol of module.symbols) {
+        if (symbol.moduleName === rootModule) {
+          navigateRoot(moduleName);
+          return;
+        }
+      }
+    }
+  }, [loaded, rootModule, navigateRoot]);
+
+  const contentRect = useMemo<Rect>(
+    () =>
+      diagram?.layout
+        ? { x: 0, y: 0, w: diagram.layout.size.w, h: diagram.layout.size.h }
+        : EMPTY_RECT,
+    [diagram?.layout],
+  );
+
+  const selectionRects = useMemo<Rect[]>(() => {
+    if (!diagram?.layout) return [];
+    return diagram.layout.flat.filter((n) => selection.has(n.id)).map((n) => n.rect);
+  }, [diagram?.layout, selection]);
+
+  const clearSelection = useCallback(() => setSelection(new Set()), []);
+
+  /**
+   * `.workspace` の grid-template-columns。Splitter でドラッグした幅を反映する。
+   * 列順は Canvas / (Splitter + JSON) / (Splitter + 右パネル)。CSS 側の
+   * `workspace--with-editor`/`--with-side` クラスは可視性の他の見た目 (背景等) 用に残す。
+   */
+  const workspaceColumns = useMemo(() => {
+    const showEditor = editorMode !== 'none' && !panelsHiddenByTab;
+    const showSide = showSidePanel && !panelsHiddenByTab;
+    const cols = ['1fr'];
+    if (showEditor) cols.push('6px', `${jsonPanelWidth}px`);
+    if (showSide) cols.push('6px', `${sidePanelWidth}px`);
+    return cols.join(' ');
+  }, [editorMode, showSidePanel, panelsHiddenByTab, jsonPanelWidth, sidePanelWidth]);
+
+  const flat = diagram?.layout?.flat ?? EMPTY_FLAT;
+
+  const onSelectionReplace = useCallback((ids: string[]) => setSelection(new Set(ids)), []);
+
+  /**
+   * v2 project は `layout.json` (Common Layout Mutation 経由) へ書く。v1 project は
+   * 従来どおり `drawing.layoutConstraints` (override レイヤ) へ書く。
+   * v2 で `drawing.layoutConstraints` に新規書き込みをするのは禁止 (Phase 11 §11.2/§11.C
+   * — 監査で発覚した実バグ: 以前は v1/v2 を問わずここが常に `edit()`/layoutConstraints
+   * を呼んでいた)。`isV2`/`layoutFilePath` は project を開いた時点で確定しており、
+   * 操作のたびに揺らがない (§11.D)。
+   */
+  const onMoveSymbols = useCallback(
+    (updates: readonly { id: string; x: number; y: number }[]) => {
+      if (updates.length === 0) return;
+      if (isV2 && layoutFilePath) {
+        void updateLayoutAt(
+          '図形移動',
+          updates.map((u) => ({ op: 'move' as const, entityId: u.id, x: u.x, y: u.y })),
+        );
+        return;
+      }
+      edit(
+        '図形移動',
+        (current) => updates.reduce((acc, u) => upsertConstraint(acc, positionConstraint(u.id, u.x, u.y)), current),
+        `drag:move:${updates.map((u) => u.id).join(',')}`,
+      );
+    },
+    [edit, isV2, layoutFilePath, updateLayoutAt],
+  );
+
+  const onResizeSymbol = useCallback(
+    (id: string, rect: Rect) => {
+      if (isV2 && layoutFilePath) {
+        void updateLayoutAt('図形リサイズ', [{ op: 'resize', entityId: id, width: rect.w, height: rect.h }]);
+        return;
+      }
+      edit(
+        '図形リサイズ',
+        (current) => upsertConstraint(current, sizeConstraint(id, rect.w, rect.h)),
+        `drag:resize:${id}`,
+      );
+    },
+    [edit, isV2, layoutFilePath, updateLayoutAt],
+  );
+
+  const interaction = useCanvasInteraction({
+    profile: loaded?.resolved.drawing.inputProfile,
+    contentRect,
+    selectionRects,
+    undo,
+    redo,
+    clearSelection,
+    flat,
+    selection,
+    onSelectionReplace,
+    onMoveSymbols,
+    onResizeSymbol,
+  });
+
+  useEffect(() => {
+    const onHash = () => setRoute(currentRoute());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  /**
+   * Tab で両パネルを一時的に隠し、Canvas を最大化する (Checklist 要望)。
+   * テキスト入力中はブラウザ標準のフォーカス移動を優先し、奪わない
+   * (§11 の「Text 入力中に単キー Shortcut を奪わない」と同じ方針)。
+   */
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (isTextEntryTarget(e.target)) return;
+      e.preventDefault();
+      setPanelsHiddenByTab((v) => !v);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const [sampleId, setSampleId] = useState('default');
+
+  useEffect(() => {
+    setPortProvider(createPortProvider(resolveSymbolStyle(undefined)));
+    void open(SAMPLE_PROJECT_PATH, sampleReader);
+  }, [open, setPortProvider]);
+
+  const onSampleChange = useCallback(
+    (id: string) => {
+      const sample = SAMPLES.find((s) => s.id === id);
+      if (!sample) return;
+      setSampleId(id);
+      setSelection(new Set());
+      setRootModule(undefined);
+      void open(sample.projectPath, sampleReader);
+    },
+    [open],
+  );
+
+  /** Open Project Folder (Phase 11 §11.B)。選択/解決/エラー分類は `useProjectWorkspace` に集約している。 */
+  const onOpenProjectFolder = useCallback(() => {
+    void projectWorkspace.openFolder(() => {
+      setSelection(new Set());
+      setRootModule(undefined);
+    });
+  }, [projectWorkspace]);
+
+  const onSaveProjectFolder = useCallback(() => {
+    void projectWorkspace.save();
+  }, [projectWorkspace]);
+
+  // Autosave (仕様書 §12)。レイヤが変わるたびに書き込みを予約する。
+  // 保存に失敗してもアプリは止めない
+  const autosaver = useRef<ReturnType<typeof createAutosaver> | undefined>(undefined);
+  useEffect(() => {
+    autosaver.current ??= createAutosaver(createStore());
+    return () => {
+      void autosaver.current?.flush();
+      autosaver.current?.dispose();
+      autosaver.current = undefined;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!layers.circuit) return;
+    autosaver.current?.schedule({
+      key: AUTOSAVE_KEY,
+      ...(layers.project ? { project: layers.project } : {}),
+      ...(layers.circuit ? { circuit: layers.circuit } : {}),
+      ...(layers.drawingDefaults ? { drawingDefaults: layers.drawingDefaults } : {}),
+      overrides: layers.overrides,
+    });
+  }, [layers]);
+
+  /** JSON エディタに出す文字列。レイヤの内容をそのまま整形する。 */
+  const jsonDocuments = useMemo(
+    () => {
+      const docs: Array<{
+        kind: SchemaName | 'diagram-css';
+        label: string;
+        text: string;
+        readOnly?: boolean;
+        language?: string;
+      }> = [
+        { kind: 'circuit' as SchemaName, label: 'circuit.json', text: stringify(layers.circuit) },
+        { kind: 'drawing' as SchemaName, label: 'drawing.json', text: stringify(layers.drawingDefaults) },
+        { kind: 'user-overrides' as SchemaName, label: 'overrides.json', text: stringify(layers.overrides) },
+      ];
+
+      // CSS ドキュメントを追加
+      if (isV2 && styleFilePath && cssText !== undefined) {
+        docs.push({
+          kind: 'diagram-css',
+          label: 'diagram.css',
+          text: cssText,
+          language: 'css',
+          readOnly: projectWorkspace.isFolderBacked ? false : true,
+        });
+      }
+
+      return docs;
+    },
+    [layers, isV2, styleFilePath, cssText, projectWorkspace.isFolderBacked],
+  );
+
+  // CSS エディタを開いたときにファイル内容を読み込む
+  useEffect(() => {
+    if (editorMode !== 'css') return;
+    if (!isV2 || !styleFilePath || !projectWorkspace.isFolderBacked) return;
+
+    const load = async () => {
+      // Access the workspace from documentStore
+      const workspace = useDocumentStore.getState().workspace;
+      if (!workspace) {
+        setCssText('');
+        return;
+      }
+      try {
+        const text = await workspace.readText(styleFilePath);
+        setCssText(text);
+      } catch {
+        setCssText('');
+      }
+    };
+    void load();
+  }, [editorMode, isV2, styleFilePath, projectWorkspace.isFolderBacked]);
+
+  /**
+   * JSON/CSS エディタの編集をレイヤへ流す。
+   * 解析できない途中状態では何もしない——打鍵ごとに図が消えるのを防ぐ。
+   */
+  const applyJson = useCallback(
+    (kind: SchemaName | 'diagram-css', text: string) => {
+      if (kind === 'diagram-css') {
+        // CSS エディタの場合は parse errors を表示するだけで、自動適用はしない
+        const sheet = parseStylesheet(text);
+        setCssParseErrors(sheet.errors);
+        setCssText(text);
+        return;
+      }
+
+      const parsed = parseTolerant<Record<string, unknown>>(text);
+      if (!parsed.ok) return;
+
+      if (kind === 'circuit') editCircuit('JSON 編集 (circuit)', () => parsed.value as CircuitJson);
+      else if (kind === 'drawing') editDrawing('JSON 編集 (drawing)', () => parsed.value as DrawingJson);
+    },
+    [editCircuit, editDrawing],
+  );
+
+  const exportDiagram = useCallback(async () => {
+    if (!diagram?.layout) return;
+    await saveFile({
+      suggestedName: `${effectiveRoot || 'diagram'}.svg`,
+      contents: exportSvg(diagram.layout, diagram.settings, { title: effectiveRoot }),
+      mimeType: 'image/svg+xml',
+      extension: '.svg',
+      description: 'SVG 図面',
+    });
+  }, [diagram, effectiveRoot]);
+
+  const saveCircuit = useCallback(async () => {
+    await saveFile({
+      suggestedName: 'circuit.json',
+      contents: stringify(layers.circuit),
+      mimeType: 'application/json',
+      extension: '.json',
+      description: '回路 JSON',
+    });
+  }, [layers.circuit]);
+
+  // ---------------------------------------------------------------- 図形 ⇄ JSON
+
+  const jsonPanelRef = useRef<JsonEditorPanelHandle>(null);
+
+  /** 図形→JSONで複数箇所が見つかったときの候補一覧 (指示Aフェーズ5)。 */
+  const [navCandidates, setNavCandidates] = useState<SourceRange[]>([]);
+  const [navIndex, setNavIndex] = useState(0);
+
+  const revealNavCandidate = useCallback((range: SourceRange) => {
+    const tryReveal = (attemptsLeft: number) => {
+      if (jsonPanelRef.current) {
+        jsonPanelRef.current.revealInTab('circuit', range);
+      } else if (attemptsLeft > 0) {
+        // requestAnimationFrame はタブが非アクティブだと止まるため setTimeout でリトライする
+        setTimeout(() => tryReveal(attemptsLeft - 1), 30);
+      }
+    };
+    tryReveal(60);
+  }, []);
+
+  /**
+   * 図形 → JSON。通常クリックは図形選択専用のままにし、Alt+クリックのときだけ
+   * JSON 側へジャンプする (「通常のマウス操作を最優先」というユーザー方針どおり)。
+   * id → instanceName → moduleName の順に検索し、最初にヒットしたキーの
+   * 全候補 (複数箇所) を候補一覧にする。1件だけならそのまま跳び、2件以上なら
+   * ナビゲーションバーで前へ/次へ辿れるようにする。
+   */
+  const jumpToJson = useCallback(
+    (node: LayoutNode) => {
+      const text = stringify(layers.circuit);
+      const candidates: { key: 'id' | 'instanceName' | 'moduleName'; value: string }[] = [
+        { key: 'id', value: node.symbol.id },
+        { key: 'instanceName', value: node.instanceName },
+        ...(node.moduleName ? [{ key: 'moduleName' as const, value: node.moduleName }] : []),
+      ];
+
+      for (const c of candidates) {
+        const ranges = locateAllInSource(text, c);
+        if (ranges.length > 0) {
+          useUiPrefs.getState().setEditorMode('json');
+          setNavNotice(undefined);
+          setNavCandidates(ranges);
+          setNavIndex(0);
+          revealNavCandidate(ranges[0]!);
+          return;
+        }
+      }
+
+      // 仕様書 §8 と同じ方針: 見つからなくても操作は止めない。通知だけ出す
+      setNavCandidates([]);
+      setNavNotice(`"${node.instanceName}" の直接の JSON 定義が見つからない (自動生成物の可能性がある)`);
+    },
+    [layers.circuit, revealNavCandidate],
+  );
+
+  const navGo = useCallback(
+    (delta: number) => {
+      if (navCandidates.length < 2) return;
+      setNavIndex((i) => {
+        const next = (i + delta + navCandidates.length) % navCandidates.length;
+        revealNavCandidate(navCandidates[next]!);
+        return next;
+      });
+    },
+    [navCandidates, revealNavCandidate],
+  );
+
+  // F4 / Shift+F4 で図形→JSON の複数候補間を移動する。テキスト入力中は奪わない
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'F4' || navCandidates.length < 2) return;
+      if (isTextEntryTarget(e.target)) return;
+      e.preventDefault();
+      navGo(e.shiftKey ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [navCandidates, navGo]);
+
+  /** JSON → 図形。カーソル位置の id/instanceName に一致する図形を選択して寄せる。 */
+  const jumpFromJson = useCallback(
+    (entity: { key: EntityKey; value: string } | undefined) => {
+      if (!sourceNavEnabled || !entity || !diagram?.layout) return;
+      const node = diagram.layout.flat.find(
+        (n) => n.symbol.id === entity.value || n.instanceName === entity.value,
+      );
+      if (!node) return;
+      setSelection(new Set([node.id]));
+      interaction.revealRect(node.rect);
+    },
+    [sourceNavEnabled, diagram?.layout, interaction],
+  );
+
+  const select = useCallback(
+    (id: string, additive: boolean, alt = false) => {
+      if (alt && sourceNavEnabled) {
+        const node = diagram?.layout?.flat.find((n) => n.id === id);
+        setSelection(new Set([id]));
+        if (node) jumpToJson(node);
+        return;
+      }
+      setSelection((prev) => {
+        if (!additive) return new Set([id]);
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+    },
+    [sourceNavEnabled, diagram?.layout, jumpToJson],
+  );
+
+  /**
+   * Problems から該当エンティティへ跳ぶ (仕様書 §8)。
+   * 図に出ていない要素 (Module 名だけの Issue など) は選択だけして寄せない。
+   */
+  const selectAndReveal = useCallback(
+    (entityId: string) => {
+      setSelection(new Set([entityId]));
+      const node = diagram?.layout?.flat.find((n) => n.id === entityId);
+      if (node) interaction.revealRect(node.rect);
+    },
+    [diagram?.layout, interaction],
+  );
+
+  return (
+    <div className="app">
+      <header className="app__header">
+        <span className="app__title">Semiconductor Diagram Editor</span>
+        <nav className="app__nav">
+          <a href="#/" className={route === 'document' ? 'is-active' : ''}>
+            回路図
+          </a>
+          <a href="#/catalog" className={route === 'catalog' ? 'is-active' : ''}>
+            シンボル一覧
+          </a>
+        </nav>
+        <span className="app__milestone">M10: Concept 図</span>
+      </header>
+
+      {route === 'catalog' && (
+        <main className="app__body">
+          <CatalogPage />
+        </main>
+      )}
+
+      {route === 'document' && (
+        <>
+          <Toolbar
+            tool={interaction.tool}
+            setTool={interaction.setTool}
+            fitAll={interaction.fitAll}
+            undo={undo}
+            redo={redo}
+            history={history}
+            profile={loaded?.resolved.drawing.inputProfile}
+            detailLevel={detailLevel}
+            setDetailLevel={setDetailLevel}
+            editorMode={editorMode}
+            toggleEditorMode={toggleEditorMode}
+            canShowCss={isV2 && styleFilePath !== undefined}
+            showSidePanel={showSidePanel}
+            toggleSidePanel={toggleShowSidePanel}
+            sourceNavEnabled={sourceNavEnabled}
+            toggleSourceNav={() => setSourceNavEnabled((v) => !v)}
+            onExportSvg={exportDiagram}
+            onSaveCircuit={saveCircuit}
+            sampleId={sampleId}
+            onSampleChange={onSampleChange}
+            zoomPercent={interaction.zoomPercent}
+            onOpenProjectFolder={onOpenProjectFolder}
+            onSaveProjectFolder={onSaveProjectFolder}
+            isFolderBacked={projectWorkspace.isFolderBacked}
+            workspaceName={projectWorkspace.workspaceName}
+            hasPendingFolderChanges={Object.keys(fileOverlay).length > 0}
+          />
+          {projectWorkspace.notice && (
+            <p
+              className={`folder-notice folder-notice--${projectWorkspace.notice.kind}`}
+              onClick={projectWorkspace.dismissNotice}
+              title="クリックで閉じる"
+            >
+              {projectWorkspace.notice.message}
+            </p>
+          )}
+
+          <div
+            className={[
+              'workspace',
+              editorMode !== 'none' && !panelsHiddenByTab ? 'workspace--with-editor' : '',
+              showSidePanel && !panelsHiddenByTab ? 'workspace--with-side' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            style={{ gridTemplateColumns: workspaceColumns }}
+          >
+            <div className="workspace__canvas">
+              {loading && <p className="app__note">読み込み中…</p>}
+              {!loading && !diagram?.layout && (
+                <p className="app__note">図を描画できるドキュメントが無い。</p>
+              )}
+              {diagram?.layout && (
+                <Canvas
+                  layout={diagram.layout}
+                  settings={diagram.settings}
+                  interaction={interaction}
+                  selection={selection}
+                  onSelect={select}
+                  onBackgroundClick={clearSelection}
+                />
+              )}
+              {panelsHiddenByTab && (
+                <p className="workspace__tab-hint">Tab でパネルを再表示</p>
+              )}
+              {navNotice && (
+                <p className="workspace__nav-notice" onAnimationEnd={() => setNavNotice(undefined)}>
+                  {navNotice}
+                </p>
+              )}
+              {navCandidates.length > 1 && (
+                <div className="workspace__nav-bar">
+                  <span className="nav-bar__badge nav-bar__badge--circuit">circuit</span>
+                  <span className="nav-bar__count">
+                    {navIndex + 1}/{navCandidates.length}
+                  </span>
+                  <button type="button" onClick={() => navGo(-1)} title="前へ (Shift+F4)">
+                    ◀ 前へ
+                  </button>
+                  <button type="button" onClick={() => navGo(1)} title="次へ (F4)">
+                    次へ ▶
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {editorMode !== 'none' && !panelsHiddenByTab && (
+              <Splitter
+                orientation="vertical"
+                aria-label="エディタパネルの幅"
+                onDrag={(dx) => setJsonPanelWidth(jsonPanelWidth - dx)}
+                onDoubleClick={resetJsonPanelWidth}
+              />
+            )}
+            {editorMode !== 'none' && !panelsHiddenByTab && (
+              <div className="workspace__editor">
+                <Suspense fallback={<p className="app__note">エディタを読み込み中…</p>}>
+                  <JsonEditorPanel
+                    ref={jsonPanelRef}
+                    documents={jsonDocuments}
+                    onChange={applyJson}
+                    onCursorEntity={editorMode === 'json' ? jumpFromJson : undefined}
+                    cssParseErrors={editorMode === 'css' ? cssParseErrors : undefined}
+                    onApplyCss={
+                      editorMode === 'css'
+                        ? async (text) => {
+                            if (!isV2 || !styleFilePath) return;
+                            const sheet = parseStylesheet(text);
+                            if (sheet.errors.length > 0) {
+                              setCssParseErrors(sheet.errors);
+                              return;
+                            }
+                            setCssParseErrors([]);
+                            // 追加/更新だけでなく削除も含め、編集後の stylesheet を丸ごと安全に置換する
+                            const ops: StyleUpdateOp[] = [{ op: 'replace-stylesheet', rules: sheet.rules }];
+                            await updateStyleAt('CSS 編集', ops);
+                          }
+                        : undefined
+                    }
+                  />
+                </Suspense>
+              </div>
+            )}
+
+            {showSidePanel && !panelsHiddenByTab && (
+              <Splitter
+                orientation="vertical"
+                aria-label="右パネルの幅"
+                onDrag={(dx) => setSidePanelWidth(sidePanelWidth - dx)}
+                onDoubleClick={resetSidePanelWidth}
+              />
+            )}
+            {showSidePanel && !panelsHiddenByTab && (
+            <aside className="workspace__side">
+              {loaded && (
+                <HierarchyPanel
+                  model={loaded.model}
+                  rootModule={effectiveRoot}
+                  onDrillDown={(m) => navigateRoot(m === loaded.model.topModule ? undefined : m)}
+                  canGoBack={drillPast.length > 0}
+                  canGoForward={drillFuture.length > 0}
+                  onGoBack={goBack}
+                  onGoForward={goForward}
+                  onParent={goToParent}
+                  focusRoot={focusRoot}
+                  onSetFocus={setFocusRoot}
+                  presentationOverrides={presentationOverrides}
+                  onPresentationChange={(id, mode) =>
+                    setPresentationOverrides((prev) => ({ ...prev, [id]: mode }))
+                  }
+                  selection={selection}
+                  onSelect={select}
+                />
+              )}
+              <Inspector
+                selection={selection}
+                flat={flat}
+                presentationOverrides={presentationOverrides}
+                onPresentationChange={(id, mode) =>
+                  setPresentationOverrides((prev) => ({ ...prev, [id]: mode }))
+                }
+                edit={edit}
+                onJumpToJson={jumpToJson}
+                isV2={isV2}
+                onResizeSymbol={onResizeSymbol}
+              />
+
+              {diagram && diagram.cdc.checked > 0 && (
+                <CdcPanel
+                  findings={diagram.cdc.findings}
+                  checked={diagram.cdc.checked}
+                  waived={diagram.cdc.waived}
+                  edit={edit}
+                />
+              )}
+
+              {diagram && (
+                <ProblemsPanel
+                  issues={diagram.issues}
+                  selection={selection}
+                  onSelectEntity={selectAndReveal}
+                  onDrillDown={(m) => navigateRoot(m === loaded?.model.topModule ? undefined : m)}
+                />
+              )}
+            </aside>
+            )}
+          </div>
+
+          {loaded && diagram && (
+            <StatusBar
+              loaded={loaded}
+              issues={diagram.issues}
+              selection={selection}
+              refined={diagram.refined}
+              stale={diagram.stale}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** レイヤを人が読める JSON へ。エディタに出す形。 */
+function stringify(value: unknown): string {
+  if (value === undefined) return '{}';
+  return JSON.stringify(value, null, 2);
+}

@@ -1,0 +1,73 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.1",
+  "sampleId": "symbol-catalog",
+  "topModule": "all_symbols",
+  "moduleDefinitions": [
+    {
+      "moduleName": "all_symbols",
+      "ports": [],
+      "symbols": [
+        { "id": "cat-and", "type": "logic", "variant": "and", "instanceName": "u_and", "properties": { "inputCount": 3, "internalLabel": "AND" } },
+        { "id": "cat-or", "type": "logic", "variant": "or", "instanceName": "u_or", "properties": { "inputCount": 3, "internalLabel": "OR" } },
+        { "id": "cat-xor", "type": "logic", "variant": "xor", "instanceName": "u_xor", "properties": { "inputCount": 3, "internalLabel": "XOR" } },
+        { "id": "cat-not", "type": "logic", "variant": "not", "instanceName": "u_not", "properties": { "internalLabel": "NOT" } },
+        { "id": "cat-nand", "type": "logic", "variant": "nand", "instanceName": "u_nand", "properties": { "inputCount": 2, "internalLabel": "NAND" } },
+        { "id": "cat-nor", "type": "logic", "variant": "nor", "instanceName": "u_nor", "properties": { "inputCount": 2, "internalLabel": "NOR" } },
+        { "id": "cat-xnor", "type": "logic", "variant": "xnor", "instanceName": "u_xnor", "properties": { "inputCount": 2, "internalLabel": "XNOR" } },
+        { "id": "cat-buf", "type": "logic", "variant": "buf", "instanceName": "u_buf", "properties": { "internalLabel": "BUF" } },
+
+        { "id": "cat-mux", "type": "mux", "variant": "selector", "instanceName": "u_mux", "properties": { "inputCount": 4, "inputLabels": ["0", "1", "2", "3"], "selMarker": "none" } },
+        { "id": "cat-cmp-eq", "type": "comparator", "variant": "default", "instanceName": "u_eq", "properties": { "operation": "eq" } },
+        { "id": "cat-cmp-ne", "type": "comparator", "variant": "default", "instanceName": "u_ne", "properties": { "operation": "ne" } },
+        { "id": "cat-cmp-lt", "type": "comparator", "variant": "default", "instanceName": "u_lt", "properties": { "operation": "lt" } },
+        { "id": "cat-cmp-gt", "type": "comparator", "variant": "default", "instanceName": "u_gt", "properties": { "operation": "gt" } },
+        { "id": "cat-cmp-le", "type": "comparator", "variant": "default", "instanceName": "u_le", "properties": { "operation": "le" } },
+        { "id": "cat-cmp-ge", "type": "comparator", "variant": "default", "instanceName": "u_ge", "properties": { "operation": "ge" } },
+        { "id": "cat-adder", "type": "arithmetic", "variant": "full-adder", "instanceName": "u_adder", "properties": { "width": 32, "caption": "ADD" } },
+        { "id": "cat-full-adder", "type": "arithmetic", "variant": "full-adder", "instanceName": "u_fa", "properties": { "width": 1, "caption": "1-bit Full Adder" } },
+
+        { "id": "cat-dff", "type": "ff", "variant": "dff", "instanceName": "u_dff", "properties": { "width": 1 } },
+        { "id": "cat-dffe", "type": "ff", "variant": "dff-enable", "instanceName": "u_dffe", "properties": { "width": 8 } },
+        { "id": "cat-dffr", "type": "ff", "variant": "dff-reset", "instanceName": "u_dffr", "properties": { "width": 16, "resetActiveLevel": "low" } },
+        { "id": "cat-dffer", "type": "ff", "variant": "dff-reset-enable", "instanceName": "u_dffer", "properties": { "width": 32, "resetActiveLevel": "low" } },
+        { "id": "cat-dffsr", "type": "ff", "variant": "dff-set-reset", "instanceName": "u_dffsr", "properties": { "width": 1, "resetActiveLevel": "low" } },
+        { "id": "cat-latch", "type": "ff", "variant": "latch", "instanceName": "u_latch", "properties": { "width": 1, "caption": "D Latch" } },
+
+        { "id": "cat-sram1p", "type": "memory", "variant": "sram1p", "instanceName": "u_sram1p", "properties": { "depth": 1024, "width": 32 } },
+        { "id": "cat-sram2p", "type": "memory", "variant": "sram2p", "instanceName": "u_sram2p", "properties": { "depth": 2048, "width": 64 } },
+        { "id": "cat-rom", "type": "memory", "variant": "rom", "instanceName": "u_rom", "properties": { "depth": 512, "width": 32 } },
+        { "id": "cat-fifo", "type": "memory", "variant": "fifo", "instanceName": "u_fifo", "properties": { "depth": 16, "width": 32 } },
+        { "id": "cat-icg-test", "type": "clock", "variant": "icg", "instanceName": "u_icg_test", "properties": { "implementation": "or-latch-and", "testEnable": true } },
+        { "id": "cat-icg", "type": "clock", "variant": "icg", "instanceName": "u_icg", "properties": { "implementation": "latch-and", "testEnable": false } },
+
+        { "id": "cat-sync2", "type": "cdc", "variant": "synchronizer", "instanceName": "u_sync2", "properties": { "stages": 2 } },
+        { "id": "cat-sync3", "type": "cdc", "variant": "synchronizer", "instanceName": "u_sync3", "properties": { "stages": 3 } },
+        { "id": "cat-pulse", "type": "cdc", "variant": "pulse-sync", "instanceName": "u_pulse" },
+        { "id": "cat-gray-enc", "type": "cdc", "variant": "binary-gray", "instanceName": "u_gray_enc" },
+        { "id": "cat-gray-dec", "type": "cdc", "variant": "gray-binary", "instanceName": "u_gray_dec" },
+        { "id": "cat-async-compact", "type": "cdc", "variant": "async-fifo", "instanceName": "u_afifo_c", "properties": { "presentation": "compact" } },
+        { "id": "cat-async-expanded", "type": "cdc", "variant": "async-fifo", "instanceName": "u_afifo_e", "properties": { "presentation": "expanded" } },
+        { "id": "cat-rise", "type": "logic", "variant": "rising-edge", "instanceName": "u_rise" },
+        { "id": "cat-fall", "type": "logic", "variant": "falling-edge", "instanceName": "u_fall" },
+        { "id": "cat-both", "type": "logic", "variant": "both-edge", "instanceName": "u_both" },
+
+        { "id": "cat-cloud-a", "type": "logic", "variant": "cloud", "instanceName": "u_cloud_a", "properties": { "detail": "abstract" } },
+        { "id": "cat-cloud-c", "type": "logic", "variant": "cloud", "instanceName": "u_cloud_c", "properties": { "detail": "collapsed", "hiddenElementCount": 12 } },
+        { "id": "cat-cloud-e", "type": "logic", "variant": "cloud", "instanceName": "u_cloud_e", "properties": { "detail": "expanded" } },
+        { "id": "cat-input", "type": "io", "variant": "input", "instanceName": "i_data", "properties": { "width": 32 } },
+        { "id": "cat-output", "type": "io", "variant": "output", "instanceName": "o_data", "properties": { "width": 32 } },
+        { "id": "cat-inout", "type": "io", "variant": "inout", "instanceName": "io_pad", "properties": { "width": 1 } },
+        { "id": "cat-junction", "type": "junction", "variant": "default", "instanceName": "j0" },
+        { "id": "cat-module", "type": "module", "moduleName": "child_module", "instanceName": "u_child", "presentation": { "mode": "collapsed" } }
+      ],
+      "nets": []
+    },
+    {
+      "moduleName": "child_module",
+      "ports": [],
+      "symbols": [],
+      "nets": []
+    }
+  ]
+}

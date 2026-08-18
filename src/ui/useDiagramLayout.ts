@@ -1,0 +1,151 @@
+/**
+ * 読み込み結果から配置を導出する。
+ *
+ * 配置は再生成可能なキャッシュなので (仕様書 §3.2)、状態として抱えず
+ * 解決済みドキュメントからの派生値として計算する。
+ *
+ * 2段構えにしてある:
+ *   1. 素朴な層別配置を同期で作り、まず図を出す
+ *   2. ELK.js を Worker で走らせ、終わったら質の高い配置へ差し替える
+ *
+ * ELK が失敗しても 1 の結果が残るので、図が消えることはない (§8 best-effort)。
+ */
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { IssueCollector } from '../core/issues/issues';
+import { layoutDiagram, layoutDiagramWithElk, type LayoutOptions } from '../core/layout/layout';
+import { resolveLayoutSettings, type LayoutSettings } from '../core/layout/settings';
+import type { DiagramLayout } from '../core/layout/types';
+import { createElkClient, type ElkClient } from '../core/layout/elkClient';
+import { runCdcCheck, type CdcResult } from '../core/checks/cdc';
+import type { LoadedProject } from '../core/document/load';
+
+export interface DiagramResult {
+  layout: DiagramLayout | undefined;
+  settings: LayoutSettings;
+  /** 読み込みと配置の Issue を合流させたもの。Problems / Status はこれを見る。 */
+  issues: IssueCollector;
+  /** ELK による配置が反映済みか。 */
+  refined: boolean;
+  /**
+   * 今の内容では図を作れず、直前の正常な図を出しているか (§8)。
+   * true のときは図と Problems の内容が一致しないので、UI で明示する。
+   */
+  stale: boolean;
+  /** CDC 検査の結果 (仕様書 §9)。 */
+  cdc: CdcResult;
+}
+
+export function useDiagramLayout(
+  loaded: LoadedProject | undefined,
+  options: LayoutOptions = {},
+): DiagramResult | undefined {
+  const key = JSON.stringify(options);
+
+  /**
+   * 直近の正常な描画 (仕様書 §8 preserveLastValidRender)。
+   * 新しい解決が全面的に失敗しても、直前の図を出し続けるために持つ。
+   */
+  const lastValidLayout = useRef<DiagramLayout | undefined>(undefined);
+
+  const base = useMemo(() => {
+    if (!loaded) return undefined;
+
+    const issues = new IssueCollector();
+    issues.merge(loaded.issues);
+
+    const settings = resolveLayoutSettings(loaded.resolved.drawing);
+    const layout = layoutDiagram(loaded.model, loaded.resolved.drawing, issues, options);
+
+    // CDC 検査は配置に依存しない。図が作れなくても走らせる (仕様書 §9)
+    const cdc = runCdcCheck(loaded.model, loaded.resolved.drawing, issues);
+
+    if (layout) {
+      lastValidLayout.current = layout;
+      return { layout, settings, issues, refined: false, stale: false, cdc } satisfies DiagramResult;
+    }
+
+    // 図を出せなかった。設定が許すなら直前の図を残す
+    const preserve = loaded.resolved.drawing.renderPolicy?.preserveLastValidRender !== false;
+    if (preserve && lastValidLayout.current) {
+      issues.warn({
+        scope: 'document',
+        code: 'preserved-last-valid-render',
+        message: '今回の内容では図を作れなかったため、直前の正常な図を表示している',
+        action: 'fallback',
+      });
+      return {
+        layout: lastValidLayout.current,
+        settings,
+        issues,
+        refined: false,
+        stale: true,
+        cdc,
+      } satisfies DiagramResult;
+    }
+
+    return {
+      layout: undefined,
+      settings,
+      issues,
+      refined: false,
+      stale: false,
+      cdc,
+    } satisfies DiagramResult;
+    // options は内容比較したいので key 経由で依存させる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, key]);
+
+  const [refined, setRefined] = useState<DiagramResult | undefined>(undefined);
+  const elkRef = useRef<ElkClient | undefined>(undefined);
+  const generation = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      elkRef.current?.dispose();
+      elkRef.current = undefined;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!loaded || !base?.layout) {
+      setRefined(undefined);
+      return;
+    }
+
+    // 走っている途中で入力が変わったら、古い結果は捨てる
+    const mine = ++generation.current;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        elkRef.current ??= await createElkClient();
+        const issues = new IssueCollector();
+        issues.merge(loaded.issues);
+        const cdc = runCdcCheck(loaded.model, loaded.resolved.drawing, issues);
+
+        const layout = await layoutDiagramWithElk(
+          loaded.model,
+          loaded.resolved.drawing,
+          issues,
+          elkRef.current,
+          options,
+        );
+
+        if (cancelled || mine !== generation.current || !layout) return;
+        lastValidLayout.current = layout;
+        setRefined({ layout, settings: base.settings, issues, refined: true, stale: false, cdc });
+      } catch {
+        // 素朴な配置のまま使う。ここで図を消さないのが要点
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, key, base?.layout]);
+
+  return refined ?? base;
+}

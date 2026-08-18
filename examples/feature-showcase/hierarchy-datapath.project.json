@@ -1,0 +1,9 @@
+{
+  "$schema": "../../assets/schemas/project.schema.json",
+  "format": "semiconductor-diagram-project",
+  "version": "1.0",
+  "circuit": "./circuits/01-hierarchy-datapath.json",
+  "drawing": {
+    "defaults": "./drawing-defaults.json"
+  }
+}

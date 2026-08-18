@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/project.schema.json",
+  "title": "Semiconductor Diagram Project",
+  "description": "v1 (circuit.json + drawing-defaults.json + user-overrides.json) と v2 (circuit/*.json + style/*.css + layout.json、指示B) の両方を受理する。version が '2' で始まるか circuits/stylesheets を持つものを v2 として扱う。",
+  "type": "object",
+  "oneOf": [
+    {
+      "title": "v1",
+      "type": "object",
+      "required": ["format", "version", "circuit", "drawing"],
+      "properties": {
+        "format": { "const": "semiconductor-diagram-project" },
+        "version": { "type": "string" },
+        "circuit": { "type": "string" },
+        "drawing": {
+          "type": "object",
+          "required": ["defaults"],
+          "properties": {
+            "defaults": { "type": "string" },
+            "overrides": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "v2",
+      "type": "object",
+      "required": ["format", "version", "circuits"],
+      "properties": {
+        "format": { "const": "semiconductor-diagram-project" },
+        "version": { "type": "string" },
+        "topModule": { "type": "string" },
+        "circuits": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "stylesheets": { "type": "array", "items": { "type": "string" } },
+        "layout": { "type": "string" },
+        "workspaceState": { "type": "string" },
+        "constraints": { "type": "string" },
+        "featureMap": { "type": "string" },
+        "symbolCatalog": { "type": "string" },
+        "conceptDiagram": { "type": "string" },
+        "drawing": {
+          "type": "object",
+          "properties": {
+            "overrides": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

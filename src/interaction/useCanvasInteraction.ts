@@ -1,0 +1,873 @@
+/**
+ * Canvas の操作を入力プロファイルへ結び付ける (仕様書 §11)。
+ *
+ * 重要な制約が2つある:
+ *   - Canvas にフォーカスがあるときだけ適用する
+ *   - JSON エディタ / Inspector 入力中は単キーショートカットを奪わない
+ *
+ * どちらも `bindings.ts` の純関数側で判定し、ここは配線に徹する。
+ *
+ * ドラッグ終了の保証について: `setPointerCapture` は多くの場合
+ * ブラウザがポインタイベントを捕捉元の要素へ retarget してくれるが、
+ * それだけに頼ると「Canvas 外で mouseup された」「タブ切り替えで
+ * pointercancel が飛んだ」ケースを取りこぼす。window レベルの
+ * pointerup/pointercancel も必ず listen し、ドラッグ状態を確実に閉じる。
+ *
+ * 図形操作 (move/resize/marquee, Symbol Shape Fidelity修正指示・GUI整合性指示) は
+ * `select` ツールの PointerDown/Move/Up だけで完結させ、Hand/Zoom Area とは
+ * 状態を混同しない。ヒットテストは DOM ではなく `flat` (LayoutNode[]) の
+ * rect を使う (既存の選択/ヒットテスト方針を踏襲)。
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import type { InputProfileJson, Rect } from '../core/model/types';
+import type { LayoutNode } from '../core/layout/types';
+import {
+  buildProfile,
+  resolveKeyCommand,
+  resolveMouseCommand,
+  type CommandName,
+} from './bindings';
+import {
+  clientToModel,
+  fitTo,
+  panBy,
+  pixelsToModel,
+  unionRects,
+  zoomBy,
+  zoomIn,
+  zoomOut,
+  type Viewport,
+} from './viewport';
+
+export type Tool = 'select' | 'hand' | 'zoom-area';
+
+export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+/** クリックとドラッグを区別する閾値 (画面 px)。 */
+const DRAG_THRESHOLD_PX = 4;
+/** Resize Handle の当たり判定サイズ (画面 px)。 */
+const HANDLE_HIT_PX = 8;
+/** Snap の吸着範囲 (画面 px)。 */
+const SNAP_PX = 8;
+const MIN_SIZE = 8;
+
+export interface SnapGuides {
+  x?: number;
+  y?: number;
+}
+
+export interface InteractionOptions {
+  profile: InputProfileJson | undefined;
+  /** 図全体の外接矩形。Fit All に使う。 */
+  contentRect: Rect;
+  /** 選択中の要素の矩形。Fit Selection に使う。 */
+  selectionRects: readonly Rect[];
+  undo: () => void;
+  redo: () => void;
+  clearSelection: () => void;
+  /** ヒットテスト対象。選択/ドラッグ移動/リサイズ/範囲選択すべてがこれを見る。 */
+  flat: readonly LayoutNode[];
+  selection: ReadonlySet<string>;
+  /** 範囲選択・空白クリックで選択を置き換える。 */
+  onSelectionReplace: (ids: string[]) => void;
+  /** ドラッグ移動の確定値 (絶対座標)。呼ぶたびに override へ書く (mergeKey で1 Undo に合体)。 */
+  onMoveSymbols: (updates: readonly { id: string; x: number; y: number }[]) => void;
+  /** リサイズの確定値 (絶対矩形)。 */
+  onResizeSymbol: (id: string, rect: Rect) => void;
+}
+
+export interface DragPreview {
+  /**
+   * ドラッグ中のシンボル id → offset のマップ。
+   * NodeView がこれを見て、該当ノードに対して追加の transform を当てる。
+   */
+  readonly offsets: ReadonlyMap<string, { dx: number; dy: number }>;
+}
+
+export interface CanvasInteraction {
+  viewport: Viewport;
+  tool: Tool;
+  /** Canvas 要素に付けるハンドラ一式。 */
+  handlers: {
+    ref: (el: SVGSVGElement | null) => void;
+    onKeyDown: (e: React.KeyboardEvent) => void;
+    onWheel: (e: React.WheelEvent) => void;
+    onPointerDown: (e: React.PointerEvent) => void;
+    onPointerMove: (e: React.PointerEvent) => void;
+    onPointerUp: (e: React.PointerEvent) => void;
+    onContextMenu: (e: React.MouseEvent) => void;
+    /** 実ドラッグが起きた直後の click を1回だけ握りつぶす (capture phase)。 */
+    onClickCapture: (e: React.MouseEvent) => void;
+  };
+  fitAll: () => void;
+  /** 指定矩形が確実に見えるようにする。倍率は必要なときだけ緩める。 */
+  revealRect: (rect: Rect) => void;
+  setTool: (t: Tool) => void;
+  /** Zoom Area の途中経過。矩形プレビューの描画に使う。 */
+  areaPreview: Rect | undefined;
+  /** 範囲選択の途中経過。 */
+  marqueePreview: Rect | undefined;
+  /** ドラッグ移動/リサイズ中の Snap Guide。 */
+  snapGuides: SnapGuides | undefined;
+  /** ドラッグ移動中のシンボル位置プレビュー。視覚的フィードバック用 (ドキュメント変更なし)。 */
+  dragPreview: DragPreview | undefined;
+  /** 選択中かつ単一選択のときだけ非 undefined。8 Handle の位置。 */
+  resizeHandles: { id: HandleId; rect: Rect }[] | undefined;
+  /** ツールバー表示用の倍率 (%)。Canvas 要素がまだ measure されていなければ undefined。 */
+  zoomPercent: number | undefined;
+}
+
+const SCROLL_STEP = 60;
+
+type DragState =
+  | { kind: 'pan'; lastX: number; lastY: number; pointerId: number }
+  | { kind: 'area'; startX: number; startY: number; pointerId: number; rect: Rect }
+  | {
+      kind: 'move';
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      startModel: { x: number; y: number };
+      ids: string[];
+      startRects: Map<string, Rect>;
+      movedEnough: boolean;
+      /** 現在の確定した dx/dy (snap 適用済み)。finishDrag で使う。 */
+      currentDx?: number;
+      currentDy?: number;
+    }
+  | {
+      kind: 'resize';
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      id: string;
+      handle: HandleId;
+      startRect: Rect;
+      movedEnough: boolean;
+    }
+  | {
+      kind: 'marquee';
+      pointerId: number;
+      startModel: { x: number; y: number };
+      rect: Rect;
+      movedEnough: boolean;
+    };
+
+export function useCanvasInteraction(options: InteractionOptions): CanvasInteraction {
+  const {
+    profile: profileJson,
+    contentRect,
+    selectionRects,
+    undo,
+    redo,
+    clearSelection,
+    flat,
+    selection,
+    onSelectionReplace,
+    onMoveSymbols,
+    onResizeSymbol,
+  } = options;
+
+  const profile = useMemo(() => buildProfile(profileJson), [profileJson]);
+
+  const elementRef = useRef<SVGSVGElement | null>(null);
+  const [viewport, setViewport] = useState<Viewport>(() => ({
+    x: contentRect.x,
+    y: contentRect.y,
+    w: Math.max(contentRect.w, 1),
+    h: Math.max(contentRect.h, 1),
+  }));
+  const [tool, setTool] = useState<Tool>('select');
+  const [areaPreview, setAreaPreview] = useState<Rect | undefined>(undefined);
+  const [marqueePreview, setMarqueePreview] = useState<Rect | undefined>(undefined);
+  const [snapGuides, setSnapGuides] = useState<SnapGuides | undefined>(undefined);
+  const [dragPreview, setDragPreview] = useState<DragPreview | undefined>(undefined);
+
+  /** ドラッグ中の状態。再描画を誘発したくないので ref に置く (state ではなく)。 */
+  const drag = useRef<DragState | undefined>(undefined);
+  /** 実ドラッグ直後の click を1回だけ握りつぶすためのフラグ。 */
+  const suppressClick = useRef(false);
+  /** onPointerDown/Move/Up はクロージャで最新値を持てないため ref 経由で読む。 */
+  const flatRef = useRef(flat);
+  flatRef.current = flat;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+
+  const viewSize = useCallback(() => {
+    const b = elementRef.current?.getBoundingClientRect();
+    return { w: b?.width ?? 1, h: b?.height ?? 1 };
+  }, []);
+
+  const fitAll = useCallback(() => {
+    setViewport(fitTo(contentRect, viewSize()));
+  }, [contentRect, viewSize]);
+
+  // 図が差し替わったら全体表示に戻す。
+  // ただし初回マウント直後は Canvas 要素がまだ 0 サイズのことがあり、
+  // そこで fit すると縮退した viewBox のまま固まる。実サイズが確定してから
+  // 呼び直すために ResizeObserver も併用する。
+  const contentKey = `${contentRect.x},${contentRect.y},${contentRect.w},${contentRect.h}`;
+  useEffect(() => {
+    fitAll();
+
+    const el = elementRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+
+    let firstRealSize = true;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const { width, height } = entry.contentRect;
+      // 0 サイズの通知は無視し、実寸が付いた最初の1回だけ fit し直す
+      if (firstRealSize && width > 1 && height > 1) {
+        firstRealSize = false;
+        fitAll();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contentKey]);
+
+  /**
+   * 対象を画面内へ入れる。既に見えているなら動かさない——
+   * Problems を1行ずつ見ていくときに、視点が飛び回ると読みにくい。
+   */
+  const revealRect = useCallback((rect: Rect) => {
+    setViewport((v) => {
+      const margin = Math.min(v.w, v.h) * 0.08;
+      const visible =
+        rect.x >= v.x + margin &&
+        rect.y >= v.y + margin &&
+        rect.x + rect.w <= v.x + v.w - margin &&
+        rect.y + rect.h <= v.y + v.h - margin;
+      if (visible) return v;
+
+      // 対象が今の表示範囲に収まらないときだけ引く
+      const needW = Math.max(v.w, rect.w * 1.6);
+      const needH = Math.max(v.h, rect.h * 1.6);
+      return {
+        x: rect.x + rect.w / 2 - needW / 2,
+        y: rect.y + rect.h / 2 - needH / 2,
+        w: needW,
+        h: needH,
+      };
+    });
+  }, []);
+
+  const run = useCallback(
+    (command: CommandName, anchor?: { x: number; y: number }, delta?: { x: number; y: number }) => {
+      switch (command) {
+        case 'view.zoomIn':
+          setViewport((v) => zoomIn(v, anchor));
+          return true;
+        case 'view.zoomOut':
+          setViewport((v) => zoomOut(v, anchor));
+          return true;
+        case 'view.fitAll':
+          fitAll();
+          return true;
+        case 'view.fitSelection': {
+          const rect = unionRects(selectionRects);
+          // 選択が無いときは全体表示へ倒す。何も起きないより分かりやすい
+          setViewport(fitTo(rect ?? contentRect, viewSize()));
+          return true;
+        }
+        case 'view.dynamicZoom':
+          setViewport((v) => zoomBy(v, delta && delta.y > 0 ? 1 / 1.12 : 1.12, anchor));
+          return true;
+        case 'view.scrollVertical':
+          setViewport((v) => {
+            const d = pixelsToModel(v, viewSize(), 0, delta?.y ?? SCROLL_STEP);
+            return panBy(v, 0, d.y);
+          });
+          return true;
+        case 'view.scrollHorizontal':
+          setViewport((v) => {
+            // Shift+Wheel は縦の delta が来るので、それを横移動に読み替える
+            const amount = delta?.y ?? delta?.x ?? SCROLL_STEP;
+            const d = pixelsToModel(v, viewSize(), amount, 0);
+            return panBy(v, d.x, 0);
+          });
+          return true;
+        case 'tool.hand':
+          setTool('hand');
+          return true;
+        case 'tool.zoomArea':
+          setTool('zoom-area');
+          return true;
+        case 'tool.cancel':
+          // Esc は選択ツールへ戻し、選択も解除する。
+          // 進行中のドラッグがあれば Document/Undo を変更せずに打ち切る
+          cancelDrag();
+          setTool('select');
+          clearSelection();
+          return true;
+        case 'edit.undo':
+          undo();
+          return true;
+        case 'edit.redo':
+          redo();
+          return true;
+        default:
+          return false;
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [clearSelection, contentRect, fitAll, redo, selectionRects, undo, viewSize],
+  );
+
+  /** ドラッグを確定させずに破棄する。Esc / 右クリック共通。Document/Undo は一切変更しない。 */
+  const cancelDrag = useCallback(() => {
+    const d = drag.current;
+    drag.current = undefined;
+    setAreaPreview(undefined);
+    setMarqueePreview(undefined);
+    setSnapGuides(undefined);
+    setDragPreview(undefined);
+    if (d) {
+      try {
+        elementRef.current?.releasePointerCapture(d.pointerId);
+      } catch {
+        // capture していなければ例外になるが無視してよい
+      }
+    }
+  }, []);
+
+  const onKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const command = resolveKeyCommand(profile, {
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        shiftKey: e.shiftKey,
+        metaKey: e.metaKey,
+        target: e.target,
+      });
+      if (!command) return;
+      if (run(command)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    [profile, run],
+  );
+
+  const onWheel = useCallback(
+    (e: React.WheelEvent) => {
+      const command = resolveMouseCommand(profile, 'wheel', e);
+      if (!command) return;
+
+      const bounds = elementRef.current?.getBoundingClientRect();
+      const anchor = bounds
+        ? clientToModel(viewport, bounds, e.clientX, e.clientY)
+        : undefined;
+
+      if (run(command, anchor, { x: e.deltaX, y: e.deltaY })) {
+        e.preventDefault();
+      }
+    },
+    [profile, run, viewport],
+  );
+
+  /** 画面 px を今の倍率でモデル単位の長さへ。Handle 当たり判定・Snap 距離に使う。 */
+  const pxToModelLength = useCallback(
+    (px: number) => {
+      const vs = viewSize();
+      const scale = Math.min(vs.w > 0 ? viewport.w / vs.w : 1, vs.h > 0 ? viewport.h / vs.h : 1);
+      return px * scale;
+    },
+    [viewport, viewSize],
+  );
+
+  const hitTestNode = useCallback((p: { x: number; y: number }): LayoutNode | undefined => {
+    const list = flatRef.current;
+    // 後ろ (= 描画順で手前) を優先する
+    for (let i = list.length - 1; i >= 0; i--) {
+      const n = list[i]!;
+      const r = n.rect;
+      if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return n;
+    }
+    return undefined;
+  }, []);
+
+  const hitTestHandle = useCallback(
+    (rect: Rect, p: { x: number; y: number }): HandleId | undefined => {
+      const tol = pxToModelLength(HANDLE_HIT_PX);
+      const points: { id: HandleId; x: number; y: number }[] = [
+        { id: 'nw', x: rect.x, y: rect.y },
+        { id: 'n', x: rect.x + rect.w / 2, y: rect.y },
+        { id: 'ne', x: rect.x + rect.w, y: rect.y },
+        { id: 'e', x: rect.x + rect.w, y: rect.y + rect.h / 2 },
+        { id: 'se', x: rect.x + rect.w, y: rect.y + rect.h },
+        { id: 's', x: rect.x + rect.w / 2, y: rect.y + rect.h },
+        { id: 'sw', x: rect.x, y: rect.y + rect.h },
+        { id: 'w', x: rect.x, y: rect.y + rect.h / 2 },
+      ];
+      for (const h of points) {
+        if (Math.abs(p.x - h.x) <= tol && Math.abs(p.y - h.y) <= tol) return h.id;
+      }
+      return undefined;
+    },
+    [pxToModelLength],
+  );
+
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      elementRef.current?.focus();
+
+      // 中ボタンドラッグ、または Hand ツール中の左ドラッグで Pan
+      const middle = e.button === 1;
+      const handDrag = tool === 'hand' && e.button === 0;
+      if (middle || handDrag) {
+        const command = middle ? resolveMouseCommand(profile, 'middleDrag', e) : 'view.pan';
+        if (command === 'view.pan') {
+          drag.current = { kind: 'pan', lastX: e.clientX, lastY: e.clientY, pointerId: e.pointerId };
+          (e.currentTarget as Element).setPointerCapture(e.pointerId);
+          e.preventDefault();
+          return;
+        }
+      }
+
+      if (tool === 'zoom-area' && e.button === 0) {
+        const bounds = elementRef.current?.getBoundingClientRect();
+        if (!bounds) return;
+        const p = clientToModel(viewport, bounds, e.clientX, e.clientY);
+        const rect: Rect = { x: p.x, y: p.y, w: 0, h: 0 };
+        drag.current = { kind: 'area', startX: p.x, startY: p.y, pointerId: e.pointerId, rect };
+        setAreaPreview(rect);
+        (e.currentTarget as Element).setPointerCapture(e.pointerId);
+        e.preventDefault();
+        return;
+      }
+
+      if (tool !== 'select' || e.button !== 0) return;
+
+      const bounds = elementRef.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const p = clientToModel(viewport, bounds, e.clientX, e.clientY);
+      const sel = selectionRef.current;
+
+      // 単一選択中は Resize Handle を最優先で判定する
+      if (sel.size === 1) {
+        const onlyId = [...sel][0]!;
+        const node = flatRef.current.find((n) => n.id === onlyId);
+        if (node) {
+          const handle = hitTestHandle(node.rect, p);
+          if (handle) {
+            drag.current = {
+              kind: 'resize',
+              pointerId: e.pointerId,
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              id: node.id,
+              handle,
+              startRect: node.rect,
+              movedEnough: false,
+            };
+            (e.currentTarget as Element).setPointerCapture(e.pointerId);
+            e.preventDefault();
+            return;
+          }
+        }
+      }
+
+      const hit = hitTestNode(p);
+      if (hit) {
+        const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+        const alreadySelected = sel.has(hit.id);
+
+        if (additive && !alreadySelected) {
+          // Shift/Ctrl+クリックでの追加は既存の Click ハンドラに任せる。
+          // ドラッグは開始しない (意図しない移動を避ける)
+          return;
+        }
+
+        const ids = additive && alreadySelected ? [...sel] : [hit.id];
+        if (!additive && !alreadySelected) onSelectionReplace(ids);
+
+        const startRects = new Map<string, Rect>();
+        for (const id of ids) {
+          const n = flatRef.current.find((x) => x.id === id);
+          if (n) startRects.set(id, n.rect);
+        }
+
+        drag.current = {
+          kind: 'move',
+          pointerId: e.pointerId,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startModel: p,
+          ids,
+          startRects,
+          movedEnough: false,
+        };
+        (e.currentTarget as Element).setPointerCapture(e.pointerId);
+        e.preventDefault();
+        return;
+      }
+
+      // 空白: 範囲選択を開始する
+      drag.current = {
+        kind: 'marquee',
+        pointerId: e.pointerId,
+        startModel: p,
+        rect: { x: p.x, y: p.y, w: 0, h: 0 },
+        movedEnough: false,
+      };
+      setMarqueePreview(undefined);
+      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    },
+    [profile, tool, viewport, hitTestHandle, hitTestNode, onSelectionReplace],
+  );
+
+  /** 他ノードの辺・中心線への吸着。dx/dy を調整済みの値で返す。 */
+  const snapDelta = useCallback(
+    (movingIds: readonly string[], rect: Rect, dx: number, dy: number): { dx: number; dy: number; guides: SnapGuides } => {
+      const tol = pxToModelLength(SNAP_PX);
+      const others = flatRef.current.filter((n) => !movingIds.includes(n.id));
+      const targetX = rect.x + dx;
+      const targetY = rect.y + dy;
+      const candidatesX = [targetX, targetX + rect.w / 2, targetX + rect.w];
+      const candidatesY = [targetY, targetY + rect.h / 2, targetY + rect.h];
+
+      let bestDx: number | undefined;
+      let guideX: number | undefined;
+      let bestDy: number | undefined;
+      let guideY: number | undefined;
+
+      for (const o of others) {
+        const linesX = [o.rect.x, o.rect.x + o.rect.w / 2, o.rect.x + o.rect.w];
+        const linesY = [o.rect.y, o.rect.y + o.rect.h / 2, o.rect.y + o.rect.h];
+        for (const cx of candidatesX) {
+          for (const lx of linesX) {
+            const diff = lx - cx;
+            if (Math.abs(diff) <= tol && (bestDx === undefined || Math.abs(diff) < Math.abs(bestDx))) {
+              bestDx = diff;
+              guideX = lx;
+            }
+          }
+        }
+        for (const cy of candidatesY) {
+          for (const ly of linesY) {
+            const diff = ly - cy;
+            if (Math.abs(diff) <= tol && (bestDy === undefined || Math.abs(diff) < Math.abs(bestDy))) {
+              bestDy = diff;
+              guideY = ly;
+            }
+          }
+        }
+      }
+
+      return {
+        dx: dx + (bestDx ?? 0),
+        dy: dy + (bestDy ?? 0),
+        guides: { x: guideX, y: guideY },
+      };
+    },
+    [pxToModelLength],
+  );
+
+  const onPointerMove = useCallback(
+    (e: React.PointerEvent) => {
+      const d = drag.current;
+      if (!d || d.pointerId !== e.pointerId) return;
+
+      if (d.kind === 'pan') {
+        const delta = pixelsToModel(viewport, viewSize(), e.clientX - d.lastX, e.clientY - d.lastY);
+        setViewport((v) => panBy(v, -delta.x, -delta.y));
+        drag.current = { ...d, lastX: e.clientX, lastY: e.clientY };
+        return;
+      }
+
+      if (d.kind === 'area') {
+        const bounds = elementRef.current?.getBoundingClientRect();
+        if (!bounds) return;
+        const p = clientToModel(viewport, bounds, e.clientX, e.clientY);
+        const rect: Rect = {
+          x: Math.min(d.startX, p.x),
+          y: Math.min(d.startY, p.y),
+          w: Math.abs(p.x - d.startX),
+          h: Math.abs(p.y - d.startY),
+        };
+        drag.current = { ...d, rect };
+        setAreaPreview(rect);
+        return;
+      }
+
+      const screenMoved = Math.max(
+        Math.abs(e.clientX - ('startClientX' in d ? d.startClientX : e.clientX)),
+        Math.abs(e.clientY - ('startClientY' in d ? d.startClientY : e.clientY)),
+      );
+      const movedEnough = screenMoved >= DRAG_THRESHOLD_PX;
+
+      if (d.kind === 'move') {
+        const updated = { ...d, movedEnough: d.movedEnough || movedEnough };
+        if (!movedEnough) {
+          drag.current = updated;
+          return;
+        }
+
+        const bounds = elementRef.current?.getBoundingClientRect();
+        if (!bounds) {
+          drag.current = updated;
+          return;
+        }
+        const p = clientToModel(viewport, bounds, e.clientX, e.clientY);
+        const rawDx = p.x - d.startModel.x;
+        const rawDy = p.y - d.startModel.y;
+
+        // Snap は先頭 id の矩形を基準に判定する (複数選択でも1つの吸着基準に揃える)
+        const first = d.ids[0];
+        const firstRect = first ? d.startRects.get(first) : undefined;
+        const snapped = firstRect ? snapDelta(d.ids, firstRect, rawDx, rawDy) : { dx: rawDx, dy: rawDy, guides: {} };
+        setSnapGuides(snapped.guides.x !== undefined || snapped.guides.y !== undefined ? snapped.guides : undefined);
+
+        // Update drag state with current offset for finishDrag
+        drag.current = { ...updated, currentDx: snapped.dx, currentDy: snapped.dy };
+
+        // Update preview offsets for visual feedback during drag (no document mutation)
+        const offsets = new Map<string, { dx: number; dy: number }>();
+        for (const id of d.ids) {
+          offsets.set(id, { dx: snapped.dx, dy: snapped.dy });
+        }
+        setDragPreview({ offsets });
+        return;
+      }
+
+      if (d.kind === 'resize') {
+        drag.current = { ...d, movedEnough: d.movedEnough || movedEnough };
+        if (!movedEnough) return;
+
+        const bounds = elementRef.current?.getBoundingClientRect();
+        if (!bounds) return;
+        const p = clientToModel(viewport, bounds, e.clientX, e.clientY);
+        const rect = applyHandle(d.startRect, d.handle, p);
+        onResizeSymbol(d.id, rect);
+        return;
+      }
+
+      if (d.kind === 'marquee') {
+        drag.current = { ...d, movedEnough: d.movedEnough || movedEnough };
+        const bounds = elementRef.current?.getBoundingClientRect();
+        if (!bounds) return;
+        const p = clientToModel(viewport, bounds, e.clientX, e.clientY);
+        const rect: Rect = {
+          x: Math.min(d.startModel.x, p.x),
+          y: Math.min(d.startModel.y, p.y),
+          w: Math.abs(p.x - d.startModel.x),
+          h: Math.abs(p.y - d.startModel.y),
+        };
+        drag.current = { ...d, rect };
+        setMarqueePreview(rect);
+      }
+    },
+    [viewport, viewSize, snapDelta, onMoveSymbols, onResizeSymbol],
+  );
+
+  /** Zoom Area のドラッグを確定させる。ref の値を直接使い、state の取り残しに依存しない。 */
+  const commitAreaDrag = useCallback(
+    (d: Extract<DragState, { kind: 'area' }>) => {
+      if (d.rect.w > 2 && d.rect.h > 2) {
+        setViewport(fitTo(d.rect, viewSize()));
+        setTool('select');
+      }
+      setAreaPreview(undefined);
+    },
+    [viewSize],
+  );
+
+  const commitMarquee = useCallback(
+    (d: Extract<DragState, { kind: 'marquee' }>) => {
+      setMarqueePreview(undefined);
+      if (!d.movedEnough) {
+        // 実質クリックだった。空白クリックとして選択解除する
+        onSelectionReplace([]);
+        return;
+      }
+      const hits = flatRef.current.filter((n) => rectsIntersect(n.rect, d.rect)).map((n) => n.id);
+      onSelectionReplace(hits);
+    },
+    [onSelectionReplace],
+  );
+
+  const finishDrag = useCallback(
+    (d: DragState) => {
+      if (d.kind === 'area') {
+        commitAreaDrag(d);
+      } else if (d.kind === 'marquee') {
+        commitMarquee(d);
+      } else if (d.kind === 'move') {
+        if (d.movedEnough) {
+          suppressClick.current = true;
+          // Commit the final position to document state only on pointerup
+          // Use the stored offset from the last pointermove
+          if (d.currentDx !== undefined && d.currentDy !== undefined) {
+            const updates = d.ids
+              .map((id) => {
+                const start = d.startRects.get(id);
+                if (!start) return undefined;
+                return { id, x: start.x + d.currentDx!, y: start.y + d.currentDy! };
+              })
+              .filter((u): u is { id: string; x: number; y: number } => u !== undefined);
+            onMoveSymbols(updates);
+          }
+        }
+        setSnapGuides(undefined);
+        setDragPreview(undefined);
+      } else if (d.kind === 'resize') {
+        if (d.movedEnough) suppressClick.current = true;
+        setSnapGuides(undefined);
+      }
+    },
+    [commitAreaDrag, commitMarquee, onMoveSymbols],
+  );
+
+  const onPointerUp = useCallback(
+    (e: React.PointerEvent) => {
+      const d = drag.current;
+      if (!d || d.pointerId !== e.pointerId) return;
+      drag.current = undefined;
+      finishDrag(d);
+    },
+    [finishDrag],
+  );
+
+  const onClickCapture = useCallback((e: React.MouseEvent) => {
+    if (suppressClick.current) {
+      suppressClick.current = false;
+      e.stopPropagation();
+    }
+  }, []);
+
+  /** 右クリックでキャンセル。ドラッグ中でなくても Zoom Area ツール自体を抜ける。 */
+  const onContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      if (drag.current || tool === 'zoom-area') {
+        e.preventDefault();
+        cancelDrag();
+        setTool('select');
+      }
+    },
+    [cancelDrag, tool],
+  );
+
+  // setPointerCapture の retarget に頼り切らず、window レベルでも
+  // pointerup/pointercancel を拾ってドラッグを確実に閉じる。
+  // Canvas の外で離した、タブ切り替えで cancel が飛んだ、を両方カバーする。
+  useEffect(() => {
+    const finish = (e: PointerEvent) => {
+      const d = drag.current;
+      if (!d || d.pointerId !== e.pointerId) return;
+      drag.current = undefined;
+      finishDrag(d);
+    };
+    const cancel = (e: PointerEvent) => {
+      const d = drag.current;
+      if (!d || d.pointerId !== e.pointerId) return;
+      cancelDrag();
+    };
+
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', cancel);
+    return () => {
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', cancel);
+    };
+  }, [finishDrag, cancelDrag]);
+
+  const ref = useCallback((el: SVGSVGElement | null) => {
+    elementRef.current = el;
+  }, []);
+
+  /** ツールバーの倍率表示用。「画面 px ÷ viewport のモデル幅」を百分率にしたもの (1 モデル単位 = 1px を 100% とする)。 */
+  const zoomPercent = useMemo(() => {
+    const vs = viewSize();
+    if (vs.w <= 0 || viewport.w <= 0) return undefined;
+    return (vs.w / viewport.w) * 100;
+  }, [viewport, viewSize]);
+
+  const resizeHandles = useMemo(() => {
+    if (tool !== 'select' || selection.size !== 1) return undefined;
+    const onlyId = [...selection][0]!;
+    const node = flat.find((n) => n.id === onlyId);
+    if (!node) return undefined;
+    const r = node.rect;
+    const list: { id: HandleId; rect: Rect }[] = (
+      ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as HandleId[]
+    ).map((id) => ({ id, rect: handleRect(r, id) }));
+    return list;
+  }, [tool, selection, flat]);
+
+  return {
+    viewport,
+    tool,
+    handlers: { ref, onKeyDown, onWheel, onPointerDown, onPointerMove, onPointerUp, onContextMenu, onClickCapture },
+    fitAll,
+    revealRect,
+    setTool,
+    areaPreview,
+    marqueePreview,
+    snapGuides,
+    dragPreview,
+    resizeHandles,
+    zoomPercent,
+  };
+}
+
+function rectsIntersect(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** Handle 位置の可視化用の小さな矩形 (中心が Handle 座標)。描画側でサイズを決める。 */
+function handleRect(rect: Rect, handle: HandleId): Rect {
+  const { x, y } = handlePoint(rect, handle);
+  return { x, y, w: 0, h: 0 };
+}
+
+function handlePoint(rect: Rect, handle: HandleId): { x: number; y: number } {
+  switch (handle) {
+    case 'nw':
+      return { x: rect.x, y: rect.y };
+    case 'n':
+      return { x: rect.x + rect.w / 2, y: rect.y };
+    case 'ne':
+      return { x: rect.x + rect.w, y: rect.y };
+    case 'e':
+      return { x: rect.x + rect.w, y: rect.y + rect.h / 2 };
+    case 'se':
+      return { x: rect.x + rect.w, y: rect.y + rect.h };
+    case 's':
+      return { x: rect.x + rect.w / 2, y: rect.y + rect.h };
+    case 'sw':
+      return { x: rect.x, y: rect.y + rect.h };
+    case 'w':
+      return { x: rect.x, y: rect.y + rect.h / 2 };
+  }
+}
+
+/** Handle をドラッグしたときの新しい矩形。反対側の辺/角を固定する。 */
+function applyHandle(start: Rect, handle: HandleId, p: { x: number; y: number }): Rect {
+  let { x, y, w, h } = start;
+  const right = start.x + start.w;
+  const bottom = start.y + start.h;
+
+  if (handle.includes('w')) {
+    x = Math.min(p.x, right - MIN_SIZE);
+    w = right - x;
+  }
+  if (handle.includes('e')) {
+    w = Math.max(MIN_SIZE, p.x - start.x);
+  }
+  if (handle.includes('n')) {
+    y = Math.min(p.y, bottom - MIN_SIZE);
+    h = bottom - y;
+  }
+  if (handle.includes('s')) {
+    h = Math.max(MIN_SIZE, p.y - start.y);
+  }
+
+  return { x, y, w, h };
+}

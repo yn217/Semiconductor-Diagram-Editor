@@ -1,0 +1,35 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.1",
+  "sampleId": "memory-clock",
+  "topModule": "memory_clock_demo",
+  "moduleDefinitions": [{
+    "moduleName": "memory_clock_demo",
+    "ports": [
+      { "name": "clk", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+      { "name": "en", "direction": "input", "width": 1, "role": "enable", "side": "left" },
+      { "name": "testen", "direction": "input", "width": 1, "role": "test-enable", "side": "left" },
+      { "name": "addr", "direction": "input", "width": 10, "side": "left" },
+      { "name": "wdata", "direction": "input", "width": 32, "side": "left" },
+      { "name": "rdata", "direction": "output", "width": 32, "side": "right" }
+    ],
+    "symbols": [
+      { "id": "icg-test", "type": "clock", "variant": "icg", "instanceName": "u_icg_test", "properties": { "caption": "ICG (Clock Gating Cell)", "implementation": "or-latch-and", "testEnable": true, "internalLabels": { "or": "OR", "latch": "D Latch", "and": "AND" } } },
+      { "id": "icg-no-test", "type": "clock", "variant": "icg", "instanceName": "u_icg", "properties": { "implementation": "latch-and", "testEnable": false } },
+      { "id": "sram1p", "type": "memory", "variant": "sram1p", "instanceName": "u_sram1p", "properties": { "depth": 1024, "width": 32 } },
+      { "id": "sram2p", "type": "memory", "variant": "sram2p", "instanceName": "u_sram2p", "properties": { "depth": 2048, "width": 64 } },
+      { "id": "rom0", "type": "memory", "variant": "rom", "instanceName": "u_rom", "properties": { "depth": 512, "width": 32 } },
+      { "id": "fifo0", "type": "memory", "variant": "fifo", "instanceName": "u_fifo", "properties": { "depth": 16, "width": 32, "presentation": "compact" } }
+    ],
+    "nets": [
+      { "id": "clk-in", "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.clk", "u_icg_test.CLK", "u_icg.CLK"] },
+      { "id": "enable", "name": "en", "width": 1, "role": "enable", "endpoints": ["$self.en", "u_icg_test.EN"] },
+      { "id": "test-enable", "name": "testen", "width": 1, "role": "test-enable", "endpoints": ["$self.testen", "u_icg_test.TESTEN"] },
+      { "id": "gclk", "name": "gclk", "width": 1, "role": "clock", "endpoints": ["u_icg_test.GCLK", "u_sram1p.CLK"] },
+      { "id": "gclk2", "name": "gclk2", "width": 1, "role": "clock", "endpoints": ["u_icg.GCLK", "u_sram2p.CLKA", "u_sram2p.CLKB", "u_rom.CLK", "u_fifo.CLK"] },
+      { "id": "addr", "name": "addr[9:0]", "width": 10, "endpoints": ["$self.addr", "u_sram1p.A"] },
+      { "id": "wdata", "name": "wdata[31:0]", "width": 32, "endpoints": ["$self.wdata", "u_sram1p.D"] },
+      { "id": "rdata", "name": "rdata[31:0]", "width": 32, "endpoints": ["u_sram1p.Q", "$self.rdata"] }
+    ]
+  }]
+}

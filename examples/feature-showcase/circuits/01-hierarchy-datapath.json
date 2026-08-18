@@ -1,0 +1,91 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.1",
+  "sampleId": "hierarchy-datapath",
+  "topModule": "soc_top",
+  "clockDomains": [
+    { "id": "clk_sys", "clock": "$self.clk_sys", "reset": "$self.rst_n" },
+    { "id": "clk_peri", "clock": "$self.clk_peri", "reset": "$self.rst_n" }
+  ],
+  "moduleDefinitions": [
+    {
+      "moduleName": "soc_top",
+      "displayName": "SoC Top",
+      "ports": [
+        { "name": "clk_sys", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "clk_peri", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "rst_n", "direction": "input", "width": 1, "role": "reset", "activeLevel": "low", "side": "left" },
+        { "name": "din", "direction": "input", "width": 32, "role": "data", "side": "left" },
+        { "name": "sel", "direction": "input", "width": 1, "role": "select", "side": "bottom" },
+        { "name": "dout", "direction": "output", "width": 32, "role": "data", "side": "right" }
+      ],
+      "symbols": [
+        { "id": "soc-u-core", "type": "module", "moduleDefinition": "cpu_core", "moduleName": "cpu_core", "instanceName": "u_core", "presentation": { "mode": "expanded", "showModuleName": true, "showInstanceName": true } },
+        { "id": "soc-u-peri", "type": "module", "moduleDefinition": "peripheral_subsystem", "moduleName": "peripheral_subsystem", "instanceName": "u_peri", "presentation": { "mode": "collapsed", "showModuleName": true, "showInstanceName": true } }
+      ],
+      "nets": [
+        { "id": "n-sysclk", "name": "clk_sys", "width": 1, "role": "clock", "endpoints": ["$self.clk_sys", "u_core.CLK"] },
+        { "id": "n-periclk", "name": "clk_peri", "width": 1, "role": "clock", "endpoints": ["$self.clk_peri", "u_peri.PCLK"] },
+        { "id": "n-reset", "name": "rst_n", "width": 1, "role": "reset", "endpoints": ["$self.rst_n", "u_core.RST_N", "u_peri.PRESET_N"] },
+        { "id": "n-din", "name": "din", "width": 32, "endpoints": ["$self.din", "u_core.DATA_IN"] },
+        { "id": "n-sel", "name": "sel", "width": 1, "role": "select", "endpoints": ["$self.sel", "u_core.SEL"] },
+        { "id": "n-dout", "name": "dout", "width": 32, "endpoints": ["u_core.DATA_OUT", "$self.dout"] },
+        { "id": "n-cfg", "name": "cfg_bus", "width": 16, "endpoints": ["u_core.CFG", "u_peri.CFG"] }
+      ]
+    },
+    {
+      "moduleName": "cpu_core",
+      "displayName": "CPU Core",
+      "ports": [
+        { "name": "CLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "RST_N", "direction": "input", "width": 1, "role": "reset", "activeLevel": "low", "side": "left" },
+        { "name": "DATA_IN", "direction": "input", "width": 32, "side": "left" },
+        { "name": "SEL", "direction": "input", "width": 1, "role": "select", "side": "bottom" },
+        { "name": "CFG", "direction": "output", "width": 16, "side": "right" },
+        { "name": "DATA_OUT", "direction": "output", "width": 32, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "core-mux", "type": "mux", "variant": "selector", "instanceName": "u_mux0", "properties": { "inputCount": 2, "inputLabels": ["0", "1"], "width": 32, "selMarker": "none" } },
+        { "id": "core-cloud", "type": "logic", "variant": "cloud", "instanceName": "u_comb", "properties": { "detail": "abstract", "hiddenElementCount": 14 } },
+        { "id": "core-ff", "type": "ff", "variant": "dff-reset", "instanceName": "u_pipe_ff", "properties": { "width": 32, "clockDomain": "clk_sys", "resetActiveLevel": "low" } },
+        { "id": "core-regif", "type": "module", "moduleDefinition": "register_interface", "moduleName": "register_interface", "instanceName": "u_regif", "presentation": { "mode": "expanded" } }
+      ],
+      "nets": [
+        { "id": "core-d0", "name": "data0", "width": 32, "endpoints": ["$self.DATA_IN", "u_mux0.I0"] },
+        { "id": "core-d1", "name": "feedback", "width": 32, "endpoints": ["u_pipe_ff.Q", "u_mux0.I1"] },
+        { "id": "core-sel", "name": "sel", "width": 1, "endpoints": ["$self.SEL", "u_mux0.SEL"] },
+        { "id": "core-comb", "name": "comb", "width": 32, "endpoints": ["u_mux0.Y", "u_comb.I0"] },
+        { "id": "core-d", "name": "next_data", "width": 32, "endpoints": ["u_comb.O0", "u_pipe_ff.D"] },
+        { "id": "core-q", "name": "result", "width": 32, "endpoints": ["u_pipe_ff.Q", "$self.DATA_OUT"] },
+        { "id": "core-clk", "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.CLK", "u_pipe_ff.CLK", "u_regif.CLK"] },
+        { "id": "core-rst", "name": "rst_n", "width": 1, "role": "reset", "endpoints": ["$self.RST_N", "u_pipe_ff.RST", "u_regif.RST_N"] },
+        { "id": "core-cfg", "name": "cfg", "width": 16, "endpoints": ["u_regif.CFG", "$self.CFG"] }
+      ]
+    },
+    {
+      "moduleName": "register_interface",
+      "ports": [
+        { "name": "CLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "RST_N", "direction": "input", "width": 1, "role": "reset", "side": "left" },
+        { "name": "CFG", "direction": "output", "width": 16, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "regif-ff0", "type": "ff", "variant": "dff-enable", "instanceName": "u_cfg_ff", "properties": { "width": 16 } }
+      ],
+      "nets": [
+        { "id": "regif-q", "name": "cfg", "width": 16, "endpoints": ["u_cfg_ff.Q", "$self.CFG"] },
+        { "id": "regif-clk", "name": "clk", "width": 1, "endpoints": ["$self.CLK", "u_cfg_ff.CLK"] }
+      ]
+    },
+    {
+      "moduleName": "peripheral_subsystem",
+      "ports": [
+        { "name": "PCLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "PRESET_N", "direction": "input", "width": 1, "role": "reset", "side": "left" },
+        { "name": "CFG", "direction": "input", "width": 16, "side": "left" }
+      ],
+      "symbols": [],
+      "nets": []
+    }
+  ]
+}

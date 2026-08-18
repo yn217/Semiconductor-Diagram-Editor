@@ -1,0 +1,9 @@
+{
+  "$schema": "../../assets/schemas/project.schema.json",
+  "format": "semiconductor-diagram-project",
+  "version": "1.0",
+  "circuit": "./circuits/06-best-effort-errors.json",
+  "drawing": {
+    "defaults": "./drawing-defaults.json"
+  }
+}

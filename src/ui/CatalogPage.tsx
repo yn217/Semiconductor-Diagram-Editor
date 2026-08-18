@@ -1,0 +1,213 @@
+/**
+ * シンボル一覧 (`#/catalog`)。
+ *
+ * 仕様パッケージの `icons/catalog.html` が同梱されていなかったため、自前で用意する。
+ * 単なる一覧ではなく、仕様書 §6 の要件を目視で照合できることを狙う:
+ *
+ *   - 節番号を添えて、どの要件に対応する図かを示す
+ *   - props を変えた複数バリエーションを並べ、パラメトリックであることを示す
+ *   - ポートアンカーを重ねて、配線が成立する位置に来ているかを見せる
+ */
+
+import { useMemo, useState, type CSSProperties } from 'react';
+
+import { allDefs } from '../core/symbols/registry';
+import type { SymbolProps } from '../core/symbols/types';
+import { SymbolPreview } from './SymbolPreview';
+
+interface Variation {
+  label: string;
+  props: SymbolProps;
+}
+
+/** 仕様書が「切り替わること」を要求している箇所を中心に、見せる値を選ぶ。 */
+const VARIATIONS: Record<string, Variation[]> = {
+  'logic/and': [
+    { label: '2入力', props: {} },
+    { label: '4入力', props: { inputCount: 4 } },
+  ],
+  'logic/or': [
+    { label: '2入力', props: {} },
+    { label: '3入力', props: { inputCount: 3 } },
+  ],
+  'logic/cmp': [
+    { label: 'eq', props: { operation: 'eq' } },
+    { label: 'ne', props: { operation: 'ne' } },
+    { label: 'lt', props: { operation: 'lt' } },
+    { label: 'gt', props: { operation: 'gt' } },
+    { label: 'le', props: { operation: 'le' } },
+    { label: 'ge', props: { operation: 'ge' } },
+  ],
+  'logic/cloud': [
+    { label: 'abstract', props: {} },
+    {
+      label: 'collapsed',
+      props: { presentation: 'collapsed', hiddenSymbols: ['a', 'b', 'c'], hiddenNets: ['n1', 'n2'] },
+    },
+    { label: 'expanded', props: { presentation: 'expanded' } },
+  ],
+  'mux/selector': [
+    { label: '2入力 (既定 32×128)', props: {} },
+    { label: '4入力', props: { inputCount: 4 } },
+    { label: '8入力', props: { inputCount: 8 } },
+  ],
+  'ff/dff': [
+    { label: '1bit', props: {} },
+    { label: '32bit', props: { width: 32 } },
+    { label: 'QN 付き', props: { width: 8, invertedOutput: true } },
+  ],
+  'memory/sram1p': [{ label: '1024×32', props: { depth: 1024, width: 32 } }],
+  'memory/sram2p': [{ label: '512×64', props: { depth: 512, width: 64 } }],
+  'cdc/synchronizer': [
+    { label: '2FF', props: { stages: 2, sourceClockDomain: 'clk_a', destinationClockDomain: 'clk_b' } },
+    { label: '3FF', props: { stages: 3, sourceClockDomain: 'clk_a', destinationClockDomain: 'clk_b' } },
+    { label: '4FF', props: { stages: 4 } },
+  ],
+  'cdc/async-fifo': [
+    { label: 'collapsed', props: { presentation: 'collapsed' } },
+    { label: 'architecture', props: { presentation: 'architecture', writeClockDomain: 'clk_w', readClockDomain: 'clk_r' } },
+    { label: 'detailed', props: { presentation: 'detailed' } },
+  ],
+  'clock/icg': [
+    { label: 'TESTEN あり', props: { testEnable: true } },
+    { label: 'TESTEN なし', props: { testEnable: false } },
+  ],
+  'legend/default': [
+    {
+      label: 'Connection Class',
+      props: {
+        entries: [
+          { label: 'Clock', color: '#2166bb' },
+          { label: 'Reset', color: '#c0392b' },
+          { label: 'Data', color: '#1f2937' },
+        ],
+      },
+    },
+  ],
+  'module/$placeholder': [
+    { label: '循環参照', props: { instanceName: 'u_self', reason: '循環参照' } },
+    { label: 'Module 未定義', props: { instanceName: 'u_x', reason: 'Module 未定義' } },
+  ],
+};
+
+/** 節ごとの見出し。仕様書との対応を示す。 */
+const SECTIONS: { ref: string; title: string }[] = [
+  { ref: '§6.1', title: '論理ゲート' },
+  { ref: '§6.2', title: 'MUX' },
+  { ref: '§6.3', title: 'Comparator' },
+  { ref: '§6.4', title: 'フリップフロップ' },
+  { ref: '§6.5', title: 'メモリ' },
+  { ref: '§6.6', title: 'ICG' },
+  { ref: '§6.7', title: 'CDC' },
+  { ref: '§6.8', title: 'エッジ検出' },
+  { ref: '§6.9', title: 'Logic Cloud' },
+  { ref: '§4.4', title: 'IO' },
+  { ref: '§5.1', title: 'Module' },
+  { ref: '§5.3', title: 'Region / Legend' },
+  { ref: '§7.4', title: 'Junction' },
+  { ref: '§8', title: 'Placeholder' },
+  { ref: '—', title: 'その他' },
+];
+
+const ZOOMS = [1, 1.5, 2, 3];
+
+export function CatalogPage() {
+  const [showAnchors, setShowAnchors] = useState(true);
+  const [filter, setFilter] = useState('');
+  const [zoom, setZoom] = useState(1);
+
+  const grouped = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    const defs = allDefs()
+      // 既定エイリアスは実体と重複するので一覧からは省く
+      .filter((d) => d.variant !== 'default')
+      .filter(
+        (d) =>
+          q === '' ||
+          `${d.type}/${d.variant} ${d.title}`.toLowerCase().includes(q),
+      );
+
+    return SECTIONS.map((s) => ({
+      ...s,
+      defs: defs.filter((d) => (d.specRef ?? '—') === s.ref),
+    })).filter((s) => s.defs.length > 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter]);
+
+  const total = allDefs().filter((d) => d.variant !== 'default').length;
+
+  return (
+    <div className="catalog">
+      <div className="catalog__toolbar">
+        <label className="catalog__check">
+          <input
+            type="checkbox"
+            checked={showAnchors}
+            onChange={(e) => setShowAnchors(e.target.checked)}
+          />
+          ポートアンカーを表示
+        </label>
+        <input
+          className="catalog__search"
+          type="search"
+          placeholder="シンボルを検索"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        <label className="catalog__check">
+          拡大
+          <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+            {ZOOMS.map((z) => (
+              <option key={z} value={z}>
+                {z}×
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="catalog__total">{total} シンボル</span>
+      </div>
+
+      {grouped.map((section) => (
+        <section key={section.ref} className="catalog__section">
+          <h2 className="catalog__heading">
+            {section.title}
+            <span className="catalog__ref">{section.ref}</span>
+          </h2>
+
+          <div
+            className="catalog__grid"
+            // 拡大時はカード幅も広げないと SVG が max-width で頭打ちになる
+            style={{ '--card-min': `${280 * zoom}px` } as CSSProperties}
+          >
+            {section.defs.map((def) => {
+              const key = `${def.type}/${def.variant}`;
+              const variations = VARIATIONS[key] ?? [{ label: '', props: {} }];
+              return (
+                <article key={key} className="card">
+                  <header className="card__header">
+                    <span className="card__title">{def.title}</span>
+                    <code className="card__key">{key}</code>
+                  </header>
+                  <div className="card__body">
+                    {variations.map((v) => (
+                      <figure key={v.label} className="card__figure">
+                        <SymbolPreview
+                          type={def.type}
+                          variant={def.variant}
+                          props={v.props}
+                          showAnchors={showAnchors}
+                          scale={zoom}
+                        />
+                        {v.label && <figcaption>{v.label}</figcaption>}
+                      </figure>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}

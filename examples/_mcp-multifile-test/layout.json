@@ -1,0 +1,8 @@
+{
+  "$schema": "../../assets/schemas/layout.schema.json",
+  "format": "semiconductor-layout",
+  "version": "2.0",
+  "id": "_mcp-multifile-test",
+  "symbols": {},
+  "modules": {}
+}

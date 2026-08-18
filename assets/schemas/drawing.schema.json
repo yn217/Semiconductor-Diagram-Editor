@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/drawing.schema.json",
+  "title": "Semiconductor Drawing Settings",
+  "type": "object",
+  "required": ["format", "version"],
+  "$defs": {
+    "measure": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["auto", "fixed"] },
+        "value": { "type": "number", "minimum": 0 },
+        "minimum": { "type": "number", "minimum": 0 },
+        "maximum": { "type": "number", "minimum": 0 },
+        "unit": { "enum": ["pt", "px", "%"] }
+      }
+    },
+    "selector": {
+      "type": "object",
+      "properties": {
+        "scope": { "enum": ["document", "diagram", "module-definition", "instance", "entities"] },
+        "target": { "type": "string" },
+        "symbolTypes": { "type": "array", "items": { "type": "string" } },
+        "entities": { "type": "array", "items": { "type": "string" } },
+        "matchMode": { "enum": ["dynamic", "snapshot"] }
+      }
+    },
+    "constraint": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "enum": ["align", "distribute", "size", "position", "order", "contain", "content-padding", "edge-distance", "same-size", "grid", "avoid-overlap", "prefix-grid", "match-axis-position", "route-via", "port-side", "aspect-ratio"] },
+        "selector": { "$ref": "#/$defs/selector" },
+        "entities": { "type": "array", "items": { "type": "string" } },
+        "enabled": { "type": "boolean" },
+        "strength": { "enum": ["required", "strong", "preferred", "weak", "disabled"] },
+        "priority": { "type": "integer" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "properties": {
+    "format": { "const": "semiconductor-drawing-settings" },
+    "version": { "type": "string" },
+    "canvas": { "type": "object" },
+    "module": { "type": "object" },
+    "modulePorts": { "type": "object" },
+    "symbols": { "type": "object" },
+    "logicGates": { "type": "object" },
+    "layout": { "type": "object" },
+    "junctions": { "type": "object" },
+    "signalVisibility": { "type": "object" },
+    "renderPolicy": { "type": "object" },
+    "checks": { "type": "object" },
+    "inputProfile": { "type": "object" },
+    "layoutConstraints": { "type": "array", "items": { "$ref": "#/$defs/constraint" } },
+    "symbolOverrides": { "type": "object" },
+    "moduleOverrides": { "type": "object" }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "../../assets/schemas/project.schema.json",
+  "format": "semiconductor-diagram-project",
+  "version": "1.0",
+  "circuit": "./circuit.json",
+  "drawing": {
+    "defaults": "./drawing-defaults.json",
+    "overrides": ["./user-overrides.json"]
+  }
+}
