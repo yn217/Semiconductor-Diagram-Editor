@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:clean": "powershell -ExecutionPolicy Bypass -File scripts/start-dev.ps1",
+    "start": "powershell -ExecutionPolicy Bypass -File scripts/start-dev.ps1",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
