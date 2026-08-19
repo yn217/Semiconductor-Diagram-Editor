@@ -67,13 +67,14 @@ export function layoutDiagram(
   drawing: DrawingJson,
   issues: IssueCollector,
   options: LayoutOptions = {},
+  finalizeOptions?: FinalizeOptions,
 ): DiagramLayout | undefined {
   const built = buildTree(model, drawing, issues, options);
   if (!built) return undefined;
 
   // ELK があってもなくても、制約の適用は必ず通す。
   // ELK は「どこに置くか」だけを決め、§7 の制約はこのポストパスが最終決定する。
-  finalize(built.root, drawing, built.ctx.settings, issues, model);
+  finalize(built.root, drawing, built.ctx.settings, issues, model, finalizeOptions);
   return toDiagram(built.root);
 }
 
@@ -144,6 +145,17 @@ function toDiagram(root: LayoutNode): DiagramLayout {
 }
 
 /**
+ * R6: positional-only edit (drag/resize commit) のとき、`refitModules()` の
+ * 子要素再パッキング (dx/dy 一律 translate) をスキップし、フレームの成長のみで
+ * 対応する。これが無いと ELK を止めても drag のたびに全ての子要素が
+ * 内側余白の起点へ再センタリングされ、無関係な symbol まで動いてしまう
+ * (R6_INTERACTION_SEPARATION_DESIGN.md §2.2 参照 — refitModules() が真因)。
+ */
+export interface FinalizeOptions {
+  preserveChildPositions?: boolean;
+}
+
+/**
  * 制約ポストパス → 原点合わせ → 配線の引き直し。
  * ELK を通した後にも同じ処理が要るので切り出してある。
  */
@@ -153,6 +165,7 @@ export function finalize(
   settings: LayoutSettings,
   issues: IssueCollector,
   model: SemanticModel,
+  finalizeOptions?: FinalizeOptions,
 ): void {
   const allConstraints = drawing.layoutConstraints ?? [];
   // route-via は Net 対象で LayoutNode 対象ではないため、ノード向けの適用からは除外し
@@ -165,7 +178,7 @@ export function finalize(
 
   // 制約で子が動いた結果、枠に収まらなくなることがある。
   // 仕様書 §7.3 の overflow 設定に従って枠を測り直す
-  refitModules(root, settings, issues);
+  refitModules(root, settings, issues, finalizeOptions?.preserveChildPositions ?? false);
 
   // Net の経由点 (route-via) は配線を引き直す前に反映する
   applyRouteViaConstraints(model.modules, allConstraints, issues);
@@ -198,9 +211,21 @@ export function finalize(
  *   expand-container … 枠を広げて余白を保つ (既定)
  *   report-conflict  … 枠を変えず、収まらないことを Issue として報告する
  *   reflow           … 未実装。expand-container に倒し、その旨を記録する
+ *
+ * @param preserveChildPositions R6: true の場合、子を内側余白の起点へ
+ *   再パッキング (一律 translate) しない。フレームを子の現在位置に合わせて
+ *   growのみで対応する (子が既に contentX/contentY より内側にある場合のみ。
+ *   そうでなければ安全側に倒れて従来通り再パッキングする)。
+ *   drag/resize commit で無関係な symbol まで動いてしまう問題の対策
+ *   (R6_INTERACTION_SEPARATION_DESIGN.md §2.2)。
  */
-function refitModules(node: LayoutNode, settings: LayoutSettings, issues: IssueCollector): void {
-  for (const c of node.children) refitModules(c, settings, issues);
+function refitModules(
+  node: LayoutNode,
+  settings: LayoutSettings,
+  issues: IssueCollector,
+  preserveChildPositions = false,
+): void {
+  for (const c of node.children) refitModules(c, settings, issues, preserveChildPositions);
 
   if (node.kind !== 'module-expanded' || node.children.length === 0) return;
 
@@ -208,6 +233,28 @@ function refitModules(node: LayoutNode, settings: LayoutSettings, issues: IssueC
   const box = boundingBox(node.children);
   const contentX = node.rect.x + pad.left;
   const contentY = node.rect.y + node.headerHeight + pad.top;
+
+  // R6: 子が既に内側余白の内側にあるなら、再パッキングせずフレームの成長だけで
+  // 対応できる。子の絶対位置を一切動かさないため、無関係な symbol は不変。
+  if (preserveChildPositions && box.x >= contentX - 0.01 && box.y >= contentY - 0.01) {
+    const neededGrowOnly = {
+      w: box.x + box.w - node.rect.x + pad.right,
+      h: box.y + box.h - node.rect.y + pad.bottom,
+    };
+    const fitsGrowOnly =
+      neededGrowOnly.w <= node.rect.w + 0.01 && neededGrowOnly.h <= node.rect.h + 0.01;
+    if (!fitsGrowOnly) {
+      node.rect = {
+        ...node.rect,
+        w: Math.max(neededGrowOnly.w, node.rect.w),
+        h: Math.max(neededGrowOnly.h, node.rect.h),
+      };
+      const ports = [...node.ports.values()].map((p) => p.port);
+      node.ports.clear();
+      placeModulePorts(settings, node, ports);
+    }
+    return;
+  }
 
   const needed = {
     w: pad.left + box.w + pad.right,

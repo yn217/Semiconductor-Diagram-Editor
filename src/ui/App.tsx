@@ -202,7 +202,16 @@ export function App() {
     () => ({ detailLevel, presentationOverrides, ...(resolvedLayoutRootModule ? { rootModule: resolvedLayoutRootModule } : {}) }),
     [detailLevel, presentationOverrides, resolvedLayoutRootModule],
   );
-  const diagram = useDiagramLayout(loaded, layoutOptions);
+  /**
+   * R6: drag/resize commit の直前に true をセットし、ELK 再配置をスキップさせる
+   * one-shot フラグ。`onMoveSymbols`/`onResizeSymbol` だけがセットする
+   * (それ以外の編集経路は既定でこのフラグに触れないため、安全側 = ELK が
+   * 通常通り走る側に倒れる)。
+   *
+   * @see R6_INTERACTION_SEPARATION_DESIGN.md
+   */
+  const positionalEditRef = useRef(false);
+  const diagram = useDiagramLayout(loaded, layoutOptions, positionalEditRef);
 
   const effectiveRoot = resolvedLayoutRootModule ?? loaded?.model.topModule ?? '';
 
@@ -258,6 +267,8 @@ export function App() {
   const onMoveSymbols = useCallback(
     (updates: readonly { id: string; x: number; y: number }[]) => {
       if (updates.length === 0) return;
+      // R6: ELK 再配置をスキップさせる (drag commit は positional-only)。
+      positionalEditRef.current = true;
       if (isV2 && layoutFilePath) {
         void updateLayoutAt(
           '図形移動',
@@ -276,6 +287,8 @@ export function App() {
 
   const onResizeSymbol = useCallback(
     (id: string, rect: Rect) => {
+      // R6: ELK 再配置をスキップさせる (resize commit も positional-only)。
+      positionalEditRef.current = true;
       if (isV2 && layoutFilePath) {
         void updateLayoutAt('図形リサイズ', [{ op: 'resize', entityId: id, width: rect.w, height: rect.h }]);
         return;

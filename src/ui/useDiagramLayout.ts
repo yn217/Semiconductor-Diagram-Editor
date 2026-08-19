@@ -40,6 +40,16 @@ export interface DiagramResult {
 export function useDiagramLayout(
   loaded: LoadedProject | undefined,
   options: LayoutOptions = {},
+  /**
+   * R6: 直前の編集が drag/resize commit (positional-only) だったことを示す
+   * one-shot フラグ。true のときはこの effect が消費して false へ戻し、ELK を
+   * 呼ばずに base (決定論的な naive レイアウト、position constraint は含む)
+   * をそのまま採用する。ARCHITECTURE_GATE.md の「ELK は explicit Auto Layout
+   * action でのみ実行する。drag では呼ばない」を満たすための実装。
+   *
+   * @see R6_INTERACTION_SEPARATION_DESIGN.md
+   */
+  positionalEditRef?: { current: boolean },
 ): DiagramResult | undefined {
   const key = JSON.stringify(options);
 
@@ -56,7 +66,14 @@ export function useDiagramLayout(
     issues.merge(loaded.issues);
 
     const settings = resolveLayoutSettings(loaded.resolved.drawing);
-    const layout = layoutDiagram(loaded.model, loaded.resolved.drawing, issues, options);
+    // R6: positional-only edit (drag/resize) のときは refitModules() の
+    // 子要素再パッキングをスキップする。これが真因で、ELK を止めただけでは
+    // 無関係な symbol が動く問題は直らなかった
+    // (R6_INTERACTION_SEPARATION_DESIGN.md §2.2、Sonnet レビューで発見)。
+    // ref は effect 側でのみリセットする (このメモ内では読むだけ)。
+    const layout = layoutDiagram(loaded.model, loaded.resolved.drawing, issues, options, {
+      preserveChildPositions: positionalEditRef?.current ?? false,
+    });
 
     // CDC 検査は配置に依存しない。図が作れなくても走らせる (仕様書 §9)
     const cdc = runCdcCheck(loaded.model, loaded.resolved.drawing, issues);
@@ -110,6 +127,17 @@ export function useDiagramLayout(
 
   useEffect(() => {
     if (!loaded || !base?.layout) {
+      setRefined(undefined);
+      return;
+    }
+
+    // R6: drag/resize commit の直後は ELK を呼ばない。base (この commit の
+    // position constraint を含む、決定論的な naive レイアウト) をそのまま
+    // 採用する。無関係な symbol の位置は base の性質上、動かない
+    // (buildTree() は layoutConstraints を見ないため、トポロジーが同じなら
+    // 同じ座標を返す — R6_INTERACTION_SEPARATION_DESIGN.md §2 参照)。
+    if (positionalEditRef?.current) {
+      positionalEditRef.current = false;
       setRefined(undefined);
       return;
     }

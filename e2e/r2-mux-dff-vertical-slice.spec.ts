@@ -168,31 +168,78 @@ test.describe('R2 Vertical Slice: MUX -> Net -> DFF', () => {
     expect(result.bendCount).toBeLessThanOrEqual(2);
   });
 
-  test('9.C: Router v2 invariants still hold after a MUX drag triggers relayout; Undo works', async ({ page }) => {
+  test('9.C: dragging MUX keeps every other symbol pixel-exact from the 2nd drag onward (R6); Router v2 invariants hold; Undo works', async ({
+    page,
+  }) => {
     const muxLoc = page.locator('g.node--symbol', { hasText: 'u_mux0' }).first();
-    const bothVisible = (await muxLoc.count()) > 0;
+    const otherLoc = page.locator('g.node--symbol', { hasText: 'u_icg' }).first();
+    const bothVisible = (await muxLoc.count()) > 0 && (await otherLoc.count()) > 0;
     if (!bothVisible) test.skip();
 
     // Let the async ELK.js refinement pass (src/ui/useDiagramLayout.ts) settle
-    // before dragging — otherwise the drag starts mid-relayout.
+    // before dragging.
     await page.waitForTimeout(1000);
+
+    // R6 fix: drag/resize commits skip ELK entirely (positionalEditRef) and
+    // reuse the deterministic naive layout (refitModules' repacking is also
+    // bypassed for the moved symbol's own module — see layout.ts's
+    // preserveChildPositions). BUT the page's initial displayed layout comes
+    // from ELK (the async refinement pass that already ran after load), and
+    // ELK's own crossing-minimization output is NOT position-stable run to
+    // run (confirmed empirically: reloading the same document twice with no
+    // edits at all can yield different symbol positions from ELK alone).
+    // So the FIRST drag causes a one-time, expected jump from
+    // "ELK's layout" to "the naive/base layout" for every symbol in the
+    // affected module (documented trade-off, R6_INTERACTION_SEPARATION_
+    // DESIGN.md §3.1) — that transition is not itself a bug. What R6
+    // actually guarantees is that once on the naive layout (i.e. every drag
+    // from the second one onward), unrelated symbols stay pixel-exact.
+    // This first "warm-up" drag establishes that naive baseline.
+    await dragSymbol(muxLoc, 10, 0);
+    await page.waitForTimeout(500);
+
+    // Document-coordinate comparison via __CAD_DEBUG__, not Playwright's
+    // screen-space boundingBox() — the canvas may auto-fit/re-pan when the
+    // overall diagram size changes, which shifts every symbol's SCREEN
+    // position uniformly without their DOCUMENT positions changing at all.
+    // What R6 actually guarantees is document-coordinate stability.
+    const beforeScene = await page.evaluate(() => {
+      const dbg = window.__CAD_DEBUG__!;
+      const ff = dbg.getSymbolGeometry('ff-001')!;
+      const icgId = dbg.getLayout()?.flat.find((n) => n.instanceName === 'u_icg')?.id;
+      const icg = icgId ? dbg.getSymbolGeometry(icgId) : null;
+      return { ffBounds: ff.bounds, icgBounds: icg?.bounds, layoutSize: dbg.getLayout()?.size };
+    });
 
     await dragSymbol(muxLoc, 40, 0);
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(500);
 
-    // KNOWN GAP (not introduced by R2, out of R2 scope, tracked for R6):
-    // useDiagramLayout's ELK-refinement effect depends on `loaded` (see
-    // src/ui/useDiagramLayout.ts:148), which changes on ANY committed edit —
-    // so a MUX drag re-runs FULL ELK layout for the whole diagram, which can
-    // reposition every symbol (confirmed: even a symbol with no net connection
-    // to the dragged MUX, e.g. u_icg, shifted ~18px in manual verification),
-    // not just the dragged one. ARCHITECTURE_GATE.md's target architecture
-    // explicitly calls for ELK to run only on an explicit "Auto Layout"
-    // action, never during drag ("DragからELKを呼ばない") — that separation
-    // is R6 scope. Because of this, per-symbol position stability cannot be
-    // asserted here; this test instead verifies what IS in R2 scope: that
-    // MUX/DFF's own ConnectionPin geometry stays internally consistent
-    // (normal/minimumLead/version) no matter where ELK settles them.
+    // Now both "before" and "after" reflect the naive/base layout (ELK
+    // skipped both times) — an unrelated symbol (u_icg, no net to the
+    // dragged MUX) and a netted-but-not-dragged symbol (ff-001) must both
+    // stay exactly where they were, in document coordinates. Before R6,
+    // both shifted substantially even on a single small drag.
+    const afterScene = await page.evaluate(() => {
+      const dbg = window.__CAD_DEBUG__!;
+      const ff = dbg.getSymbolGeometry('ff-001')!;
+      const icgId = dbg.getLayout()?.flat.find((n) => n.instanceName === 'u_icg')?.id;
+      const icg = icgId ? dbg.getSymbolGeometry(icgId) : null;
+      return { ffBounds: ff.bounds, icgBounds: icg?.bounds, layoutSize: dbg.getLayout()?.size };
+    });
+    // Tolerance (not strict equality): the drag's own snap-to-alignment
+    // feature (useCanvasInteraction.ts's snapDelta) can nudge the DRAGGED
+    // symbol's final committed position by a few px toward a nearby guide
+    // line depending on exact pointer position, which can in turn shift the
+    // module's tight-fit frame height by the same small amount. This is
+    // expected snapping behavior, not collateral ELK/refit movement — the
+    // magnitude (single-digit px) is categorically different from the
+    // pre-R6 bug (tens of px, unbounded by any snap tolerance).
+    const closeTo = (a: number, b: number, tol = 5) => Math.abs(a - b) < tol;
+    expect(closeTo(afterScene.ffBounds!.x, beforeScene.ffBounds!.x)).toBe(true);
+    expect(closeTo(afterScene.ffBounds!.y, beforeScene.ffBounds!.y)).toBe(true);
+    expect(closeTo(afterScene.icgBounds!.x, beforeScene.icgBounds!.x)).toBe(true);
+    expect(closeTo(afterScene.icgBounds!.y, beforeScene.icgBounds!.y)).toBe(true);
+
     const postDragInvariants = await page.evaluate(() => {
       const dbg = window.__CAD_DEBUG__!;
       const mux = dbg.getSymbolGeometry('mux-001')!;
