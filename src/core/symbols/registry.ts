@@ -69,22 +69,43 @@ export function clearRegistry(): void {
  * 注意: ff は variant 単位で判定されるため、ここに 'ff' が入っていても
  * 実際には dff 系 variant のみが v2 になる（関数内で variant チェック）。
  */
-export const ROUTING_V2_SYMBOL_TYPES = new Set<string>(['mux', 'ff']);
+/**
+ * R5調査で確認済み: 以下の型はすべて port の side を left/right/top/bottom の
+ * 4方向のみで表現する（diagonal side (bottom-left/bottom-right) を使う port
+ * 定義は codebase 全体に存在しない）。computeConnectionPinGeometry() の
+ * SIDE_TO_NORMAL はこの4方向のみをカバーするため、これらは安全に v2 化できる。
+ *
+ * module/legend/region は電気的シンボルではない（枠・注釈・領域）ため対象外。
+ * Module境界の port 配置は layout.ts の placeModulePorts() という別経路で
+ * あり本リストの対象外。
+ *
+ * @see R5_SYMBOL_MIGRATION_DESIGN.md §2
+ */
+export const ROUTING_V2_SYMBOL_TYPES = new Set<string>([
+  'mux',
+  'ff',
+  'logic',
+  'memory',
+  'cdc',
+  'clock',
+  'io',
+  'junction',
+  'bus',
+]);
 
 /**
  * シンボルのルーティング幾何学バージョンを決定する。
  *
- * - mux: 常に v2（ROUTING_V2_SYMBOL_TYPES に在るため）
  * - ff: variant が dff で始まる場合のみ v2（dff, dff-reset, dff-enable, dff-reset-enable, dff-set-reset）
- *   latch はレベル駆動のため v1 のまま（normalの意味が曖昧になるため R2 スコープ外）
- * - その他のシンボル: v1（R5 まで温存）
+ *   latch はレベル駆動のため v1 のまま（normalの意味が曖昧になるため対象外、R5でも据え置き）
+ * - ROUTING_V2_SYMBOL_TYPES に含まれるその他の型: 常に v2
+ * - それ以外（module/legend/region 等）: v1
  *
- * 設計ドキュメント R2_VERTICAL_SLICE_DESIGN.md §2.1 参照。
+ * 設計ドキュメント R2_VERTICAL_SLICE_DESIGN.md §2.1, R5_SYMBOL_MIGRATION_DESIGN.md §2 参照。
  */
 export function routingGeometryVersionFor(type: string, variant: string): 1 | 2 {
-  if (type === 'mux') return ROUTING_V2_SYMBOL_TYPES.has(type) ? 2 : 1;
-  if (type === 'ff' && variant.startsWith('dff')) return 2;
-  return 1;
+  if (type === 'ff') return variant.startsWith('dff') ? 2 : 1;
+  return ROUTING_V2_SYMBOL_TYPES.has(type) ? 2 : 1;
 }
 
 // ---------------------------------------------------------------- 実体化

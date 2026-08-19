@@ -241,25 +241,25 @@ describe('buildRenderScene', () => {
       const layout = await buildLayout();
       const flatNodes = flatten(layout.root);
       const scene = buildRenderScene(layout);
+      const { ROUTING_V2_SYMBOL_TYPES } = await import('../../src/core/symbols/registry');
 
-      // R2 時点では：MUX/DFF (dff系) は v2、その他は v1
+      // R5 時点：ROUTING_V2_SYMBOL_TYPES に含まれる型は v2（ff は dff 系 variant のみ）、
+      // module/legend/region 等は v1 のまま。
       for (let i = 0; i < flatNodes.length; i++) {
         const node = flatNodes[i]!;
         const geom = scene.symbols[i]!;
 
-        if (node.symbol.type === 'mux') {
-          // MUX は常に v2
-          expect(geom.routingGeometryVersion).toBe(2);
-        } else if (node.symbol.type === 'ff') {
-          // DFF系 variant は v2、latch は v1
+        if (node.symbol.type === 'ff') {
           const variant = node.symbol.variant ?? 'default';
           if (variant.startsWith('dff')) {
             expect(geom.routingGeometryVersion).toBe(2);
           } else {
             expect(geom.routingGeometryVersion).toBe(1);
           }
+        } else if (ROUTING_V2_SYMBOL_TYPES.has(node.symbol.type)) {
+          expect(geom.routingGeometryVersion).toBe(2);
         } else {
-          // 他のシンボルは v1
+          // module/legend/region 等、電気的シンボルではないものは v1
           expect(geom.routingGeometryVersion).toBe(1);
         }
       }

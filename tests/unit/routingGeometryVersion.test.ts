@@ -43,18 +43,42 @@ describe('Routing Geometry Version Detection (§2.1)', () => {
       expect(routingGeometryVersionFor('ff', 'default')).toBe(1); // default is dff, so actually v2
     });
 
-    it('should return v1 for other symbol types', () => {
-      expect(routingGeometryVersionFor('logic', 'and')).toBe(1);
-      expect(routingGeometryVersionFor('logic', 'or')).toBe(1);
-      expect(routingGeometryVersionFor('memory', 'default')).toBe(1);
-      expect(routingGeometryVersionFor('cdc', 'default')).toBe(1);
-      expect(routingGeometryVersionFor('clock', 'default')).toBe(1);
+    it('should return v2 for symbol types migrated in R5 (logic/memory/cdc/clock/io/junction/bus)', () => {
+      // R5_SYMBOL_MIGRATION_DESIGN.md §2: these types use only canonical
+      // left/right/top/bottom port sides across every symbol def, confirmed
+      // by grep before promotion, so they migrated to v2 in R5.
+      expect(routingGeometryVersionFor('logic', 'and')).toBe(2);
+      expect(routingGeometryVersionFor('logic', 'or')).toBe(2);
+      expect(routingGeometryVersionFor('memory', 'default')).toBe(2);
+      expect(routingGeometryVersionFor('cdc', 'default')).toBe(2);
+      expect(routingGeometryVersionFor('clock', 'default')).toBe(2);
+      expect(routingGeometryVersionFor('io', 'default')).toBe(2);
+      expect(routingGeometryVersionFor('junction', 'default')).toBe(2);
+      expect(routingGeometryVersionFor('bus', 'default')).toBe(2);
     });
 
-    it('ROUTING_V2_SYMBOL_TYPES should be exportable and contain mux/ff', () => {
+    it('should return v1 for non-electrical symbol types (module/legend/region)', () => {
+      // These are frame/annotation/region symbols, not real circuit
+      // components with ConnectionPins in the same sense — out of scope
+      // per R5_SYMBOL_MIGRATION_DESIGN.md §2.
+      expect(routingGeometryVersionFor('module', 'default')).toBe(1);
+      expect(routingGeometryVersionFor('legend', 'default')).toBe(1);
+      expect(routingGeometryVersionFor('region', 'default')).toBe(1);
+    });
+
+    it('ROUTING_V2_SYMBOL_TYPES should be exportable and contain the R5-migrated set', () => {
       expect(ROUTING_V2_SYMBOL_TYPES.has('mux')).toBe(true);
       expect(ROUTING_V2_SYMBOL_TYPES.has('ff')).toBe(true);
-      expect(ROUTING_V2_SYMBOL_TYPES.has('logic')).toBe(false);
+      expect(ROUTING_V2_SYMBOL_TYPES.has('logic')).toBe(true);
+      expect(ROUTING_V2_SYMBOL_TYPES.has('memory')).toBe(true);
+      expect(ROUTING_V2_SYMBOL_TYPES.has('cdc')).toBe(true);
+      expect(ROUTING_V2_SYMBOL_TYPES.has('clock')).toBe(true);
+      expect(ROUTING_V2_SYMBOL_TYPES.has('io')).toBe(true);
+      expect(ROUTING_V2_SYMBOL_TYPES.has('junction')).toBe(true);
+      expect(ROUTING_V2_SYMBOL_TYPES.has('bus')).toBe(true);
+      expect(ROUTING_V2_SYMBOL_TYPES.has('module')).toBe(false);
+      expect(ROUTING_V2_SYMBOL_TYPES.has('legend')).toBe(false);
+      expect(ROUTING_V2_SYMBOL_TYPES.has('region')).toBe(false);
     });
   });
 });
@@ -370,14 +394,24 @@ describe('SymbolInstance Routing Geometry Integration', () => {
     expect(instance!.routingGeometryVersion).toBe(1);
   });
 
-  it('should set routingGeometryVersion=1 for non-v2 symbols', () => {
+  it('should set routingGeometryVersion=2 for logic gates (migrated in R5)', () => {
     const instance = instantiate({
       type: 'logic',
       variant: 'and',
       properties: {},
     });
 
-    // v1 symbol (logic gates are not v2 in R2)
+    expect(instance).toBeDefined();
+    expect(instance!.routingGeometryVersion).toBe(2);
+  });
+
+  it('should set routingGeometryVersion=1 for module (never migrated, not electrical)', () => {
+    const instance = instantiate({
+      type: 'module',
+      variant: 'default',
+      properties: {},
+    });
+
     expect(instance).toBeDefined();
     expect(instance!.routingGeometryVersion).toBe(1);
   });
