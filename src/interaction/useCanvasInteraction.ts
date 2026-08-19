@@ -51,6 +51,21 @@ const DRAG_THRESHOLD_PX = 4;
 const HANDLE_HIT_PX = 8;
 /** Snap の吸着範囲 (画面 px)。 */
 const SNAP_PX = 8;
+
+/**
+ * Resize可能かどうか。仕様: 標準回路Symbol (MUX/DFF/Synchronizer/ICG/
+ * Combinational Logic/Comparator/Gate/FIFO/SRAM/ROM/Gray/Edge detector等)
+ * は固定サイズでResize禁止。Moduleのみresize可能。
+ *
+ * `SymbolGeometry.fixedSize`(RenderScene側)と概念上対応するが、こちらは
+ * Canvas interactionが直接`LayoutNode.kind`で判定する軽量な実装
+ * (RenderScene全体を毎回構築せずに済むよう、Canvas側は`kind`のみを見る)。
+ *
+ * @see R9_GUI_BEHAVIOR_CLOSURE_DESIGN.md P0-1
+ */
+function isResizableNode(node: LayoutNode): boolean {
+  return node.kind === 'module-collapsed' || node.kind === 'module-expanded';
+}
 const MIN_SIZE = 8;
 
 export interface SnapGuides {
@@ -136,6 +151,16 @@ type DragState =
       /** 現在の確定した dx/dy (snap 適用済み)。finishDrag で使う。 */
       currentDx?: number;
       currentDy?: number;
+      /**
+       * Ctrl/Shift+クリックで「既に選択済みの Symbol」を押した場合の対象 id。
+       * pointerdown 時点では選択解除するか (トグル OFF) 未確定 (これから
+       * ドラッグするかもしれないため) なので、ここに保持しておき、
+       * pointerup 時に movedEnough=false であれば finishDrag でトグル OFF を確定する。
+       * pointer capture により native click が Symbol 要素まで届かないため、
+       * ネイティブ click ハンドラに委ねられない (Selection ownership は
+       * interaction 層側で完結させる)。
+       */
+      toggleOffId?: string;
     }
   | {
       kind: 'resize';
@@ -454,7 +479,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
       if (sel.size === 1) {
         const onlyId = [...sel][0]!;
         const node = flatRef.current.find((n) => n.id === onlyId);
-        if (node) {
+        if (node && isResizableNode(node)) {
           const handle = hitTestHandle(node.rect, p);
           if (handle) {
             drag.current = {
@@ -503,6 +528,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
           ids,
           startRects,
           movedEnough: false,
+          toggleOffId: additive && alreadySelected ? hit.id : undefined,
         };
         (e.currentTarget as Element).setPointerCapture(e.pointerId);
         e.preventDefault();
@@ -714,6 +740,11 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
               .filter((u): u is { id: string; x: number; y: number } => u !== undefined);
             onMoveSymbols(updates);
           }
+        } else if (d.toggleOffId !== undefined) {
+          // 実質クリックだった (Ctrl/Shift+クリックで選択済み Symbol を押した場合)。
+          // Native click は pointer capture で届かないため、ここでトグル OFF を確定する。
+          const next = [...selectionRef.current].filter((id) => id !== d.toggleOffId);
+          onSelectionReplace(next);
         }
         setSnapGuides(undefined);
         setDragPreview(undefined);
@@ -793,7 +824,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     if (tool !== 'select' || selection.size !== 1) return undefined;
     const onlyId = [...selection][0]!;
     const node = flat.find((n) => n.id === onlyId);
-    if (!node) return undefined;
+    if (!node || !isResizableNode(node)) return undefined;
     const r = node.rect;
     const list: { id: HandleId; rect: Rect }[] = (
       ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as HandleId[]

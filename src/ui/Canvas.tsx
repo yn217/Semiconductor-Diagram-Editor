@@ -20,7 +20,6 @@ export interface CanvasProps {
   interaction: CanvasInteraction;
   selection?: ReadonlySet<string>;
   onSelect?: (id: string, additive: boolean, alt: boolean) => void;
-  onBackgroundClick?: () => void;
   children?: ReactElement | ReactElement[];
 }
 
@@ -30,7 +29,6 @@ export function Canvas({
   interaction,
   selection,
   onSelect,
-  onBackgroundClick,
   children,
 }: CanvasProps) {
   const { viewport: v, handlers, tool, areaPreview, marqueePreview, snapGuides, dragPreview, resizeHandles } = interaction;
@@ -40,7 +38,6 @@ export function Canvas({
       className={`canvas canvas--${tool}`}
       viewBox={`${round(v.x)} ${round(v.y)} ${round(v.w)} ${round(v.h)}`}
       preserveAspectRatio="xMidYMid meet"
-      onClick={onBackgroundClick}
       onClickCapture={handlers.onClickCapture}
       tabIndex={0}
       role="application"

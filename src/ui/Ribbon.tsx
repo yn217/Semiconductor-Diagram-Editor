@@ -18,6 +18,9 @@ import {
   sizeConstraint,
   upsertConstraint,
 } from '../interaction/symbolEdits';
+import type { InsertSymbolSpec } from '../interaction/symbolInsert';
+import { INSERT_PALETTE } from './insertPalette';
+import { SymbolPreview } from './SymbolPreview';
 
 export function Ribbon({
   tool,
@@ -50,6 +53,7 @@ export function Ribbon({
   isV2,
   onAutoLayout,
   onReroute,
+  onInsertSymbol,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -86,6 +90,8 @@ export function Ribbon({
   onReroute?: () => void;
   /** R6/R8: 明示的な Auto Layout 操作 (docs/10_ACCEPTANCE_TESTS.md §H)。 */
   onAutoLayout?: () => void;
+  /** Insert Ribbon: 現在のModuleへ新規Symbolを追加する。 */
+  onInsertSymbol?: (spec: InsertSymbolSpec) => void;
 }) {
   const [activeTab, setActiveTab] = useState('ホーム');
 
@@ -573,6 +579,8 @@ export function Ribbon({
               </div>
             </div>
           </div>
+        ) : activeTab === '挿入' ? (
+          <InsertRibbon onInsertSymbol={onInsertSymbol} />
         ) : (
           /* Placeholder for other tabs */
           <div className="ribbon ribbon--placeholder">
@@ -582,6 +590,49 @@ export function Ribbon({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * 「挿入」タブ。
+ *
+ * アイコンは`SymbolPreview`(instantiate()→SvgTree)を縮小表示するだけで、
+ * 別途アイコンSVGを手描きしない — Canvasへ実際に置かれるSymbolと
+ * Ribbon iconが同一のGeometry Engineを通るため、両者が食い違うことは
+ * 構造上あり得ない。
+ *
+ * ドロップダウンの詳細variant一覧は未実装 (常時表示の頻出Symbolのみ)。
+ */
+function InsertRibbon({
+  onInsertSymbol,
+}: {
+  onInsertSymbol?: (spec: InsertSymbolSpec) => void;
+}) {
+  return (
+    <div className="ribbon ribbon--insert">
+      {INSERT_PALETTE.map((group) => (
+        <div className="ribbon-group" key={group.title}>
+          <div className="ribbon-group__rows">
+            <div className="ribbon-row ribbon-row--insert">
+              {group.items.map((item) => (
+                <button
+                  key={item.shortName}
+                  type="button"
+                  className="ribbon-btn ribbon-btn--insert"
+                  disabled={!onInsertSymbol}
+                  onClick={() => onInsertSymbol?.(item)}
+                  title={`${item.label} を挿入`}
+                >
+                  <SymbolPreview type={item.type} variant={item.variant} props={item.properties} scale={0.5} />
+                  <span className="ribbon-btn__label">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="ribbon-group__label">{group.title}</div>
+        </div>
+      ))}
     </div>
   );
 }

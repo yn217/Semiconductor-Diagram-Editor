@@ -42,6 +42,7 @@ import type { CircuitJson, DrawingJson } from '../core/model/types';
 import { useDiagramLayout } from './useDiagramLayout';
 import { buildRenderScene } from '../core/layout/renderScene';
 import { DebugOverlay } from '../render/DebugOverlay';
+import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
 import '../types/debug';
 
 registerBuiltinSymbols();
@@ -258,6 +259,21 @@ export function App() {
   const flat = diagram?.layout?.flat ?? EMPTY_FLAT;
 
   const onSelectionReplace = useCallback((ids: string[]) => setSelection(new Set(ids)), []);
+
+  /**
+   * Insert Ribbon: 現在表示中のModule (`effectiveRoot`) へ新規Symbolを追加する。
+   * 位置は与えない — net未接続のSymbolは`layoutModule()`が自動的に
+   * 決定論的に配置する (src/interaction/symbolInsert.ts のコメント参照)。
+   * `circuit.json`レイヤの編集なので`editCircuit`を使う
+   * (`edit`/`updateLayoutAt`はdrawing/layoutレイヤ専用、circuitではない)。
+   */
+  const onInsertSymbol = useCallback(
+    (spec: InsertSymbolSpec) => {
+      if (!effectiveRoot) return;
+      editCircuit(`挿入: ${spec.shortName}`, insertSymbolMutator(effectiveRoot, spec));
+    },
+    [editCircuit, effectiveRoot],
+  );
 
   /**
    * v2 project は `layout.json` (Common Layout Mutation 経由) へ書く。v1 project は
@@ -732,6 +748,7 @@ export function App() {
             isV2={isV2}
             onAutoLayout={diagram?.runAutoLayout}
             onReroute={diagram?.runReroute}
+            onInsertSymbol={onInsertSymbol}
           />
           {projectWorkspace.notice && (
             <p
@@ -765,7 +782,6 @@ export function App() {
                   interaction={interaction}
                   selection={selection}
                   onSelect={select}
-                  onBackgroundClick={clearSelection}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}
                 </Canvas>
