@@ -5,8 +5,8 @@
  * これにより「アンカーが枠外に出る」「重なる」といった不具合を一箇所で防げる。
  */
 
-import type { Direction, PortRole, Side } from '../model/types';
-import type { PortAnchor } from './types';
+import type { Direction, PortRole, Rect, Side } from '../model/types';
+import type { PortAnchor, PortNormal, ConnectionPin } from './types';
 
 export interface PortSpec {
   name: string;
@@ -156,4 +156,99 @@ export function taperedBoxPath(w: number, h: number, taper: number, flip = false
 
 function round(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+// ---------------------------------------------------------------- Routing Geometry v2（GeometryEngine）
+
+/**
+ * Side から出射方向の単位ベクトル (PortNormal) を決定する。
+ * ポートは常に4辺のいずれかに配置されるため、normalも4方向のみ。
+ */
+const SIDE_TO_NORMAL: Record<'left' | 'right' | 'top' | 'bottom', PortNormal> = {
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+  top: { x: 0, y: -1 },
+  bottom: { x: 0, y: 1 },
+};
+
+/**
+ * Routing v2 用のConnectionPin幾何学を計算する。
+ *
+ * @param anchor シンボルローカル座標のポートアンカー
+ * @param style シンボルスタイル（将来の role 別デフォルト用、R2では未使用）
+ * @returns normal（出射方向の単位ベクトル）と minimumLead（ポート出射距離）
+ *
+ * normal は anchor.side から機械的に決定し、minimumLead は R2 では固定値 14px。
+ */
+export function computeConnectionPinGeometry(
+  anchor: PortAnchor,
+): { normal: PortNormal; minimumLead: number } {
+  const side = anchor.side as 'left' | 'right' | 'top' | 'bottom';
+  const normal = SIDE_TO_NORMAL[side] ?? { x: 0, y: 0 };
+  // R2では固定定数。role別デフォルトはR3以降（設計doc §3 参照）
+  const minimumLead = 14;
+  return { normal, minimumLead };
+}
+
+/**
+ * シンボルの RoutingKeepout（障害物領域）と Port Corridor（例外領域）を計算する。
+ *
+ * @param bounds シンボルの矩形（0,0,w,h の形式）
+ * @param ports 完全なConnectionPin配列（anchor.at は絶対座標）
+ * @param margin 拡張マージン（既定 4px）
+ * @returns keepout（展開された矩形）と corridors（ポートごとのリード出口領域）
+ *
+ * keepout = bounds を全周 margin で拡張した矩形。
+ * corridors = 各ポートについて、anchor.at から normal方向へ minimumLead分だけ
+ * 伸ばした幅2px程度の帯（Router v2 が「ここを通る配線だけは keepout 侵入を許可」と見なす）
+ */
+export function computeRoutingKeepout(
+  bounds: Rect,
+  ports: ReadonlyArray<ConnectionPin>,
+  margin: number = 4,
+): { keepout: Rect; corridors: Rect[] } {
+  // keepout = bounds を全周 margin で拡張
+  const keepout: Rect = {
+    x: bounds.x - margin,
+    y: bounds.y - margin,
+    w: bounds.w + 2 * margin,
+    h: bounds.h + 2 * margin,
+  };
+
+  // corridors = 各ポートからのlead-out帯
+  const corridorWidth = 2; // 通路の幅（微細な値で十分。Router が strict hit test）
+  const corridors: Rect[] = [];
+
+  for (const port of ports) {
+    if (!port.normal || !port.minimumLead) continue;
+
+    const { x: nx, y: ny } = port.normal;
+    const ax = port.at.x;
+    const ay = port.at.y;
+
+    // normal 方向へ minimumLead 分だけ延びた帯を作る（軸ぞろえ矩形のみ）
+    let corridor: Rect;
+    if (nx !== 0) {
+      // 水平方向（left/right）
+      const corridorX = nx > 0 ? ax : ax - port.minimumLead;
+      corridor = {
+        x: corridorX,
+        y: ay - corridorWidth / 2,
+        w: port.minimumLead,
+        h: corridorWidth,
+      };
+    } else {
+      // 垂直方向（top/bottom）
+      const corridorY = ny > 0 ? ay : ay - port.minimumLead;
+      corridor = {
+        x: ax - corridorWidth / 2,
+        y: corridorY,
+        w: corridorWidth,
+        h: port.minimumLead,
+      };
+    }
+    corridors.push(corridor);
+  }
+
+  return { keepout, corridors };
 }

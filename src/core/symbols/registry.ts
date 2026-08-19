@@ -59,6 +59,34 @@ export function clearRegistry(): void {
   byVariant.clear();
 }
 
+// ---------------------------------------------------------------- Routing Geometry Version
+
+/**
+ * R2 で v2 routing geometry を実装するシンボルタイプ。
+ * Registry 管理の明示的リスト（§2.1のSingle Source of Truth）。
+ * 拡張時はここにのみ追加し、他の関数は変更しない。
+ *
+ * 注意: ff は variant 単位で判定されるため、ここに 'ff' が入っていても
+ * 実際には dff 系 variant のみが v2 になる（関数内で variant チェック）。
+ */
+export const ROUTING_V2_SYMBOL_TYPES = new Set<string>(['mux', 'ff']);
+
+/**
+ * シンボルのルーティング幾何学バージョンを決定する。
+ *
+ * - mux: 常に v2（ROUTING_V2_SYMBOL_TYPES に在るため）
+ * - ff: variant が dff で始まる場合のみ v2（dff, dff-reset, dff-enable, dff-reset-enable, dff-set-reset）
+ *   latch はレベル駆動のため v1 のまま（normalの意味が曖昧になるため R2 スコープ外）
+ * - その他のシンボル: v1（R5 まで温存）
+ *
+ * 設計ドキュメント R2_VERTICAL_SLICE_DESIGN.md §2.1 参照。
+ */
+export function routingGeometryVersionFor(type: string, variant: string): 1 | 2 {
+  if (type === 'mux') return ROUTING_V2_SYMBOL_TYPES.has(type) ? 2 : 1;
+  if (type === 'ff' && variant.startsWith('dff')) return 2;
+  return 1;
+}
+
 // ---------------------------------------------------------------- 実体化
 
 export interface SymbolInstance {
@@ -72,6 +100,8 @@ export interface SymbolInstance {
   ports: PortAnchor[];
   /** 拡大縮小を含めた描画ツリー。 */
   node: SvgNode;
+  /** Routing geometry version (1 = legacy, 2 = with normal/minimumLead). */
+  routingGeometryVersion: 1 | 2;
 }
 
 /** symbolOverrides などから来るサイズ指定 (仕様書 §7.2)。 */
@@ -113,7 +143,9 @@ export function instantiate(
     at: { x: p.at.x * scale.x, y: p.at.y * scale.y },
   }));
 
-  return { def, natural, size, scale, ports, node };
+  const routingGeometryVersion = routingGeometryVersionFor(symbol.type, symbol.variant ?? 'default');
+
+  return { def, natural, size, scale, ports, node, routingGeometryVersion };
 }
 
 function resolveScale(natural: Size, o: SizeOverride | undefined): { x: number; y: number } {

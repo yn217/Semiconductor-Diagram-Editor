@@ -14,7 +14,9 @@ import type { ModuleModel, PortModel, SemanticModel, SymbolModel } from '../mode
 import type { DetailLevel, DrawingJson, ModulePresentationMode, Point, Rect, Side } from '../model/types';
 import { instantiate, type SizeOverride } from '../symbols/registry';
 import { resolveSymbolStyle } from '../symbols/style';
-import type { SymbolStyle } from '../symbols/types';
+import type { SymbolStyle, PortAnchor } from '../symbols/types';
+import { computeConnectionPinGeometry } from '../symbols/geometry';
+import { assertRoutingV2PortComplete } from '../symbols/types';
 import { FILL_CATEGORY } from '../style/compile';
 import { routeNets } from '../routing/orthogonal';
 import type { ElkNode } from 'elkjs/lib/elk-api';
@@ -502,15 +504,29 @@ function collapsedNode(
 
   // Symbol ライブラリのアンカーをそのまま配置とする。
   // collapsed なので inner と outer は同一点。
+  // Routing v2 symbols は computeConnectionPinGeometry で normal/minimumLead を計算する。
   for (const anchor of instance.ports) {
     const port = symbol.portsByName.get(anchor.name);
     if (!port) continue;
+
+    const geometry =
+      instance.routingGeometryVersion === 2
+        ? computeConnectionPinGeometry(anchor)
+        : undefined;
+
+    // v2 ポートの場合、validator を通して normal/minimumLead の完全性を検証
+    if (geometry) {
+      const pin: PortAnchor = { ...anchor, ...geometry };
+      assertRoutingV2PortComplete(pin);
+    }
+
     node.ports.set(anchor.name, {
       port,
       side: anchor.side,
       outer: { ...anchor.at },
       inner: { ...anchor.at },
       visible: visibilityOf(ctx.settings, port.role) !== 'hidden',
+      ...(geometry ? { normal: geometry.normal, minimumLead: geometry.minimumLead } : {}),
     });
   }
 
