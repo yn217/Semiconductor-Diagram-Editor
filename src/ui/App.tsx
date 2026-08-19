@@ -10,7 +10,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useDocumentStore } from '../state/documentStore';
 import { useUiPrefs } from '../state/uiPrefs';
 import { Splitter } from './Splitter';
-import { SAMPLE_PROJECT_PATH, SAMPLES, sampleReader } from '../core/io/sampleReader';
+import { SAMPLE_PROJECT_PATH, sampleReader } from '../core/io/sampleReader';
 import { useProjectWorkspace } from './useProjectWorkspace';
 import { registerBuiltinSymbols } from '../core/symbols/defs';
 import { createPortProvider } from '../core/symbols/registry';
@@ -30,7 +30,7 @@ import { CdcPanel } from './CdcPanel';
 import { ProblemsPanel } from './ProblemsPanel';
 import { StatusBar } from './StatusBar';
 import { CatalogPage } from './CatalogPage';
-import { Toolbar } from './Toolbar';
+import { Ribbon } from './Ribbon';
 // Monaco は重い (bundle の大半を占める)。JSON パネルを開いたときだけ読み込む
 const JsonEditorPanel = lazy(() =>
   import('./JsonEditor').then((m) => ({ default: m.JsonEditorPanel })),
@@ -60,7 +60,7 @@ export function App() {
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
 
   // 階層ナビゲーションの状態 (仕様書 §5.1, §5.2)
-  const [detailLevel, setDetailLevel] = useState<DetailLevel>('rtl');
+  const [detailLevel, _setDetailLevel] = useState<DetailLevel>('rtl');
   /**
    * ドリルダウンの現在地と Back/Forward 履歴 (仕様書 §5.1 階層GUI拡張)。
    * ブラウザ履歴と同じ形: past は現在より前に居た場所、future は back した後に
@@ -326,24 +326,11 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const [sampleId, setSampleId] = useState('default');
-
   useEffect(() => {
     setPortProvider(createPortProvider(resolveSymbolStyle(undefined)));
     void open(SAMPLE_PROJECT_PATH, sampleReader);
   }, [open, setPortProvider]);
 
-  const onSampleChange = useCallback(
-    (id: string) => {
-      const sample = SAMPLES.find((s) => s.id === id);
-      if (!sample) return;
-      setSampleId(id);
-      setSelection(new Set());
-      setRootModule(undefined);
-      void open(sample.projectPath, sampleReader);
-    },
-    [open],
-  );
 
   /** Open Project Folder (Phase 11 §11.B)。選択/解決/エラー分類は `useProjectWorkspace` に集約している。 */
   const onOpenProjectFolder = useCallback(() => {
@@ -642,7 +629,7 @@ export function App() {
 
       {route === 'document' && (
         <>
-          <Toolbar
+          <Ribbon
             tool={interaction.tool}
             setTool={interaction.setTool}
             fitAll={interaction.fitAll}
@@ -650,8 +637,6 @@ export function App() {
             redo={redo}
             history={history}
             profile={loaded?.resolved.drawing.inputProfile}
-            detailLevel={detailLevel}
-            setDetailLevel={setDetailLevel}
             editorMode={editorMode}
             toggleEditorMode={toggleEditorMode}
             canShowCss={isV2 && styleFilePath !== undefined}
@@ -661,14 +646,17 @@ export function App() {
             toggleSourceNav={() => setSourceNavEnabled((v) => !v)}
             onExportSvg={exportDiagram}
             onSaveCircuit={saveCircuit}
-            sampleId={sampleId}
-            onSampleChange={onSampleChange}
             zoomPercent={interaction.zoomPercent}
             onOpenProjectFolder={onOpenProjectFolder}
             onSaveProjectFolder={onSaveProjectFolder}
             isFolderBacked={projectWorkspace.isFolderBacked}
             workspaceName={projectWorkspace.workspaceName}
             hasPendingFolderChanges={Object.keys(fileOverlay).length > 0}
+            selection={selection}
+            flat={flat}
+            edit={edit}
+            updateLayoutAt={updateLayoutAt}
+            isV2={isV2}
           />
           {projectWorkspace.notice && (
             <p

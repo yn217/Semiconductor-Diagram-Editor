@@ -80,7 +80,7 @@ export async function pressEscape(page: Page): Promise<void> {
  * Trigger Undo by clicking the toolbar button (exact label "元に戻す", no title attr).
  */
 export async function undo(page: Page): Promise<void> {
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await page.getByRole('button', { name: '元に戻す' }).click();
   await page.waitForTimeout(100); // Wait for undo to process
 }
 
@@ -88,7 +88,7 @@ export async function undo(page: Page): Promise<void> {
  * Trigger Redo by clicking the toolbar button (exact label "やり直す", no title attr).
  */
 export async function redo(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'やり直す', exact: true }).click();
+  await page.getByRole('button', { name: 'やり直す' }).click();
   await page.waitForTimeout(100); // Wait for redo to process
 }
 
@@ -98,7 +98,7 @@ export async function redo(page: Page): Promise<void> {
  * Japanese label text ("元に戻す"), verified against the live app's DOM.
  */
 export async function isUndoEnabled(page: Page): Promise<boolean> {
-  const button = page.getByRole('button', { name: '元に戻す', exact: true });
+  const button = page.getByRole('button', { name: '元に戻す' });
   try {
     const isDisabled = await button.evaluate((el) => (el as HTMLButtonElement).disabled, { timeout: 2000 });
     return !isDisabled;

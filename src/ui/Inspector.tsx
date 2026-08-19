@@ -10,12 +10,7 @@
 import { useMemo } from 'react';
 import type { LayoutNode } from '../core/layout/types';
 import type { ModulePresentationMode, Rect, UserOverridesJson } from '../core/model/types';
-import {
-  alignConstraint,
-  distributeConstraint,
-  sizeConstraint,
-  upsertConstraint,
-} from '../interaction/symbolEdits';
+import { sizeConstraint, upsertConstraint } from '../interaction/symbolEdits';
 import { FILL_CATEGORY } from '../core/style/compile';
 import { useDocumentStore } from '../state/documentStore';
 
@@ -70,7 +65,7 @@ export function Inspector({
           </div>
         </div>
       ) : selectedNodes.length > 1 ? (
-        <MultiSelectTab nodes={selectedNodes} edit={edit} isV2={isV2} />
+        <MultiSelectTab nodes={selectedNodes} />
       ) : selectedNodes[0]!.kind === 'module-expanded' || selectedNodes[0]!.kind === 'module-collapsed' ? (
         <ModuleTab
           node={selectedNodes[0]!}
@@ -388,116 +383,15 @@ export function matchSizeOps(
 
 function MultiSelectTab({
   nodes,
-  edit,
-  isV2,
 }: {
   nodes: readonly LayoutNode[];
-  edit: InspectorProps['edit'];
-  isV2: boolean;
 }) {
-  const ids = nodes.map((n) => n.id);
-  const updateLayoutAt = useDocumentStore((s) => s.updateLayoutAt);
-
-  const applyAlign = (alignment: string) => {
-    if (isV2) {
-      void updateLayoutAt(
-        '整列',
-        alignMoves(nodes, alignment).map((m) => ({ op: 'move' as const, ...m })),
-      );
-      return;
-    }
-    edit('整列', (current) => upsertConstraint(current, alignConstraint(ids, alignment)), undefined);
-  };
-  const applyDistribute = (axis: 'horizontal' | 'vertical') => {
-    if (isV2) {
-      void updateLayoutAt(
-        '均等配置',
-        distributeMoves(nodes, axis).map((m) => ({ op: 'move' as const, ...m })),
-      );
-      return;
-    }
-    edit('均等配置', (current) => upsertConstraint(current, distributeConstraint(ids, axis)), undefined);
-  };
-  const applyMatchSize = (mode: 'width' | 'height' | 'both') => {
-    if (!isV2) {
-      // v1: use sizeConstraint on reference entity (nodes[0])
-      const ref = nodes[0]!;
-      edit(
-        mode === 'width' ? '幅を揃える' : mode === 'height' ? '高さを揃える' : 'サイズを揃える',
-        (current) => {
-          let result = current;
-          for (const node of nodes) {
-            if (mode === 'width') {
-              result = upsertConstraint(result, sizeConstraint(node.id, ref.rect.w, node.rect.h, 'ignore'));
-            } else if (mode === 'height') {
-              result = upsertConstraint(result, sizeConstraint(node.id, node.rect.w, ref.rect.h, 'ignore'));
-            } else {
-              result = upsertConstraint(result, sizeConstraint(node.id, ref.rect.w, ref.rect.h, 'ignore'));
-            }
-          }
-          return result;
-        },
-        undefined,
-      );
-      return;
-    }
-    // v2: use updateLayoutAt with resize ops (ONE-SHOT: all entities in single call)
-    const label = mode === 'width' ? '幅を揃える' : mode === 'height' ? '高さを揃える' : 'サイズを揃える';
-    void updateLayoutAt(label, matchSizeOps(nodes, mode).map((op) => ({ op: 'resize' as const, ...op })));
-  };
-
   return (
     <div className="inspector__body">
       <Field label="種別">{`複数選択 (${nodes.length} 件)`}</Field>
-      <Field label="整列">
-        <button type="button" onClick={() => applyAlign('left')} title="左揃え">
-          左
-        </button>
-        <button type="button" onClick={() => applyAlign('horizontal-center')} title="横中央揃え">
-          中央 (横)
-        </button>
-        <button type="button" onClick={() => applyAlign('right')} title="右揃え">
-          右
-        </button>
-        <button type="button" onClick={() => applyAlign('top')} title="上揃え">
-          上
-        </button>
-        <button type="button" onClick={() => applyAlign('vertical-center')} title="縦中央揃え">
-          中央 (縦)
-        </button>
-        <button type="button" onClick={() => applyAlign('bottom')} title="下揃え">
-          下
-        </button>
-      </Field>
-      <Field label="均等配置">
-        <button
-          type="button"
-          onClick={() => applyDistribute('horizontal')}
-          disabled={nodes.length < 3}
-          title={nodes.length < 3 ? '3個以上が必要です' : '水平方向に均等配置'}
-        >
-          水平
-        </button>
-        <button
-          type="button"
-          onClick={() => applyDistribute('vertical')}
-          disabled={nodes.length < 3}
-          title={nodes.length < 3 ? '3個以上が必要です' : '垂直方向に均等配置'}
-        >
-          垂直
-        </button>
-      </Field>
-      <Field label="サイズ">
-        <button type="button" onClick={() => applyMatchSize('width')} title="最初の図形の幅に揃える">
-          幅を揃える
-        </button>
-        <button type="button" onClick={() => applyMatchSize('height')} title="最初の図形の高さに揃える">
-          高さを揃える
-        </button>
-        <button type="button" onClick={() => applyMatchSize('both')} title="最初の図形のサイズに揃える">
-          サイズを揃える
-        </button>
-      </Field>
+      <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
+        リボンの「整列・均等配置」グループで整列・配置・サイズ調整を行います。
+      </div>
     </div>
   );
 }

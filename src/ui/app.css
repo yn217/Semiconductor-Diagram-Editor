@@ -1118,3 +1118,245 @@ body {
   background: #cfe8fc;
   border-left: 3px solid var(--info);
 }
+
+/* --- リボン UI --- */
+
+.ribbon-wrapper {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.ribbon-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ribbon-tab {
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 12px;
+  padding: 10px 16px 8px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.ribbon-tab:hover:not(.ribbon-tab--active) {
+  background: rgba(23, 32, 43, 0.03);
+}
+
+.ribbon-tab--active {
+  font-weight: 600;
+  color: var(--info);
+  border-bottom-color: var(--info);
+  background: rgba(23, 92, 211, 0.08);
+}
+
+.ribbon-content {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.ribbon {
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 6px;
+  background: linear-gradient(180deg, #fff 0%, #fbfcfe 100%);
+}
+
+.ribbon--placeholder {
+  justify-content: center;
+  align-items: center;
+  min-height: 80px;
+}
+
+/* Ribbon Group */
+.ribbon-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 6px 8px 20px;
+  border-right: 1px solid var(--border);
+  flex-shrink: 0;
+  min-width: fit-content;
+}
+
+.ribbon-group:last-child {
+  border-right: none;
+}
+
+.ribbon-group__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  justify-content: flex-start;
+}
+
+.ribbon-group__label {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 10px;
+  color: #5f6b7a;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Ribbon Rows */
+.ribbon-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 52px;
+}
+
+.ribbon-row--compact {
+  min-height: 40px;
+  gap: 2px;
+}
+
+.ribbon-row--tiny {
+  min-height: 50px;
+  gap: 2px;
+}
+
+/* Ribbon Buttons */
+.ribbon-btn {
+  flex-shrink: 0;
+  font: inherit;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #243041;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px;
+  transition: all 0.15s ease;
+}
+
+.ribbon-btn:hover:not(:disabled) {
+  background: #f2f6fb;
+  border-color: #d5deea;
+}
+
+.ribbon-btn:active:not(:disabled) {
+  background: #e5eef9;
+  border-color: #b8d0f0;
+}
+
+.ribbon-btn--active {
+  background: #eaf2ff;
+  border-color: #cfe0fb;
+  color: #1766cc;
+}
+
+.ribbon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Large icon button (for tool selection, etc.) */
+.ribbon-btn--icon {
+  width: 54px;
+  height: 54px;
+}
+
+.ribbon-btn__icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.ribbon-btn__label {
+  font-size: 10px;
+  line-height: 1.05;
+  text-align: center;
+  max-width: 52px;
+}
+
+/* Small button (for undo/redo, etc.) */
+.ribbon-btn--small {
+  height: 38px;
+  min-width: 70px;
+  padding: 2px 6px;
+  gap: 1px;
+}
+
+.ribbon-btn--small .ribbon-btn__icon {
+  font-size: 16px;
+}
+
+.ribbon-btn--small .ribbon-btn__label {
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+/* Tiny button (for align/distribute) */
+.ribbon-btn--tiny {
+  width: 72px;
+  height: 48px;
+  padding: 2px;
+}
+
+.ribbon-btn--tiny .ribbon-btn__icon {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.ribbon-btn--tiny .ribbon-btn__label {
+  font-size: 9px;
+  line-height: 1.05;
+  text-align: center;
+  margin-top: 2px;
+  max-width: 68px;
+  display: block;
+}
+
+.ribbon-btn--more {
+  width: 52px;
+}
+
+/* Info display (for zoom percent, etc.) */
+.ribbon-info {
+  display: block;
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  align-self: center;
+}
+
+/* Group-specific widths and layouts */
+.ribbon-group--arrange {
+  min-width: fit-content;
+}
+
+.ribbon-group--file {
+  flex: 1;
+  min-width: 400px;
+}
+
+.ribbon-group--utility {
+  border-right: none;
+  flex: 0 1 auto;
+  padding-right: 12px;
+}
