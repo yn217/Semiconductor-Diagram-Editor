@@ -122,29 +122,33 @@ export function muxShapePath(w: number, h: number, taper: number): string {
   return `M0 0 L${round(w)} ${round(taper)} L${round(w)} ${round(h - taper)} L0 ${round(h)} Z`;
 }
 
-/** 雲形 (Logic Cloud, 仕様書 §6.9)。円弧を連ねた閉曲線。 */
+/**
+ * 雲形 (Logic Cloud, 仕様書 §6.9)。
+ *
+ * VQ-2 修正: 以前は6個の円弧を連ねていたため「円の反復」に見えやすく、
+ * 上下の突起も大きすぎた。今回は左右を半円キャップの横長ピル形にし、
+ * 上下の輪郭だけをなだらかな2つの膨らみで揺らす — 輪郭の大半は滑らかな
+ * カーブで構成し、円がそのまま並んでいるようには見えないようにする。
+ */
 export function cloudPath(w: number, h: number): string {
-  // Repositioned bumps for better port-stub alignment:
-  // - Left and right bumps are larger (r=0.24) and positioned further out (cx=0.1, 0.9)
-  //   to ensure consistent coverage across the full vertical range where ports appear.
-  // - Top and bottom bumps maintain the cloud aesthetic.
-  const bumps = [
-    { cx: 0.1, cy: 0.5, r: 0.24 },   // left - larger, covers full height
-    { cx: 0.35, cy: 0.18, r: 0.2 },  // top-left
-    { cx: 0.65, cy: 0.15, r: 0.22 }, // top-right
-    { cx: 0.9, cy: 0.5, r: 0.24 },   // right - larger, covers full height
-    { cx: 0.65, cy: 0.88, r: 0.22 }, // bottom-right
-    { cx: 0.35, cy: 0.85, r: 0.2 },  // bottom-left
-  ];
-  const pts = bumps.map((b) => ({ x: b.cx * w, y: b.cy * h, r: b.r * Math.min(w, h) }));
+  // 端のキャップ半径。h/2 いっぱいだと丸すぎるので少し絞る。
+  const r = Math.min(h * 0.42, w * 0.22);
+  // 上下の膨らみは高さの一部だけ (小さな突起に留める)。
+  const bump = h * 0.14;
+  const topY = h * 0.08;
+  const botY = h - topY;
 
-  let d = `M${round(pts[0]!.x)} ${round(pts[0]!.y - pts[0]!.r)}`;
-  for (let i = 0; i < pts.length; i++) {
-    const next = pts[(i + 1) % pts.length]!;
-    const cur = pts[i]!;
-    d += ` A${round(cur.r)} ${round(cur.r)} 0 0 1 ${round(next.x)} ${round(next.y - next.r * 0.4)}`;
-  }
-  return `${d} Z`;
+  return (
+    `M${round(r)} 0 ` +
+    `C${round(w * 0.28)} ${round(-bump * 0.3)} ${round(w * 0.34)} ${round(topY - bump)} ${round(w * 0.42)} ${round(topY)} ` +
+    `C${round(w * 0.5)} ${round(topY - bump * 0.7)} ${round(w * 0.56)} ${round(topY - bump * 0.7)} ${round(w * 0.62)} ${round(topY)} ` +
+    `C${round(w * 0.7)} ${round(topY - bump)} ${round(w * 0.76)} ${round(-bump * 0.3)} ${round(w - r)} 0 ` +
+    `A${round(r)} ${round(r)} 0 0 1 ${round(w - r)} ${round(h)} ` +
+    `C${round(w * 0.76)} ${round(h + bump * 0.3)} ${round(w * 0.7)} ${round(botY + bump)} ${round(w * 0.62)} ${round(botY)} ` +
+    `C${round(w * 0.56)} ${round(botY + bump * 0.7)} ${round(w * 0.5)} ${round(botY + bump * 0.7)} ${round(w * 0.42)} ${round(botY)} ` +
+    `C${round(w * 0.34)} ${round(botY + bump)} ${round(w * 0.28)} ${round(h + bump * 0.3)} ${round(r)} ${round(h)} ` +
+    `A${round(r)} ${round(r)} 0 0 1 ${round(r)} 0 Z`
+  );
 }
 
 /** 台形 (Gray 変換など)。左辺が広く右辺が狭い。 */

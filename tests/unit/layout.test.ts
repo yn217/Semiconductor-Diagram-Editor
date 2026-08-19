@@ -286,10 +286,14 @@ describe('配線 (仕様書 §7.4)', () => {
 
     const self = core.ports.get('DATA_IN')!;
     const points = din.paths.flat();
+    // ELK のレイアウト計算を経由するため、厳密な浮動小数点一致ではなく
+    // 誤差許容 (他のテストと同じ 0.02 の near ヘルパー) で比較する。
+    const near = (p: { x: number; y: number }) =>
+      points.some((q) => Math.abs(q.x - p.x) < 0.02 && Math.abs(q.y - p.y) < 0.02);
 
     // 内側接続点を使う。外側を使うと線が枠を突き抜ける
-    expect(points).toContainEqual({ x: self.inner.x, y: self.inner.y });
-    expect(points).not.toContainEqual({ x: self.outer.x, y: self.outer.y });
+    expect(near(self.inner)).toBe(true);
+    expect(near(self.outer)).toBe(false);
   });
 
   it('明示 Junction が無ければ丸を描かない', async () => {

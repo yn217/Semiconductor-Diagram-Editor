@@ -39,7 +39,9 @@ const VARIATIONS: Record<string, Variation[]> = {
     { label: 'ge', props: { operation: 'ge' } },
   ],
   'logic/cloud': [
-    { label: 'abstract', props: {} },
+    { label: '2→1 (既定)', props: {} },
+    { label: '4→1', props: { inputCount: 4, outputCount: 1 } },
+    { label: '8→4', props: { inputCount: 8, outputCount: 4 } },
     {
       label: 'collapsed',
       props: { presentation: 'collapsed', hiddenSymbols: ['a', 'b', 'c'], hiddenNets: ['n1', 'n2'] },
@@ -54,7 +56,10 @@ const VARIATIONS: Record<string, Variation[]> = {
   'ff/dff': [
     { label: '1bit', props: {} },
     { label: '32bit', props: { width: 32 } },
-    { label: 'QN 付き', props: { width: 8, invertedOutput: true } },
+  ],
+  'ff/dff-qn': [
+    { label: '1bit', props: {} },
+    { label: '8bit', props: { width: 8 } },
   ],
   'memory/sram1p': [{ label: '1024×32', props: { depth: 1024, width: 32 } }],
   'memory/sram2p': [{ label: '512×64', props: { depth: 512, width: 64 } }],

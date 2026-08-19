@@ -8,7 +8,6 @@ import { MUX_DEFS } from './mux';
 import { ARITHMETIC_DEFS } from './arithmetic';
 import { FF_DEFS } from './ff';
 import { MEMORY_DEFS } from './memory';
-import { CLOCK_DEFS } from './clock';
 import { CDC_DEFS } from './cdc';
 import { EDGE_DETECTOR_DEFS } from './edgeDetector';
 import { LOGIC_CLOUD_DEFS } from './logicCloud';
@@ -25,7 +24,6 @@ export function registerBuiltinSymbols(): void {
     ...ARITHMETIC_DEFS,
     ...FF_DEFS,
     ...MEMORY_DEFS,
-    ...CLOCK_DEFS,
     ...CDC_DEFS,
     ...EDGE_DETECTOR_DEFS,
     // Logic Cloud は type: 'logic' の既定を担うので、ゲート群より後に登録する

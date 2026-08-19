@@ -50,7 +50,10 @@ function counts(props: SymbolProps): { inputs: number; outputs: number } {
 function measure(props: SymbolProps, style: SymbolStyle) {
   const { inputs, outputs } = counts(props);
   const mode = cloudMode(props);
-  const base = mode === 'expanded' ? { w: 160, h: 120 } : { w: 120, h: 84 };
+  // VQ-2: 横長で滑らかな輪郭に変えたのに合わせ、基準サイズも縦を詰めて
+  // ポート数が少ないときに余白ばかりが目立たないようにする。
+  // 高さは実質 max(inputCount, outputCount) から決まる (minimumBox 参照)。
+  const base = mode === 'expanded' ? { w: 170, h: 96 } : { w: 132, h: 64 };
   const sized = minimumBox({ left: inputs, right: outputs }, style.portPitch, base);
 
   // Account for label text width so it doesn't overflow the cloud body

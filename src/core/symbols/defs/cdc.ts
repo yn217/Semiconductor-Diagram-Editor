@@ -33,8 +33,12 @@ function stageCount(props: SymbolProps): number {
   return Math.max(2, Math.min(6, Math.round(num(props, 'stages', 2))));
 }
 
-const STAGE_W = 46;
-const STAGE_GAP = 18;
+// VQ-2: 以前 (46/18) より横幅を縮める。D/Q ラベルと clock triangle が
+// 潰れない範囲でおおむね 75% 程度にした。
+const STAGE_W = 34;
+const STAGE_GAP = 14;
+// 左側の "CLK" ラベルが最初の段の箱と重ならないだけの引き込み幅 (LEAD からの追加分)。
+const LEAD_IN_EXTRA = 24;
 
 /*
  * 縦方向は帯 (band) ごとに固定量を積み上げて決める。以前は比率 (h*0.36 等) で
@@ -62,8 +66,9 @@ const DATA_Y = STAGE_Y + STAGE_H / 2;
 
 function syncMeasure(props: SymbolProps) {
   const n = stageCount(props);
+  const x0 = LEAD + LEAD_IN_EXTRA;
   return {
-    w: LEAD * 2 + 12 + n * STAGE_W + (n - 1) * STAGE_GAP + 12,
+    w: x0 * 2 + n * STAGE_W + (n - 1) * STAGE_GAP,
     h: SYNC_H,
   };
 }
@@ -90,7 +95,7 @@ function syncRender(
   const dataY = DATA_Y;
   const stageY = STAGE_Y;
   const stageH = STAGE_H;
-  const x0 = LEAD + 12;
+  const x0 = LEAD + LEAD_IN_EXTRA;
   const lastX = x0 + (n - 1) * (STAGE_W + STAGE_GAP);
 
   const children: SvgNode[] = [
@@ -122,23 +127,17 @@ function syncRender(
       );
     }
 
-    // 段間の配線。Q(i)→D(i+1) の向きが分かるよう中点に流れ方向の矢印を置く
+    // 段間の配線。VQ-2: 矢印は付けず、単純な水平線だけで段の接続を表す
+    // (横幅を切り詰めるほど矢頭が窮屈になり、ノイズになっていたため廃止)。
     if (i < n - 1) {
       const wireStart = x + STAGE_W;
       const wireEnd = x + STAGE_W + STAGE_GAP;
       children.push(path(`M${r2(wireStart)} ${r2(dataY)} H${r2(wireEnd)}`, wire));
-      const midX = (wireStart + wireEnd) / 2;
-      const at = 3.2;
-      children.push(
-        path(`M${r2(midX - at)} ${r2(dataY - at)} L${r2(midX + at)} ${r2(dataY)} L${r2(midX - at)} ${r2(dataY + at)}`, {
-          ...stroke,
-          fill: style.stroke,
-        }),
-      );
     }
   }
 
-  // CLK ラベルは左側のポートの隣に表示する
+  // CLK ラベルはポートのすぐ隣に小さく1つだけ置く (D と同格のポート名表示)。
+  // VQ-2 修正: 以前あった箱いっぱいの大きな内部 "CLK" 文字は描かない。
   const clk = ctx.ports.find((p) => p.name === 'CLK')!;
   children.push(
     text(4, clk.at.y - 7, 'CLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }),
@@ -500,28 +499,20 @@ function computeICGMetrics(props: SymbolProps, style: SymbolStyle): ICGMetrics {
   const testEnable = hasTestEnable(props);
   const fontSize = style.internalLabel.max;
 
-  if (mode === 'compact') {
-    // Compact: minimal box with just labels CLK, EN, GCLK. No internal structure.
-    const w = 100;
-    const h = 60;
-    return {
-      w,
-      h,
-      fontSize,
-      leadIn: 0,
-      leadOutStart: w,
-      portY: testEnable
-        ? { en: h * 0.25, testen: h * 0.42, clk: h * 0.58, gclk: h / 2 }
-        : { en: h * 0.33, clk: h * 0.67, gclk: h / 2 },
-      mode,
-    };
-  }
+  if (mode === 'compact' || mode === 'standard') {
+    // VQ-2: シンプル表示。外枠 + ポート名ラベル + 中央の "ICG" のみを描く
+    // (内部へ横線を引かない — Portとの接続は外枠のanchorで表現する)。
+    const enW = estimateTextWidth('EN', fontSize);
+    const teW = estimateTextWidth('TESTEN', fontSize);
+    const clkW = estimateTextWidth('CLK', fontSize);
+    const leftW = Math.max(enW, testEnable ? teW : 0, clkW);
+    const gclkW = estimateTextWidth('GCLK', fontSize);
+    const icgW = estimateTextWidth('ICG', fontSize + 2);
 
-  if (mode === 'standard') {
-    // Standard: slightly larger than compact. Show all ports but no internal structure.
+    const w = Math.max(110, leftW + 16 + icgW + 24 + gclkW + 16);
     const inputCount = testEnable ? 3 : 2;
-    const h = Math.max(70, (inputCount + 1) * 22);
-    const w = 120;
+    const h = Math.max(60, (inputCount + 1) * 20);
+
     return {
       w,
       h,
@@ -529,8 +520,8 @@ function computeICGMetrics(props: SymbolProps, style: SymbolStyle): ICGMetrics {
       leadIn: 0,
       leadOutStart: w,
       portY: testEnable
-        ? { en: h * 0.2, testen: h * 0.4, clk: h * 0.78, gclk: h / 2 }
-        : { en: h * 0.28, clk: h * 0.72, gclk: h / 2 },
+        ? { en: h * 0.22, testen: h * 0.42, clk: h * 0.8, gclk: h / 2 }
+        : { en: h * 0.3, clk: h * 0.72, gclk: h / 2 },
       mode,
     };
   }
@@ -630,47 +621,17 @@ function icgRender(
   const te = ctx.ports.find((p) => p.name === 'TESTEN');
   const gclk = ctx.ports.find((p) => p.name === 'GCLK')!;
 
-  if (mode === 'compact') {
-    // Compact mode: minimal representation
-    // Input leads with labels
-    children.push(path(`M0 ${r2(en.at.y)} H${r2(w * 0.25)}`, wire));
-    children.push(path(`M0 ${r2(clk.at.y)} H${r2(w * 0.25)}`, wire));
-    // Output lead
-    children.push(path(`M${r2(w * 0.75)} ${r2(gclk.at.y)} H${r2(w)}`, wire));
-
-    // Labels
-    children.push(text(4, en.at.y - 7, 'EN', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
-    children.push(text(4, clk.at.y - 7, 'CLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
-    children.push(text(w - 4, gclk.at.y - 8, 'GCLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'end' }));
-
-    // Center label
-    children.push(
-      text(w / 2, h / 2, 'ICG', {
-        size: Math.max(style.internalLabel.min, tiny + 2),
-        family: style.fontFamily,
-        fill: style.stroke,
-      }),
-    );
-  } else if (mode === 'standard') {
-    // Standard mode: all ports but no internal structure
-    // Input leads
-    children.push(path(`M0 ${r2(en.at.y)} H${r2(w * 0.25)}`, wire));
+  if (mode === 'compact' || mode === 'standard') {
+    // VQ-2: 内部へ長い横線 (stub) を引かない。ラベルはポートアンカーのすぐ
+    // 内側に置くだけにして、接続そのものは外枠の anchor で表現する。
+    children.push(text(6, en.at.y, 'EN', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
     if (te) {
-      children.push(path(`M0 ${r2(te.at.y)} H${r2(w * 0.25)}`, wire));
+      children.push(text(6, te.at.y, 'TESTEN', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
     }
-    children.push(path(`M0 ${r2(clk.at.y)} H${r2(w * 0.25)}`, wire));
-    // Output lead
-    children.push(path(`M${r2(w * 0.75)} ${r2(gclk.at.y)} H${r2(w)}`, wire));
+    children.push(text(6, clk.at.y, 'CLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
+    children.push(text(w - 6, gclk.at.y, 'GCLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'end' }));
 
-    // Labels
-    children.push(text(4, en.at.y - 7, 'EN', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
-    if (te) {
-      children.push(text(4, te.at.y - 7, 'TESTEN', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
-    }
-    children.push(text(4, clk.at.y - 7, 'CLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
-    children.push(text(w - 4, gclk.at.y - 8, 'GCLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'end' }));
-
-    // Center label
+    // 中央ラベル
     children.push(
       text(w / 2, h / 2, 'ICG', {
         size: Math.max(style.internalLabel.min, tiny + 1),

@@ -273,9 +273,9 @@ describe('Register (仕様書 §6.4)', () => {
 
   it('ビット幅は DFF の width で表す', () => {
     const def = lookup('ff', 'dff')!;
-    expect(renderToString(def, { width: 32 })).toContain('×32');
+    expect(renderToString(def, { width: 32 })).toContain('32bit');
     // 1bit なら幅表記を付けない
-    expect(renderToString(def, { width: 1 })).not.toContain('×');
+    expect(renderToString(def, { width: 1 })).not.toContain('bit');
   });
 
   it('DFF の width がポート幅へ伝わる', () => {

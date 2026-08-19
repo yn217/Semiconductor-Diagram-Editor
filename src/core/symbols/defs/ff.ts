@@ -25,6 +25,17 @@ import {
 const LEAD = 8;
 const BUBBLE = 3.5;
 
+/**
+ * D/Q の高さは常にこの比率で揃える (VQ-2 修正: 以前は distributeOnSide の
+ * 均等割り付けに任せていたため、CLK が同じ左辺に増えると D の y がずれて
+ * Q と揃わなくなっていた)。
+ */
+const DATA_Y_RATIO = 0.42;
+/** CLK は D/Q の帯から明確に離す。目安 72〜78%。 */
+const CLK_Y_RATIO = 0.75;
+/** QN は Q の帯とぶつからないよう、その下へ離して置く。 */
+const QN_Y_RATIO = 0.66;
+
 interface FfSpec {
   variant: string;
   title: string;
@@ -34,10 +45,22 @@ interface FfSpec {
   /** ラッチはレベル駆動なのでクロック三角を描かない。 */
   levelSensitive: boolean;
   label: string;
+  /** true なら常に QN 端子を出す (「DFF with QN」のような専用 variant 用)。 */
+  alwaysQn?: boolean;
 }
 
 const SPECS: FfSpec[] = [
   { variant: 'dff', title: 'DFF', hasReset: false, hasEnable: false, hasSet: false, levelSensitive: false, label: 'DFF' },
+  {
+    variant: 'dff-qn',
+    title: 'DFF (QN)',
+    hasReset: false,
+    hasEnable: false,
+    hasSet: false,
+    levelSensitive: false,
+    label: 'DFF',
+    alwaysQn: true,
+  },
   { variant: 'dff-reset', title: 'DFF (reset)', hasReset: true, hasEnable: false, hasSet: false, levelSensitive: false, label: 'DFF' },
   { variant: 'dff-enable', title: 'DFF (enable)', hasReset: false, hasEnable: true, hasSet: false, levelSensitive: false, label: 'DFF' },
   { variant: 'dff-reset-enable', title: 'DFF (reset + enable)', hasReset: true, hasEnable: true, hasSet: false, levelSensitive: false, label: 'DFF' },
@@ -45,9 +68,12 @@ const SPECS: FfSpec[] = [
   { variant: 'latch', title: 'Latch', hasReset: false, hasEnable: true, hasSet: false, levelSensitive: true, label: 'Latch' },
 ];
 
-/** 反転出力を出すか。既定は出さない。 */
-function hasQn(props: SymbolProps): boolean {
-  return bool(props, 'invertedOutput', false);
+/**
+ * 反転出力 (QN) を出すか。`dff-qn` のような専用 variant では常に出し、
+ * それ以外は `invertedOutput` prop での明示指定に従う (既定は出さない)。
+ */
+function hasQn(spec: FfSpec, props: SymbolProps): boolean {
+  return spec.alwaysQn === true || bool(props, 'invertedOutput', false);
 }
 
 function resetActiveLevel(props: SymbolProps): 'high' | 'low' {
@@ -60,29 +86,72 @@ function leftPortCount(spec: FfSpec): number {
 }
 
 function measure(spec: FfSpec, props: SymbolProps, style: SymbolStyle) {
-  return minimumBox(
-    { left: leftPortCount(spec), right: hasQn(props) ? 2 : 1 },
+  const base = minimumBox(
+    { left: leftPortCount(spec), right: hasQn(spec, props) ? 2 : 1 },
     style.portPitch,
     style.ff,
   );
+
+  // RST/SET (bottom 端子) があると本体が LEAD 分だけ内側 (上) へ縮むため、
+  // CLK_Y_RATIO の帯と RST ラベルが同じ高さの中でぶつかりやすい。
+  // 高さへ余裕を足して、両者の間に隙間を確保する。
+  const h = spec.hasReset || spec.hasSet ? base.h + 16 : base.h;
+
+  // "32bit" のようなビット幅キャプションが入るだけの横幅を確保する。
+  // render() の captionMaxWidth 計算と対応する見積もりで、既定の 1bit では
+  // キャプションを出さないため箱の大きさに影響しない。
+  const width = widthProp(props, 1);
+  if (width === 1) return { w: base.w, h };
+  const caption = `${String(width)}bit`;
+  const captionW = estimateTextWidth(caption, style.internalLabel.min);
+  const leftReserve = estimateTextWidth('CLK', style.internalLabel.max) + 4;
+  const rightReserve = estimateTextWidth(hasQn(spec, props) ? 'QN' : 'Q', style.internalLabel.max) + 4;
+  const minW = captionW + leftReserve + rightReserve + LEAD * 2;
+  return { w: Math.max(base.w, minW), h };
 }
 
+/**
+ * D/Q/CLK/QN を固定比率の高さへ置く。distributeOnSide の均等割り付けだと
+ * 左辺のポート数 (EN の有無) によって D の y がずれ、Q と揃わなくなるため、
+ * データ系 (D/Q) とクロック系 (CLK) は独立した帯として位置決めする。
+ */
 function ports(spec: FfSpec, props: SymbolProps, style: SymbolStyle): PortAnchor[] {
   const size = measure(spec, props, style);
   const w = widthProp(props, 1);
+  const dataY = size.h * DATA_Y_RATIO;
+  // RST/SET があるときは本体が LEAD 分だけ上へ縮む (render() の bodyBottom)。
+  // CLK 帯がその RST ラベル帯へ食い込まないよう、必要なら少し上へ戻す。
+  const hasBottom = spec.hasReset || spec.hasSet;
+  const clkY = hasBottom ? Math.min(size.h * CLK_Y_RATIO, size.h - LEAD - 24) : size.h * CLK_Y_RATIO;
 
-  const left: PortSpec[] = [{ name: 'D', direction: 'input', width: w }];
+  const left: PortAnchor[] = [{ name: 'D', direction: 'input', side: 'left', at: { x: 0, y: dataY }, width: w }];
   if (spec.hasEnable && !spec.levelSensitive) {
-    left.push({ name: 'EN', direction: 'input', role: 'enable', width: 1 });
+    // EN は D と CLK の間へ置く
+    left.push({
+      name: 'EN',
+      direction: 'input',
+      side: 'left',
+      at: { x: 0, y: (dataY + clkY) / 2 },
+      role: 'enable',
+      width: 1,
+    });
   }
   left.push(
     spec.levelSensitive
-      ? { name: 'EN', direction: 'input', role: 'enable', width: 1 }
-      : { name: 'CLK', direction: 'input', role: 'clock', width: 1 },
+      ? { name: 'EN', direction: 'input', side: 'left', at: { x: 0, y: clkY }, role: 'enable', width: 1 }
+      : { name: 'CLK', direction: 'input', side: 'left', at: { x: 0, y: clkY }, role: 'clock', width: 1 },
   );
 
-  const right: PortSpec[] = [{ name: 'Q', direction: 'output', width: w }];
-  if (hasQn(props)) right.push({ name: 'QN', direction: 'output', width: w });
+  const right: PortAnchor[] = [{ name: 'Q', direction: 'output', side: 'right', at: { x: size.w, y: dataY }, width: w }];
+  if (hasQn(spec, props)) {
+    right.push({
+      name: 'QN',
+      direction: 'output',
+      side: 'right',
+      at: { x: size.w, y: size.h * QN_Y_RATIO },
+      width: w,
+    });
+  }
 
   const bottom: PortSpec[] = [];
   if (spec.hasSet) {
@@ -92,11 +161,7 @@ function ports(spec: FfSpec, props: SymbolProps, style: SymbolStyle): PortAnchor
     bottom.push({ name: 'RST', direction: 'input', role: 'reset', activeLevel: resetActiveLevel(props), width: 1 });
   }
 
-  return [
-    ...distributeOnSide(left, 'left', size),
-    ...distributeOnSide(right, 'right', size),
-    ...distributeOnSide(bottom, 'bottom', size),
-  ];
+  return [...left, ...right, ...distributeOnSide(bottom, 'bottom', size)];
 }
 
 function render(
@@ -191,8 +256,8 @@ function render(
 
   // 中央にビット幅。専用の N-bit Register アイコンを作らない代わりの表現 (§6.4)
   const width = widthProp(props, 1);
-  const shortCaption = width === 1 ? spec.label : `×${String(width)}`;
-  const fullCaption = width === 1 ? spec.label : `${spec.label} ×${String(width)}`;
+  const shortCaption = width === 1 ? spec.label : `${String(width)}bit`;
+  const fullCaption = width === 1 ? spec.label : `${spec.label} ${String(width)}bit`;
   // estimateTextWidth は概算のため、実測 (getBBox) との誤差を吸収する余裕を追加で持たせる
   const leftReserve =
     Math.max(0, ...ctx.ports.filter((p) => p.side === 'left').map((p) => estimateTextWidth(p.label ?? p.name, labelSize))) + 4;
