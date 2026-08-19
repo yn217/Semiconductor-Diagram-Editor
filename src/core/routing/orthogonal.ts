@@ -36,6 +36,29 @@ interface Terminal {
   minimumLead?: number;
 }
 
+/**
+ * ルーティング診断の格納。テスト用に routeNet() の動作を検査できるようにする。
+ * Map<netName, Map<branchIndex, RoutingDiagnostics>>
+ */
+const routingDiagnosticsCache = new Map<string, Map<number, RoutingDiagnostics>>();
+
+/**
+ * 指定 Net のルーティング診断を取得する。
+ * @param netName Net 名
+ * @param branchIndex 枝の番号（複数枝がある場合）
+ * @returns ルーティング診断、または undefined（計算されていない）
+ */
+export function getRoutingDiagnostics(netName: string, branchIndex: number): RoutingDiagnostics | undefined {
+  return routingDiagnosticsCache.get(netName)?.get(branchIndex);
+}
+
+/**
+ * ルーティング診断キャッシュをクリアする（テスト間での状態隔離用）。
+ */
+export function clearRoutingDiagnosticsCache(): void {
+  routingDiagnosticsCache.clear();
+}
+
 export function routeNets(
   ctx: LayoutContext,
   module: ModuleModel,
@@ -86,10 +109,31 @@ function routeNet(
   const paths: Point[][] = [];
   const obstacles = buildObstacleSet(frame);
 
+  // Router v2 対応: keep-out リストを一度だけ構築
+  const keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }> = [];
+  for (const child of frame.children) {
+    if (child.instance && child.instance.routingGeometryVersion === 2) {
+      const childPorts = Array.from(child.ports.values()).map((p) => ({
+        name: p.port.name,
+        direction: p.port.direction,
+        side: p.side,
+        at: p.outer,
+        normal: p.normal,
+        minimumLead: p.minimumLead,
+      }));
+      const { keepout, corridors } = computeRoutingKeepout(child.rect, childPorts, 4);
+      keepoutList.push({ bounds: child.rect, keepout, corridors });
+    }
+  }
+
   // Router v2 対応: mixed-mode net のログを一度だけ記録する
   let mixedModeDiagnosticEmitted = false;
 
-  for (const b of branches) {
+  // 診断結果を格納するための Map
+  const netDiagnostics = new Map<number, RoutingDiagnostics>();
+
+  for (let branchIndex = 0; branchIndex < branches.length; branchIndex++) {
+    const b = branches[branchIndex]!;
     const routingMode = routingModeFor(trunk, b);
 
     // mixed mode の場合、診断ログを1回だけ記録（§2.3、§2.4）
@@ -108,7 +152,19 @@ function routeNet(
       ctx.settings.routing.style === 'direct'
         ? [trunk.at, b.at]
         : routeBranchWithCandidates(trunk, b, trunkX, gap, frame, obstacles, paths, routingMode);
-    paths.push(simplify(path));
+    const simplifiedPath = simplify(path);
+    paths.push(simplifiedPath);
+
+    // v2-v2 パスの診断を計算して格納
+    if (routingMode === 'v2') {
+      const diag = computeRoutingDiagnostics(simplifiedPath, keepoutList, trunk, b);
+      netDiagnostics.set(branchIndex, diag);
+    }
+  }
+
+  // 診断結果をキャッシュに格納
+  if (netDiagnostics.size > 0) {
+    routingDiagnosticsCache.set(net.name, netDiagnostics);
   }
 
   // 手動 Waypoint があれば最初の経路に差し込む (仕様書 §7.4)
@@ -225,6 +281,96 @@ export interface RoutingDiagnostics {
   zeroLengthSegments: number;
   unnecessaryBends: number;
   minimumLeadViolations: number;
+}
+
+/**
+ * 実際のルーティング結果から診断情報を計算する。
+ *
+ * @param path 生成されたポリライン経路
+ * @param keepoutList v2 symbols の keep-out 矩形と corridor 情報
+ * @param trunk 幹端点（v2 かどうかで診断内容が変わる）
+ * @param branch 枝端点（v2 かどうかで診断内容が変わる）
+ * @returns ルーティング診断結果
+ */
+export function computeRoutingDiagnostics(
+  path: Point[],
+  keepoutList: Array<{ keepout: Rect; corridors: Rect[] }>,
+  trunk: Terminal,
+  branch: Terminal,
+): RoutingDiagnostics {
+  const diag: RoutingDiagnostics = {
+    keepoutViolations: 0,
+    portDirectionViolations: 0,
+    zeroLengthSegments: 0,
+    unnecessaryBends: 0,
+    minimumLeadViolations: 0,
+  };
+
+  if (path.length < 2) return diag;
+
+  // v1 paths は診断対象外
+  if (trunk.routingGeometryVersion !== 2 || branch.routingGeometryVersion !== 2) {
+    return diag;
+  }
+
+  // Zero-length segment チェック
+  for (let i = 0; i < path.length - 1; i++) {
+    const p1 = path[i]!;
+    const p2 = path[i + 1]!;
+    const dist = Math.sqrt((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2);
+    if (dist < 0.01) {
+      diag.zeroLengthSegments++;
+    }
+  }
+
+  // Keep-out violation チェック
+  for (const item of keepoutList) {
+    for (let i = 0; i < path.length - 1; i++) {
+      const p1 = path[i]!;
+      const p2 = path[i + 1]!;
+
+      if (segmentIntersectsRect(p1, p2, item.keepout)) {
+        // Corridor 内なら許可
+        const inCorridor = item.corridors.some((c) => segmentIntersectsRect(p1, p2, c));
+        if (!inCorridor) {
+          diag.keepoutViolations++;
+        }
+      }
+    }
+  }
+
+  // Port direction violation チェック（trunk のみ）
+  if (path.length >= 2 && trunk.normal) {
+    const p1 = path[0]!;
+    const p2 = path[1]!;
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const expectedDx = trunk.normal.x > 0 ? 1 : trunk.normal.x < 0 ? -1 : 0;
+    const expectedDy = trunk.normal.y > 0 ? 1 : trunk.normal.y < 0 ? -1 : 0;
+
+    if ((expectedDx !== 0 && Math.sign(dx) !== expectedDx) || (expectedDy !== 0 && Math.sign(dy) !== expectedDy)) {
+      diag.portDirectionViolations++;
+    }
+  }
+
+  // Minimum lead violation チェック（trunk のみ）
+  if (trunk.minimumLead && trunk.normal && path.length >= 2) {
+    const p1 = path[0]!;
+    const p2 = path[1]!;
+    const dist = Math.sqrt((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2);
+    if (dist < trunk.minimumLead - 0.01) {
+      diag.minimumLeadViolations++;
+    }
+  }
+
+  // Unnecessary bends チェック（3+ fold になっていないか）
+  const bendCount = Math.max(0, path.length - 2);
+  if (bendCount >= 3) {
+    // 0/1/2-bend で解けるはずなら unnecessary
+    diag.unnecessaryBends++;
+  }
+
+  return diag;
 }
 
 /**
@@ -423,8 +569,10 @@ function routeBranchV2(
     }
   }
 
-  // フォールバック: lead-out のみの経路（keep-out 回避可能な場合）
-  // 逃げられない場合は lead-out 直線で無理やり通す（Router v2 の必ず成功する戦略）
+  // フォールバック: lead-out のみの経路
+  // 全 0/1/2-bend 候補が keep-out 衝突で失敗した場合、最終手段として
+  // lead-out 直線で返す（Router v2 の必ず成功する戦略、best-effort philosophy）。
+  // 違反は computeRoutingDiagnostics() で後に検出・記録される。
   return [trunk.at, trunkLeadEnd, branchLeadEnd, branch.at];
 }
 

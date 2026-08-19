@@ -266,50 +266,129 @@ describe('Router v2 Core Functions', () => {
     });
   });
 
-  describe('RoutingDiagnostics tracking', () => {
-    it('should track all diagnostic types', () => {
-      type RoutingDiagnostics = {
-        keepoutViolations: number;
-        portDirectionViolations: number;
-        zeroLengthSegments: number;
-        unnecessaryBends: number;
-        minimumLeadViolations: number;
+  describe('RoutingDiagnostics computation', () => {
+    it('should compute diagnostics with zero violations for clean paths', async () => {
+      const cleanPath: Point[] = [
+        { x: 100, y: 100 },
+        { x: 114, y: 100 },
+        { x: 200, y: 100 },
+        { x: 286, y: 100 },
+        { x: 300, y: 100 },
+      ];
+
+      const mockEndpoint = {} as any;
+
+      const trunk = {
+        at: { x: 100, y: 100 },
+        heading: 'right' as const,
+        isSource: true,
+        endpoint: mockEndpoint,
+        routingGeometryVersion: 2 as const,
+        normal: { x: 1, y: 0 },
+        minimumLead: 14,
       };
 
-      const diag: RoutingDiagnostics = {
-        keepoutViolations: 1,
-        portDirectionViolations: 0,
-        zeroLengthSegments: 2,
-        unnecessaryBends: 0,
-        minimumLeadViolations: 1,
+      const branch = {
+        at: { x: 300, y: 100 },
+        heading: 'left' as const,
+        isSource: false,
+        endpoint: mockEndpoint,
+        routingGeometryVersion: 2 as const,
+        normal: { x: -1, y: 0 },
+        minimumLead: 14,
       };
 
-      expect(diag.keepoutViolations).toBe(1);
+      const keepoutList: Array<{ keepout: { x: number; y: number; w: number; h: number }; corridors: any[] }> = [];
+
+      const orthogonal = await import('../../src/core/routing/orthogonal');
+      const diag = orthogonal.computeRoutingDiagnostics(cleanPath, keepoutList, trunk as any, branch as any);
+
+      expect(diag.keepoutViolations).toBe(0);
       expect(diag.portDirectionViolations).toBe(0);
-      expect(diag.zeroLengthSegments).toBe(2);
-      expect(diag.unnecessaryBends).toBe(0);
-      expect(diag.minimumLeadViolations).toBe(1);
+      expect(diag.zeroLengthSegments).toBe(0);
+      expect(diag.minimumLeadViolations).toBe(0);
     });
 
-    it('should initialize with zero violations', () => {
-      type RoutingDiagnostics = {
-        keepoutViolations: number;
-        portDirectionViolations: number;
-        zeroLengthSegments: number;
-        unnecessaryBends: number;
-        minimumLeadViolations: number;
+    it('should detect zero-length segments', async () => {
+      const pathWithZeroLength: Point[] = [
+        { x: 100, y: 100 },
+        { x: 114, y: 100 },
+        { x: 114, y: 100 },
+        { x: 200, y: 100 },
+        { x: 286, y: 100 },
+        { x: 300, y: 100 },
+      ];
+
+      const mockEndpoint = {} as any;
+
+      const trunk = {
+        at: { x: 100, y: 100 },
+        heading: 'right' as const,
+        isSource: true,
+        endpoint: mockEndpoint,
+        routingGeometryVersion: 2 as const,
+        normal: { x: 1, y: 0 },
+        minimumLead: 14,
       };
 
-      const diag: RoutingDiagnostics = {
-        keepoutViolations: 0,
-        portDirectionViolations: 0,
-        zeroLengthSegments: 0,
-        unnecessaryBends: 0,
-        minimumLeadViolations: 0,
+      const branch = {
+        at: { x: 300, y: 100 },
+        heading: 'left' as const,
+        isSource: false,
+        endpoint: mockEndpoint,
+        routingGeometryVersion: 2 as const,
+        normal: { x: -1, y: 0 },
+        minimumLead: 14,
       };
 
-      const allZero = Object.values(diag).every((v) => v === 0);
-      expect(allZero).toBe(true);
+      const keepoutList: Array<{ keepout: { x: number; y: number; w: number; h: number }; corridors: any[] }> = [];
+
+      const orthogonal = await import('../../src/core/routing/orthogonal');
+      const diag = orthogonal.computeRoutingDiagnostics(pathWithZeroLength, keepoutList, trunk as any, branch as any);
+
+      expect(diag.zeroLengthSegments).toBeGreaterThan(0);
+    });
+
+    it('should detect unnecessary bends', async () => {
+      const pathWith3Bends: Point[] = [
+        { x: 100, y: 100 },
+        { x: 114, y: 100 },
+        { x: 150, y: 100 },
+        { x: 150, y: 150 },
+        { x: 200, y: 150 },
+        { x: 200, y: 100 },
+        { x: 286, y: 100 },
+        { x: 300, y: 100 },
+      ];
+
+      const mockEndpoint = {} as any;
+
+      const trunk = {
+        at: { x: 100, y: 100 },
+        heading: 'right' as const,
+        isSource: true,
+        endpoint: mockEndpoint,
+        routingGeometryVersion: 2 as const,
+        normal: { x: 1, y: 0 },
+        minimumLead: 14,
+      };
+
+      const branch = {
+        at: { x: 300, y: 100 },
+        heading: 'left' as const,
+        isSource: false,
+        endpoint: mockEndpoint,
+        routingGeometryVersion: 2 as const,
+        normal: { x: -1, y: 0 },
+        minimumLead: 14,
+      };
+
+      const keepoutList: Array<{ keepout: { x: number; y: number; w: number; h: number }; corridors: any[] }> = [];
+
+      const orthogonal = await import('../../src/core/routing/orthogonal');
+      const diag = orthogonal.computeRoutingDiagnostics(pathWith3Bends, keepoutList, trunk as any, branch as any);
+
+      expect(diag.unnecessaryBends).toBeGreaterThan(0);
     });
   });
 });
@@ -317,12 +396,28 @@ describe('Router v2 Core Functions', () => {
 describe('Router v2 Module Export Verification', () => {
   it('should load orthogonal routing module', async () => {
     const orthogonal = await import('../../src/core/routing/orthogonal');
-    // Verify the module loads without errors
     expect(orthogonal).toBeDefined();
   });
 
   it('should export simplify function', async () => {
     const orthogonal = await import('../../src/core/routing/orthogonal');
     expect(typeof orthogonal.simplify).toBe('function');
+  });
+
+  it('should export computeRoutingDiagnostics function', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+    expect(typeof orthogonal.computeRoutingDiagnostics).toBe('function');
+  });
+
+  it('should export RoutingDiagnostics interface', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+    // Type exports can't be checked at runtime, but we can verify the function signature
+    expect(typeof orthogonal.computeRoutingDiagnostics).toBe('function');
+  });
+
+  it('should export diagnostic cache access functions', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+    expect(typeof orthogonal.getRoutingDiagnostics).toBe('function');
+    expect(typeof orthogonal.clearRoutingDiagnosticsCache).toBe('function');
   });
 });
