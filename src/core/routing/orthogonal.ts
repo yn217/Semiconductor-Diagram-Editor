@@ -152,12 +152,14 @@ function routeNet(
       ctx.settings.routing.style === 'direct'
         ? [trunk.at, b.at]
         : routeBranchWithCandidates(trunk, b, trunkX, gap, frame, obstacles, paths, routingMode);
-    const simplifiedPath = simplify(path);
+
+    // Priority 1: Use simplifyV2 for v2 paths to preserve keep-out-avoiding bends
+    const simplifiedPath = routingMode === 'v2' ? simplifyV2(path, keepoutList) : simplify(path);
     paths.push(simplifiedPath);
 
     // v2-v2 パスの診断を計算して格納
     if (routingMode === 'v2') {
-      const diag = computeRoutingDiagnostics(simplifiedPath, keepoutList, trunk, b);
+      const diag = computeRoutingDiagnostics(simplifiedPath, keepoutList, trunk, b, paths);
       netDiagnostics.set(branchIndex, diag);
     }
   }
@@ -272,6 +274,52 @@ function routingModeFor(trunk: Terminal, branch: Terminal): 'v2' | 'v1' | 'mixed
 }
 
 /**
+ * Priority 2: Lexicographic RouteScore for v2 candidate selection
+ *
+ * Candidates are scored and compared lexicographically (left-to-right).
+ * Lower scores are better. Fields are ordered by priority (most important first).
+ */
+export interface RouteScore {
+  invalidObstacleCount: number;   // count of keep-out-violating segments
+  portDirectionViolations: number;
+  falseConnectionRisk: number;    // Priority 3 implementation
+  bendCount: number;
+  overlapLength: number;          // total length overlapping any path in existingPaths
+  crossingCount: number;          // count of crossings with any path in existingPaths
+  totalLength: number;
+}
+
+/**
+ * Compare two RouteScores lexicographically (left-to-right).
+ * Returns negative if a < b (a is better), positive if a > b (b is better), 0 if equal.
+ *
+ * Exported for direct unit testing of the lexicographic ordering itself
+ * (candidate selection behavior is otherwise only observable indirectly,
+ * through full router output).
+ */
+export function compareRouteScore(a: RouteScore, b: RouteScore): number {
+  if (a.invalidObstacleCount !== b.invalidObstacleCount) {
+    return a.invalidObstacleCount - b.invalidObstacleCount;
+  }
+  if (a.portDirectionViolations !== b.portDirectionViolations) {
+    return a.portDirectionViolations - b.portDirectionViolations;
+  }
+  if (a.falseConnectionRisk !== b.falseConnectionRisk) {
+    return a.falseConnectionRisk - b.falseConnectionRisk;
+  }
+  if (a.bendCount !== b.bendCount) {
+    return a.bendCount - b.bendCount;
+  }
+  if (a.overlapLength !== b.overlapLength) {
+    return a.overlapLength - b.overlapLength;
+  }
+  if (a.crossingCount !== b.crossingCount) {
+    return a.crossingCount - b.crossingCount;
+  }
+  return a.totalLength - b.totalLength;
+}
+
+/**
  * ルーティング診断情報。Router v2 の正確性を検査する。
  * 設計ドキュメント §9.B に基づく。
  */
@@ -281,6 +329,208 @@ export interface RoutingDiagnostics {
   zeroLengthSegments: number;
   unnecessaryBends: number;
   minimumLeadViolations: number;
+  wireOutlineNearMisses?: number;  // Priority 3: false-connection risk
+}
+
+/**
+ * Priority 3: Compute false-connection risk heuristic
+ *
+ * Detects wire segments that appear to touch visually without an explicit junction.
+ * Counts collinear segment pairs (one from path, one from existingPaths) that run
+ * within 4px of each other without a shared endpoint.
+ *
+ * @param path current path segments
+ * @param existingPaths list of previously routed paths
+ * @returns count of near-miss parallel runs (false-connection risk)
+ */
+export function computeFalseConnectionRisk(path: Point[], existingPaths: Point[][]): number {
+  const PROXIMITY_THRESHOLD = 4;
+  let riskCount = 0;
+
+  for (let i = 0; i < path.length - 1; i++) {
+    const p1 = path[i]!;
+    const p2 = path[i + 1]!;
+
+    for (const existingPath of existingPaths) {
+      for (let j = 0; j < existingPath.length - 1; j++) {
+        const e1 = existingPath[j]!;
+        const e2 = existingPath[j + 1]!;
+
+        // Check if segments are collinear and run parallel
+        // Both must be horizontal or both vertical
+        const pHorizontal = Math.abs(p1.y - p2.y) < 0.01;
+        const eHorizontal = Math.abs(e1.y - e2.y) < 0.01;
+
+        if (pHorizontal && eHorizontal) {
+          // Both horizontal: check if they're at similar y and overlap in x
+          const yDiff = Math.abs(p1.y - e1.y);
+          if (yDiff <= PROXIMITY_THRESHOLD) {
+            // Check for x-range overlap
+            const pMinX = Math.min(p1.x, p2.x);
+            const pMaxX = Math.max(p1.x, p2.x);
+            const eMinX = Math.min(e1.x, e2.x);
+            const eMaxX = Math.max(e1.x, e2.x);
+
+            // Overlap in x-range (not just touching at endpoints)
+            if (pMinX < eMaxX && pMaxX > eMinX) {
+              // Check they don't share endpoints
+              const sharesEndpoint =
+                (Math.abs(p1.x - e1.x) < 0.01 && Math.abs(p1.y - e1.y) < 0.01) ||
+                (Math.abs(p1.x - e2.x) < 0.01 && Math.abs(p1.y - e2.y) < 0.01) ||
+                (Math.abs(p2.x - e1.x) < 0.01 && Math.abs(p2.y - e1.y) < 0.01) ||
+                (Math.abs(p2.x - e2.x) < 0.01 && Math.abs(p2.y - e2.y) < 0.01);
+
+              if (!sharesEndpoint) {
+                riskCount++;
+              }
+            }
+          }
+        } else if (!pHorizontal && !eHorizontal) {
+          // Both vertical: check if they're at similar x and overlap in y
+          const xDiff = Math.abs(p1.x - e1.x);
+          if (xDiff <= PROXIMITY_THRESHOLD) {
+            // Check for y-range overlap
+            const pMinY = Math.min(p1.y, p2.y);
+            const pMaxY = Math.max(p1.y, p2.y);
+            const eMinY = Math.min(e1.y, e2.y);
+            const eMaxY = Math.max(e1.y, e2.y);
+
+            // Overlap in y-range (not just touching at endpoints)
+            if (pMinY < eMaxY && pMaxY > eMinY) {
+              // Check they don't share endpoints
+              const sharesEndpoint =
+                (Math.abs(p1.x - e1.x) < 0.01 && Math.abs(p1.y - e1.y) < 0.01) ||
+                (Math.abs(p1.x - e2.x) < 0.01 && Math.abs(p1.y - e2.y) < 0.01) ||
+                (Math.abs(p2.x - e1.x) < 0.01 && Math.abs(p2.y - e1.y) < 0.01) ||
+                (Math.abs(p2.x - e2.x) < 0.01 && Math.abs(p2.y - e2.y) < 0.01);
+
+              if (!sharesEndpoint) {
+                riskCount++;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return riskCount;
+}
+
+/**
+ * Priority 2: Compute RouteScore for a candidate path
+ *
+ * Scores a path based on multiple criteria in lexicographic priority order.
+ *
+ * @param path candidate path to score
+ * @param keepoutList v2 symbols' keep-out rectangles with corridors
+ * @param existingPaths previously routed paths
+ * @param bendCount number of bends in this candidate
+ * @returns RouteScore for lexicographic comparison
+ */
+function computeRouteScore(
+  path: Point[],
+  keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }>,
+  existingPaths: Point[][],
+  bendCount: number,
+): RouteScore {
+  // Count keep-out violations (segments violating keep-out)
+  let invalidObstacleCount = 0;
+  for (const item of keepoutList) {
+    for (let i = 0; i < path.length - 1; i++) {
+      const p1 = path[i]!;
+      const p2 = path[i + 1]!;
+
+      if (segmentIntersectsRect(p1, p2, item.keepout)) {
+        const inCorridor = item.corridors.some((c) => segmentIntersectsRect(p1, p2, c));
+        if (!inCorridor) {
+          invalidObstacleCount++;
+        }
+      }
+    }
+  }
+
+  // Port direction violations (assume 0 for now — only checked with computeRoutingDiagnostics)
+  const portDirectionViolations = 0;
+
+  // False-connection risk
+  const falseConnectionRisk = computeFalseConnectionRisk(path, existingPaths);
+
+  // Compute overlap length (total length of segments overlapping existingPaths)
+  let overlapLength = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const p1 = path[i]!;
+    const p2 = path[i + 1]!;
+
+    for (const existingPath of existingPaths) {
+      for (let j = 0; j < existingPath.length - 1; j++) {
+        const e1 = existingPath[j]!;
+        const e2 = existingPath[j + 1]!;
+
+        // Simple overlap check: both horizontal or both vertical, and bounded by 4px
+        const pHorizontal = Math.abs(p1.y - p2.y) < 0.01;
+        const eHorizontal = Math.abs(e1.y - e2.y) < 0.01;
+
+        if (pHorizontal && eHorizontal && Math.abs(p1.y - e1.y) < 4) {
+          // Same horizontal level, check x overlap
+          const pMinX = Math.min(p1.x, p2.x);
+          const pMaxX = Math.max(p1.x, p2.x);
+          const eMinX = Math.min(e1.x, e2.x);
+          const eMaxX = Math.max(e1.x, e2.x);
+          const overlapStart = Math.max(pMinX, eMinX);
+          const overlapEnd = Math.min(pMaxX, eMaxX);
+          if (overlapStart < overlapEnd) {
+            overlapLength += overlapEnd - overlapStart;
+          }
+        } else if (!pHorizontal && !eHorizontal && Math.abs(p1.x - e1.x) < 4) {
+          // Same vertical line, check y overlap
+          const pMinY = Math.min(p1.y, p2.y);
+          const pMaxY = Math.max(p1.y, p2.y);
+          const eMinY = Math.min(e1.y, e2.y);
+          const eMaxY = Math.max(e1.y, e2.y);
+          const overlapStart = Math.max(pMinY, eMinY);
+          const overlapEnd = Math.min(pMaxY, eMaxY);
+          if (overlapStart < overlapEnd) {
+            overlapLength += overlapEnd - overlapStart;
+          }
+        }
+      }
+    }
+  }
+
+  // Count crossings with existing paths
+  let crossingCount = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const p1 = path[i]!;
+    const p2 = path[i + 1]!;
+    for (const existingPath of existingPaths) {
+      for (let j = 0; j < existingPath.length - 1; j++) {
+        const e1 = existingPath[j]!;
+        const e2 = existingPath[j + 1]!;
+        if (segmentCrossesSegment(p1, p2, e1, e2)) {
+          crossingCount++;
+        }
+      }
+    }
+  }
+
+  // Compute total path length
+  let totalLength = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const p1 = path[i]!;
+    const p2 = path[i + 1]!;
+    totalLength += Math.sqrt((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2);
+  }
+
+  return {
+    invalidObstacleCount,
+    portDirectionViolations,
+    falseConnectionRisk,
+    bendCount,
+    overlapLength,
+    crossingCount,
+    totalLength,
+  };
 }
 
 /**
@@ -290,6 +540,7 @@ export interface RoutingDiagnostics {
  * @param keepoutList v2 symbols の keep-out 矩形と corridor 情報
  * @param trunk 幹端点（v2 かどうかで診断内容が変わる）
  * @param branch 枝端点（v2 かどうかで診断内容が変わる）
+ * @param existingPaths 既に生成された経路群（false-connection risk 計算用）
  * @returns ルーティング診断結果
  */
 export function computeRoutingDiagnostics(
@@ -297,6 +548,7 @@ export function computeRoutingDiagnostics(
   keepoutList: Array<{ keepout: Rect; corridors: Rect[] }>,
   trunk: Terminal,
   branch: Terminal,
+  existingPaths: Point[][] = [],
 ): RoutingDiagnostics {
   const diag: RoutingDiagnostics = {
     keepoutViolations: 0,
@@ -304,6 +556,7 @@ export function computeRoutingDiagnostics(
     zeroLengthSegments: 0,
     unnecessaryBends: 0,
     minimumLeadViolations: 0,
+    wireOutlineNearMisses: 0,  // Priority 3: false-connection risk
   };
 
   if (path.length < 2) return diag;
@@ -369,6 +622,9 @@ export function computeRoutingDiagnostics(
     // 0/1/2-bend で解けるはずなら unnecessary
     diag.unnecessaryBends++;
   }
+
+  // Priority 3: Wire outline near misses (false-connection risk)
+  diag.wireOutlineNearMisses = computeFalseConnectionRisk(path, existingPaths);
 
   return diag;
 }
@@ -491,16 +747,182 @@ function routeBranchWithCandidates(
 }
 
 /**
- * Router v2 パス: lead-out 制約と keep-out 衝突検査を適用
+ * Priority 4: Grid-based BFS maze router for obstacle-aware fallback
+ *
+ * Simple Lee-algorithm BFS over an orthogonal grid confined to searchBounds.
+ * Grid cell size ~8-10px. Used when simple 0/1/2-bend candidates all hit obstacles.
+ *
+ * @param start start point
+ * @param end end point
+ * @param keepoutList keep-out rectangles with corridors
+ * @param searchBounds bounding rect for the search space
+ * @returns valid path avoiding all keep-outs, or null if no path found
+ *
+ * Exported for direct unit testing (constructing an obstacle-between-two-
+ * symbols scenario and asserting the detour is found and keep-out-free),
+ * rather than only observable indirectly through full router output.
+ */
+export function findObstacleAwarePath(
+  start: Point,
+  end: Point,
+  keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }>,
+  searchBounds: Rect,
+): Point[] | null {
+  const GRID_CELL = 8; // Grid cell size in pixels
+  const MAX_ITERATIONS = 2000; // Prevent infinite loops
+
+  // Grid indices for a point
+  const toGridIndex = (p: Point): { gx: number; gy: number } => ({
+    gx: Math.floor((p.x - searchBounds.x) / GRID_CELL),
+    gy: Math.floor((p.y - searchBounds.y) / GRID_CELL),
+  });
+
+  const fromGridIndex = (gx: number, gy: number): Point => ({
+    x: searchBounds.x + gx * GRID_CELL + GRID_CELL / 2,
+    y: searchBounds.y + gy * GRID_CELL + GRID_CELL / 2,
+  });
+
+  // Grid extent of searchBounds itself — the BFS must never step outside
+  // this range, or it degenerates into exploring an effectively unbounded
+  // plane (searchBounds exists specifically to keep this search local and
+  // fast; without this check, open space just outside the two symbols'
+  // vicinity is indistinguishable from "free" and the search wastes its
+  // iteration budget wandering there instead of finding the real detour).
+  const minGx = 0;
+  const minGy = 0;
+  const maxGx = Math.floor(searchBounds.w / GRID_CELL);
+  const maxGy = Math.floor(searchBounds.h / GRID_CELL);
+  const inBounds = (gx: number, gy: number): boolean => gx >= minGx && gx <= maxGx && gy >= minGy && gy <= maxGy;
+
+  // Check if a grid cell is within bounds and obstacle-free
+  const isCellFree = (gx: number, gy: number): boolean => {
+    if (!inBounds(gx, gy)) return false;
+
+    const cellPoint = fromGridIndex(gx, gy);
+    const cellRadius = GRID_CELL / 2;
+
+    for (const item of keepoutList) {
+      // Check if cell overlaps with keep-out (excluding corridors)
+      const cellRect: Rect = {
+        x: cellPoint.x - cellRadius,
+        y: cellPoint.y - cellRadius,
+        w: GRID_CELL,
+        h: GRID_CELL,
+      };
+
+      if (rectsOverlap(cellRect, item.keepout)) {
+        // Check if entirely in corridor
+        const inCorridor = item.corridors.some((c) => rectsOverlap(cellRect, c));
+        if (!inCorridor) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  };
+
+  const startGrid = toGridIndex(start);
+  const endGrid = toGridIndex(end);
+
+  // BFS
+  const queue: Array<{ gx: number; gy: number }> = [startGrid];
+  const visited = new Map<string, boolean>();
+  const parent = new Map<string, { gx: number; gy: number }>();
+  visited.set(`${startGrid.gx},${startGrid.gy}`, true);
+
+  let iterations = 0;
+  while (queue.length > 0 && iterations < MAX_ITERATIONS) {
+    iterations++;
+    const current = queue.shift()!;
+
+    if (current.gx === endGrid.gx && current.gy === endGrid.gy) {
+      // Reconstruct path
+      const path: Point[] = [];
+      let node: { gx: number; gy: number } | undefined = current;
+
+      while (node) {
+        path.unshift(fromGridIndex(node.gx, node.gy));
+        node = parent.get(`${node.gx},${node.gy}`);
+      }
+
+      // Smoothen path: replace grid points with actual start/end
+      if (path.length > 0) {
+        path[0] = start;
+        path[path.length - 1] = end;
+      }
+
+      // Simplify path: remove collinear points
+      return simplifyGridPath(path);
+    }
+
+    // Try 4 neighbors (up, down, left, right)
+    for (const [dx, dy] of [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+    ] as const) {
+      const nx = current.gx + dx;
+      const ny = current.gy + dy;
+      const key = `${nx},${ny}`;
+
+      if (!visited.get(key) && isCellFree(nx, ny)) {
+        visited.set(key, true);
+        parent.set(key, current);
+        queue.push({ gx: nx, gy: ny });
+      }
+    }
+  }
+
+  return null; // No path found
+}
+
+/**
+ * Helper: Check if two axis-aligned rectangles overlap
+ */
+function rectsOverlap(r1: Rect, r2: Rect): boolean {
+  return !(r1.x + r1.w <= r2.x || r2.x + r2.w <= r1.x || r1.y + r1.h <= r2.y || r2.y + r2.h <= r1.y);
+}
+
+/**
+ * Simplify grid-based path by removing collinear points
+ */
+function simplifyGridPath(points: Point[]): Point[] {
+  if (points.length <= 2) return points;
+
+  const result: Point[] = [points[0]!];
+
+  for (let i = 1; i < points.length - 1; i++) {
+    const prev = result[result.length - 1]!;
+    const curr = points[i]!;
+    const next = points[i + 1]!;
+
+    // Check if curr is collinear with prev-next
+    const collinearX = Math.abs(prev.x - curr.x) < 0.01 && Math.abs(curr.x - next.x) < 0.01;
+    const collinearY = Math.abs(prev.y - curr.y) < 0.01 && Math.abs(curr.y - next.y) < 0.01;
+
+    if (!collinearX && !collinearY) {
+      result.push(curr);
+    }
+  }
+
+  result.push(points[points.length - 1]!);
+  return result;
+}
+
+/**
+ * Priority 2 + Priority 4: Router v2 パス with lexicographic score selection
  *
  * 経路生成戦略:
  * 1. trunk/branch の lead-out セグメントを計算（normal 方向へ minimumLead）
- * 2. lead-out の終点を起点として 0/1/2-bend 候補を生成
- * 3. 各候補について keep-out 衝突検査を実施
- * 4. 衝突しない最初の候補を採用
- * 5. 最終経路は [trunk.at, ...leadOutTrunk, ...bendPath, ...leadOutBranch, branch.at]
+ * 2. lead-out の終点を起点として 0/1/2-bend 候補をすべて生成（keep-out制約適用済み）
+ * 3. 各候補を RouteScore で採点
+ * 4. lexicographic 比較で最小スコアを採用
+ * 5. すべての bend 候補が invalidObstacleCount > 0 の場合、Priority 4 の grid-based BFS fallback を試行
+ * 6. 最終フォールバック: lead-out のみの経路
  *
- * 設計ドキュメント §6 参照。
+ * 設計ドキュメント §1.1, §3 参照。
  */
 function routeBranchV2(
   trunk: Terminal,
@@ -532,30 +954,30 @@ function routeBranchV2(
     }
   }
 
+  // Priority 2: Generate and score all candidates
+  const candidates: Array<{ path: Point[]; score: RouteScore; bendCount: number }> = [];
+
   // 候補1: 0折れ (lead-out 区間を考慮した直線)
   if (trunkLeadEnd.x === branchLeadEnd.x || trunkLeadEnd.y === branchLeadEnd.y) {
     const bendPath = [trunkLeadEnd, branchLeadEnd];
     const fullPath = [trunk.at, ...bendPath, branch.at];
-    if (!hasPathCollisionV2(fullPath, existingPaths, keepoutList)) {
-      return fullPath;
-    }
+    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 0);
+    candidates.push({ path: fullPath, score, bendCount: 0 });
   }
 
   // 候補2: 1折れ (H-V と V-H)
   const path1 = tryOneBendPath(trunkLeadEnd, branchLeadEnd, 'H', 'V');
   if (path1) {
     const fullPath = [trunk.at, trunkLeadEnd, ...path1.slice(1), branch.at];
-    if (!hasPathCollisionV2(fullPath, existingPaths, keepoutList)) {
-      return fullPath;
-    }
+    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 1);
+    candidates.push({ path: fullPath, score, bendCount: 1 });
   }
 
   const path2 = tryOneBendPath(trunkLeadEnd, branchLeadEnd, 'V', 'H');
   if (path2) {
     const fullPath = [trunk.at, trunkLeadEnd, ...path2.slice(1), branch.at];
-    if (!hasPathCollisionV2(fullPath, existingPaths, keepoutList)) {
-      return fullPath;
-    }
+    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 1);
+    candidates.push({ path: fullPath, score, bendCount: 1 });
   }
 
   // 候補3: 2折れ (dogleg variants)
@@ -563,16 +985,47 @@ function routeBranchV2(
     const bendPath = tryThreeBendPath(trunkLeadEnd, branchLeadEnd, pattern);
     if (bendPath) {
       const fullPath = [trunk.at, trunkLeadEnd, ...bendPath.slice(1), branch.at];
-      if (!hasPathCollisionV2(fullPath, existingPaths, keepoutList)) {
-        return fullPath;
-      }
+      const score = computeRouteScore(fullPath, keepoutList, existingPaths, 2);
+      candidates.push({ path: fullPath, score, bendCount: 2 });
     }
   }
 
-  // フォールバック: lead-out のみの経路
-  // 全 0/1/2-bend 候補が keep-out 衝突で失敗した場合、最終手段として
-  // lead-out 直線で返す（Router v2 の必ず成功する戦略、best-effort philosophy）。
-  // 違反は computeRoutingDiagnostics() で後に検出・記録される。
+  // Priority 2: Pick candidate with lexicographically lowest score
+  if (candidates.length > 0) {
+    candidates.sort((a, b) => compareRouteScore(a.score, b.score));
+    const bestCandidate = candidates[0]!;
+
+    // If best candidate is collision-free, return it
+    if (bestCandidate.score.invalidObstacleCount === 0) {
+      return bestCandidate.path;
+    }
+
+    // All bend candidates have keep-out collisions:
+    // Priority 4: Try grid-based BFS maze router
+    const searchMargin = 40;
+    const searchBounds: Rect = {
+      x: Math.min(trunk.at.x, branch.at.x) - searchMargin,
+      y: Math.min(trunk.at.y, branch.at.y) - searchMargin,
+      w: Math.abs(branch.at.x - trunk.at.x) + 2 * searchMargin,
+      h: Math.abs(branch.at.y - trunk.at.y) + 2 * searchMargin,
+    };
+
+    const bfsPath = findObstacleAwarePath(trunkLeadEnd, branchLeadEnd, keepoutList, searchBounds);
+    if (bfsPath) {
+      const fullPath = [trunk.at, ...bfsPath, branch.at];
+      const bfsScore = computeRouteScore(fullPath, keepoutList, existingPaths, bfsPath.length - 2);
+      // Compare BFS result with best bend candidate
+      if (compareRouteScore(bfsScore, bestCandidate.score) <= 0) {
+        return fullPath;
+      }
+    }
+
+    // Return best bend candidate even with collisions
+    return bestCandidate.path;
+  }
+
+  // No bend candidates could be constructed: fallback to lead-out only
+  // (Practically should not reach here for orthogonal routing)
   return [trunk.at, trunkLeadEnd, branchLeadEnd, branch.at];
 }
 
@@ -782,6 +1235,29 @@ export function simplify(points: readonly Point[]): Point[] {
   return out;
 }
 
+/**
+ * Router v2 専用: Keep-out を考慮した経路簡略化 (Priority 1 bug fix)
+ *
+ * simplify() と同じ 4 ステップを踏むが、skipUnnecessaryBends() 相当のステップでは
+ * **除去後の直線区間が hasPathCollisionV2 をパスする場合のみ** 除去を確定する。
+ * パスしなければ bend は保持される（keep-out 回避が無駄にならない）。
+ *
+ * @param points 生成されたポリライン経路
+ * @param keepoutList v2 symbols の keep-out 矩形と corridor 情報
+ * @returns 簡略化済みの経路（keep-out 安全）
+ */
+export function simplifyV2(
+  points: readonly Point[],
+  keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }>,
+): Point[] {
+  let out = removeDuplicatesAndCollinear(Array.from(points));
+  out = removeBacktracks(out);
+  // Priority 1: Keep-out aware bend skipping
+  out = skipUnnecessaryBendsV2(out, keepoutList);
+  out = enforceMinimumSegmentLength(out);
+  return out;
+}
+
 /** 重複点と一直線上の中間点を削除 */
 function removeDuplicatesAndCollinear(points: Point[]): Point[] {
   const out: Point[] = [];
@@ -856,6 +1332,46 @@ function skipUnnecessaryBends(points: Point[]): Point[] {
         out.splice(i, 1);
         improved = true;
         break; // 再スキャン
+      }
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Router v2 専用: Keep-out を考慮した中間点スキップ (Priority 1 bug fix)
+ *
+ * 従来の skipUnnecessaryBends() と同じロジックだが、点 i を除去する際に
+ * 直線区間 a → c が hasPathCollisionV2 をパスするかチェックする。
+ * パスしなければ（keep-out 侵入リスク）、bend は保持される。
+ */
+function skipUnnecessaryBendsV2(
+  points: Point[],
+  keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }>,
+): Point[] {
+  if (points.length < 3) return points;
+
+  let improved = true;
+  let out = Array.from(points);
+
+  while (improved) {
+    improved = false;
+    for (let i = 1; i < out.length - 1; i++) {
+      const a = out[i - 1]!;
+      const c = out[i + 1]!;
+
+      // 点 i を取り除いて a → c の直線を試す
+      if (segmentsAreOrthogonal(a, c)) {
+        // Priority 1: Keep-out collision check before removing bend
+        const directPath = [a, c];
+        if (!hasPathCollisionV2(directPath, [], keepoutList)) {
+          // Safe to remove: direct segment doesn't violate keep-out
+          out.splice(i, 1);
+          improved = true;
+          break; // 再スキャン
+        }
+        // Keep-out collision detected: preserve bend
       }
     }
   }

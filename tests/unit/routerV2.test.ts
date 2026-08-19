@@ -393,6 +393,313 @@ describe('Router v2 Core Functions', () => {
   });
 });
 
+describe('Router v2 Priority 2: RouteScore Lexicographic Comparison', () => {
+  it('compareRouteScore prefers fewer invalid obstacles over fewer bends', async () => {
+    const { compareRouteScore } = await import('../../src/core/routing/orthogonal');
+
+    const scoreA = {
+      invalidObstacleCount: 0,
+      portDirectionViolations: 0,
+      falseConnectionRisk: 0,
+      bendCount: 2,
+      overlapLength: 100,
+      crossingCount: 5,
+      totalLength: 500,
+    };
+
+    const scoreB = {
+      invalidObstacleCount: 1, // worse: has a violation, even though bendCount is lower
+      portDirectionViolations: 0,
+      falseConnectionRisk: 0,
+      bendCount: 0,
+      overlapLength: 100,
+      crossingCount: 5,
+      totalLength: 500,
+    };
+
+    // A must sort before B (A is better) despite A having more bends,
+    // because invalidObstacleCount is compared first.
+    expect(compareRouteScore(scoreA, scoreB)).toBeLessThan(0);
+    expect(compareRouteScore(scoreB, scoreA)).toBeGreaterThan(0);
+  });
+
+  it('compareRouteScore prefers fewer bends over fewer crossings when obstacles/violations/risk are equal', async () => {
+    const { compareRouteScore } = await import('../../src/core/routing/orthogonal');
+
+    const scoreA = {
+      invalidObstacleCount: 0,
+      portDirectionViolations: 0,
+      falseConnectionRisk: 0,
+      bendCount: 0,
+      overlapLength: 0,
+      crossingCount: 5, // worse crossings
+      totalLength: 500,
+    };
+
+    const scoreB = {
+      invalidObstacleCount: 0,
+      portDirectionViolations: 0,
+      falseConnectionRisk: 0,
+      bendCount: 2, // worse bends
+      overlapLength: 0,
+      crossingCount: 0,
+      totalLength: 500,
+    };
+
+    // bendCount is compared before crossingCount, so A (fewer bends) wins
+    // even though it has more crossings.
+    expect(compareRouteScore(scoreA, scoreB)).toBeLessThan(0);
+  });
+
+  it('compareRouteScore falls through to totalLength only when everything else ties', async () => {
+    const { compareRouteScore } = await import('../../src/core/routing/orthogonal');
+
+    const base = {
+      invalidObstacleCount: 0,
+      portDirectionViolations: 0,
+      falseConnectionRisk: 0,
+      bendCount: 1,
+      overlapLength: 0,
+      crossingCount: 0,
+    };
+    const shorter = { ...base, totalLength: 100 };
+    const longer = { ...base, totalLength: 200 };
+
+    expect(compareRouteScore(shorter, longer)).toBeLessThan(0);
+    expect(compareRouteScore(longer, shorter)).toBeGreaterThan(0);
+    expect(compareRouteScore(shorter, { ...shorter })).toBe(0);
+  });
+});
+
+describe('Router v2 Priority 1: simplifyV2 Keep-out Safe', () => {
+  it('should preserve bends that avoid keep-out violations', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+
+    // Path with a bend around a keep-out obstacle
+    const pathWithBend: Point[] = [
+      { x: 100, y: 100 }, // Start
+      { x: 114, y: 100 }, // Lead-out segment
+      { x: 150, y: 100 }, // Bend point (necessary to avoid keep-out)
+      { x: 150, y: 200 }, // Vertical segment around obstacle
+      { x: 250, y: 200 }, // Horizontal segment
+      { x: 286, y: 200 }, // Approach segment
+      { x: 300, y: 200 }, // End
+    ];
+
+    // Keep-out that forces the bend
+    const keepout: Rect = { x: 160, y: 100, w: 80, h: 80 };
+    const keepoutList = [{ bounds: keepout, keepout, corridors: [] as Rect[] }];
+
+    // simplifyV2 should preserve the bend because direct path would violate keep-out
+    const simplified = orthogonal.simplifyV2(pathWithBend, keepoutList);
+
+
+    // The simplified path should still have the bend point at (150, 100)
+    // It shouldn't collapse to a direct line from (114, 100) to (150, 200)
+    expect(simplified.length).toBeGreaterThanOrEqual(3);
+
+    // Verify the path still avoids the keep-out
+    let violatesKeepout = false;
+    for (let i = 0; i < simplified.length - 1; i++) {
+      const p1 = simplified[i]!;
+      const p2 = simplified[i + 1]!;
+      const isHorizontal = Math.abs(p1.y - p2.y) < 0.01;
+      const isVertical = Math.abs(p1.x - p2.x) < 0.01;
+
+      if (isHorizontal || isVertical) {
+        const segMinX = Math.min(p1.x, p2.x);
+        const segMaxX = Math.max(p1.x, p2.x);
+        const segMinY = Math.min(p1.y, p2.y);
+        const segMaxY = Math.max(p1.y, p2.y);
+
+        if (
+          !(segMaxX < keepout.x || segMinX > keepout.x + keepout.w || segMaxY < keepout.y || segMinY > keepout.y + keepout.h)
+        ) {
+          violatesKeepout = true;
+        }
+      }
+    }
+
+    expect(violatesKeepout).toBe(false);
+  });
+
+  it('should have exported simplifyV2 function', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+    expect(typeof orthogonal.simplifyV2).toBe('function');
+  });
+});
+
+describe('Router v2 Priority 3: computeFalseConnectionRisk', () => {
+  it('should detect collinear segments running parallel without shared endpoints', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+
+    // Current path: horizontal segment at y=100
+    const path: Point[] = [{ x: 100, y: 100 }, { x: 200, y: 100 }];
+
+    // Existing path: horizontal segment at y=102 (4px below, within threshold)
+    const existingPaths: Point[][] = [[{ x: 120, y: 102 }, { x: 180, y: 102 }]];
+
+    const risk = orthogonal.computeFalseConnectionRisk(path, existingPaths);
+
+    // Should detect this as a near-miss parallel run (false-connection risk)
+    expect(risk).toBeGreaterThan(0);
+  });
+
+  it('should ignore collinear segments with shared endpoints', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+
+    // Current path: horizontal segment
+    const path: Point[] = [{ x: 100, y: 100 }, { x: 200, y: 100 }];
+
+    // Existing path: shares endpoint at (200, 100)
+    const existingPaths: Point[][] = [[{ x: 200, y: 100 }, { x: 250, y: 100 }]];
+
+    const risk = orthogonal.computeFalseConnectionRisk(path, existingPaths);
+
+    // Should not detect risk if they share endpoints (real junction)
+    expect(risk).toBe(0);
+  });
+
+  it('should ignore well-separated parallel segments', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+
+    const path: Point[] = [{ x: 100, y: 100 }, { x: 200, y: 100 }];
+
+    // Existing path: far below (more than 4px away)
+    const existingPaths: Point[][] = [[{ x: 100, y: 110 }, { x: 200, y: 110 }]];
+
+    const risk = orthogonal.computeFalseConnectionRisk(path, existingPaths);
+
+    // Should not detect risk (well-separated)
+    expect(risk).toBe(0);
+  });
+
+  it('should detect vertical parallel near-misses', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+
+    // Current path: vertical segment at x=100
+    const path: Point[] = [{ x: 100, y: 100 }, { x: 100, y: 200 }];
+
+    // Existing path: vertical segment at x=103 (3px away, within threshold)
+    const existingPaths: Point[][] = [[{ x: 103, y: 120 }, { x: 103, y: 180 }]];
+
+    const risk = orthogonal.computeFalseConnectionRisk(path, existingPaths);
+
+    // Should detect this as a near-miss parallel run
+    expect(risk).toBeGreaterThan(0);
+  });
+
+  it('should have exported computeFalseConnectionRisk function', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+    expect(typeof orthogonal.computeFalseConnectionRisk).toBe('function');
+  });
+});
+
+describe('Router v2 Priority 4: Obstacle-Aware Fallback BFS', () => {
+  it('finds a direct path when no obstacle is in the way', async () => {
+    const { findObstacleAwarePath } = await import('../../src/core/routing/orthogonal');
+
+    const start: Point = { x: 100, y: 100 };
+    const end: Point = { x: 200, y: 100 };
+    const keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }> = [];
+    const searchBounds: Rect = { x: 80, y: 80, w: 140, h: 40 };
+
+    const path = findObstacleAwarePath(start, end, keepoutList, searchBounds);
+    expect(path).not.toBeNull();
+    expect(path![0]).toEqual(start);
+    expect(path![path!.length - 1]).toEqual(end);
+  });
+
+  it('finds a detour around a keep-out that blocks every 0/1/2-bend candidate', async () => {
+    const { findObstacleAwarePath } = await import('../../src/core/routing/orthogonal');
+
+    // A third symbol's keep-out sitting directly on the straight line AND on
+    // every H-V/V-H/H-V-H/V-H-V bend route between start and end, forcing a
+    // genuine detour above or below it. Start/end sit outside the blocker.
+    const start: Point = { x: 80, y: 150 };
+    const end: Point = { x: 320, y: 150 };
+    const blocker: Rect = { x: 140, y: 50, w: 120, h: 200 }; // x:[140,260], y:[50,250] — spans start/end's y
+    const keepoutList = [{ bounds: blocker, keepout: blocker, corridors: [] as Rect[] }];
+    // searchBounds extends well above and below the blocker so a detour exists.
+    const searchBounds: Rect = { x: 60, y: 0, w: 280, h: 400 };
+
+    const path = findObstacleAwarePath(start, end, keepoutList, searchBounds);
+    expect(path).not.toBeNull();
+    expect(path![0]).toEqual(start);
+    expect(path![path!.length - 1]).toEqual(end);
+
+    // Every segment of the found path must avoid the blocker rect entirely.
+    const segmentIntersectsRect = (p1: Point, p2: Point, rect: Rect): boolean => {
+      const segMinX = Math.min(p1.x, p2.x);
+      const segMaxX = Math.max(p1.x, p2.x);
+      const segMinY = Math.min(p1.y, p2.y);
+      const segMaxY = Math.max(p1.y, p2.y);
+      return !(
+        segMaxX < rect.x ||
+        segMinX > rect.x + rect.w ||
+        segMaxY < rect.y ||
+        segMinY > rect.y + rect.h
+      );
+    };
+    for (let i = 0; i < path!.length - 1; i++) {
+      expect(segmentIntersectsRect(path![i]!, path![i + 1]!, blocker)).toBe(false);
+    }
+  });
+
+  it('returns null when no path exists within searchBounds', async () => {
+    const { findObstacleAwarePath } = await import('../../src/core/routing/orthogonal');
+
+    const start: Point = { x: 100, y: 100 };
+    const end: Point = { x: 200, y: 100 };
+    // A keep-out that fully spans the search bounds, leaving no gap to route through.
+    const blocker: Rect = { x: 60, y: 60, w: 200, h: 100 };
+    const keepoutList = [{ bounds: blocker, keepout: blocker, corridors: [] as Rect[] }];
+    const searchBounds: Rect = { x: 60, y: 60, w: 200, h: 100 };
+
+    const path = findObstacleAwarePath(start, end, keepoutList, searchBounds);
+    expect(path).toBeNull();
+  });
+
+  it('should have exported computeRoutingDiagnostics with wireOutlineNearMisses', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+
+    const mockEndpoint = {} as any;
+    const trunk = {
+      at: { x: 100, y: 100 },
+      heading: 'right' as const,
+      isSource: true,
+      endpoint: mockEndpoint,
+      routingGeometryVersion: 2 as const,
+      normal: { x: 1, y: 0 },
+      minimumLead: 14,
+    };
+
+    const branch = {
+      at: { x: 300, y: 100 },
+      heading: 'left' as const,
+      isSource: false,
+      endpoint: mockEndpoint,
+      routingGeometryVersion: 2 as const,
+      normal: { x: -1, y: 0 },
+      minimumLead: 14,
+    };
+
+    const path: Point[] = [
+      { x: 100, y: 100 },
+      { x: 114, y: 100 },
+      { x: 200, y: 100 },
+      { x: 286, y: 100 },
+      { x: 300, y: 100 },
+    ];
+
+    const diag = orthogonal.computeRoutingDiagnostics(path, [], trunk as any, branch as any);
+
+    // Priority 3: Should have wireOutlineNearMisses field
+    expect(typeof diag.wireOutlineNearMisses).toBe('number');
+    expect(diag.wireOutlineNearMisses).toBe(0);
+  });
+});
+
 describe('Router v2 Module Export Verification', () => {
   it('should load orthogonal routing module', async () => {
     const orthogonal = await import('../../src/core/routing/orthogonal');
@@ -402,6 +709,16 @@ describe('Router v2 Module Export Verification', () => {
   it('should export simplify function', async () => {
     const orthogonal = await import('../../src/core/routing/orthogonal');
     expect(typeof orthogonal.simplify).toBe('function');
+  });
+
+  it('should export simplifyV2 function (Priority 1)', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+    expect(typeof orthogonal.simplifyV2).toBe('function');
+  });
+
+  it('should export computeFalseConnectionRisk function (Priority 3)', async () => {
+    const orthogonal = await import('../../src/core/routing/orthogonal');
+    expect(typeof orthogonal.computeFalseConnectionRisk).toBe('function');
   });
 
   it('should export computeRoutingDiagnostics function', async () => {
