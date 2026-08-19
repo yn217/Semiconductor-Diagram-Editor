@@ -305,7 +305,9 @@ type FifoMode = 'collapsed' | 'architecture' | 'detailed';
 
 function fifoMode(props: SymbolProps): FifoMode {
   const m = str(props, 'presentation', str(props, 'mode', 'collapsed'));
-  return m === 'architecture' || m === 'detailed' ? m : 'collapsed';
+  if (m === 'detailed') return 'detailed';
+  if (m === 'architecture' || m === 'expanded') return 'architecture';
+  return 'collapsed';
 }
 
 const FIFO_SIZE: Record<FifoMode, { w: number; h: number }> = {

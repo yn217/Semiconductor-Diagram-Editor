@@ -9,7 +9,7 @@
  * Logic Cloud を保守的に「組合せ論理あり」とみなす (§9)。
  */
 
-import { g, path, text, r2, fitFontSize } from '../svg';
+import { g, path, text, r2, fitFontSize, estimateTextWidth } from '../svg';
 import { cloudPath, distributeOnSide, minimumBox, type PortSpec } from '../geometry';
 import {
   num,
@@ -51,7 +51,21 @@ function measure(props: SymbolProps, style: SymbolStyle) {
   const { inputs, outputs } = counts(props);
   const mode = cloudMode(props);
   const base = mode === 'expanded' ? { w: 160, h: 120 } : { w: 120, h: 84 };
-  return minimumBox({ left: inputs, right: outputs }, style.portPitch, base);
+  const sized = minimumBox({ left: inputs, right: outputs }, style.portPitch, base);
+
+  // Account for label text width so it doesn't overflow the cloud body
+  const label = str(props, 'label', 'Combinational Logic');
+  const labelFontSize = style.internalLabel.max;
+  const labelTextWidth = estimateTextWidth(label, labelFontSize);
+  // The label is rendered at bodyW * 0.6 (60% of available width for text)
+  // We need the cloud body to be wide enough: label_text_width / 0.6
+  // Plus LEAD margins on both sides (2 * LEAD = 16)
+  const minWidthForLabel = (labelTextWidth / 0.6) + 2 * 8; // LEAD = 8
+
+  return {
+    w: Math.max(sized.w, minWidthForLabel),
+    h: sized.h,
+  };
 }
 
 function ports(props: SymbolProps, style: SymbolStyle): PortAnchor[] {

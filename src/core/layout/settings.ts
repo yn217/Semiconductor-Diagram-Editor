@@ -91,7 +91,7 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
     portLabels: {
       show: ports.labels?.show !== false,
       position: ports.labels?.position === 'outside' ? 'outside' : 'inside',
-      distance: pickNumber(ports.labels?.distance, 4),
+      distance: pickNumber(ports.labels?.distance, 48),
     },
     portPitch: pickNumber((ports as Record<string, unknown>)['pitch'], 20),
 
