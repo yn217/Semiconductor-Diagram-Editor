@@ -11,6 +11,7 @@
 import type { Point, Rect, Side, Size } from '../model/types';
 import type { ModuleModel, NetModel, PortModel, SymbolModel } from '../model/semantic';
 import type { SymbolInstance } from '../symbols/registry';
+import type { ConnectionPin } from '../symbols/types';
 
 /**
  * Module Port の配置。inset-tab は接続点を2つ持つ (仕様書 §4.4)。
@@ -19,6 +20,9 @@ import type { SymbolInstance } from '../symbols/registry';
  *   inner … Tab の内端。Module 内部から見た接続点
  *
  * この2点があるので、階層をまたぐ配線が Module の枠を突き抜けずに済む。
+ *
+ * Routing v2 対応: optional フィールド normal/minimumLead を保持。
+ * 所有者: GeometryEngine (SymbolDefinition.ports() → 絶対座標化の過程で計算)
  */
 export interface PortPlacement {
   port: PortModel;
@@ -27,6 +31,16 @@ export interface PortPlacement {
   inner: Point;
   /** 表示するか。role 別の signalVisibility が hidden なら false (§10)。 */
   visible: boolean;
+  /**
+   * ポート出射方向の単位ベクトル（ルートの図座標系）。
+   * Routing v2 で配線の方向制約に使う。
+   */
+  normal?: { x: number; y: number };
+  /**
+   * ポートからの最小リード長（ポート出射方向に沿う相対座標での距離、単位 px）。
+   * Routing v2 で配線が必ず一定距離ポートから延びることを保証する。
+   */
+  minimumLead?: number;
 }
 
 export type NodeKind = 'symbol' | 'module-collapsed' | 'module-expanded' | 'placeholder';
@@ -102,3 +116,96 @@ export function allEdges(node: LayoutNode, out: LayoutEdge[] = []): LayoutEdge[]
 }
 
 export type { ModuleModel, NetModel, SymbolModel, Rect, Point, Size };
+
+// ---------------------------------------------------------------- Geometry Engine Types
+
+/**
+ * シンボルの完全な形状情報。ローカル座標系から絶対座標系への変換後のデータ。
+ *
+ * SymbolDefinition.measure()/ports() が返すローカル座標の値を、
+ * GeometryEngine が LayoutNode の位置と回転を適用して絶対座標化した結果。
+ *
+ * すべての consuming code path (Router, HitTest, DragPreview, Element Map)
+ * がこの型を読むことで、重複した geometry 計算を排除する（§2のアーキテクチャ目標）。
+ *
+ * 所有者:
+ * - bounds, fixedSize: GeometryEngine (SymbolDefinition.measure() → 絶対座標化)
+ * - ports: GeometryEngine (SymbolDefinition.ports() → 絶対座標化)
+ * - visualOutline, selectionBounds, hitGeometry: GeometryEngine
+ * - routingKeepout: GeometryEngine (bounds + margin)
+ * - routingGeometryVersion: Registry / SymbolDefinition の variant
+ *
+ * @see ARCHITECTURE_GATE.md §2, §4, §6
+ */
+export interface SymbolGeometry {
+  /** シンボルの外接矩形（絶対座標系、panning/zoom 適用前）。 */
+  bounds: Rect;
+  /**
+   * シンボルが固定寸法か否か。
+   * true のとき、ユーザーリサイズは側辺 port を移動させない。
+   */
+  fixedSize: boolean;
+  /** ポート情報。ConnectionPin[] の各要素は normal/minimumLead を持つ。 */
+  ports: ConnectionPin[];
+  /**
+   * 視覚的な輪郭。描画の際に使う形状（曲線を含む可能性）。
+   * ローカル座標系での形状定義（相対値）。bounds は軸並行矩形だが、
+   * visualOutline はシンボル固有の詳細形状を記録する。
+   * 未実装の場合は bounds と同等とみなす。
+   *
+   * 所有者: GeometryEngine (SVGPath, point list, etc. を保持)
+   */
+  visualOutline?: unknown;
+  /**
+   * 配線の障害物となるエリア（routing keepout）。
+   * bounds + margin（通常数 px）。配線アルゴリズムはこれを避ける。
+   * 絶対座標系。
+   *
+   * 所有者: GeometryEngine (bounds にマージンを加えて計算)
+   */
+  routingKeepout?: Rect;
+  /**
+   * 選択時のハイライト領域。通常は bounds と同じだが、
+   * 視覚的に拡張する場合はここを使う。
+   * 絶対座標系。
+   *
+   * 所有者: GeometryEngine (bounds ± selection margin)
+   */
+  selectionBounds?: Rect;
+  /**
+   * ポイント&クリックの当たり判定領域。
+   * bounds より小さい（例：細い線のシンボル）場合に差異が生じる。
+   * 絶対座標系。
+   *
+   * 所有者: GeometryEngine (シンボル固有の当たり判定形状)
+   */
+  hitGeometry?: unknown;
+  /**
+   * Router v1/v2 の選択フラグ。明示的にどちらを使うか指定する
+   * （geometry attribute の欠落による silent fallback を防ぐ）。
+   *
+   * 1 … v1 Router (既存の obstacle 未使用パス)
+   * 2 … v2 Router (routingKeepout 利用、lexicographic cost 等)
+   *
+   * 所有者: Registry (symbol type ごとに、ROUTING_V2_SYMBOL_TYPES リストで管理)
+   *
+   * @see ARCHITECTURE_GATE.md §6
+   */
+  routingGeometryVersion: 1 | 2;
+}
+
+/**
+ * 描画・検査用の統合 geometry データ構造。
+ *
+ * LayoutNode ツリーから計算された SymbolGeometry の集約。
+ * すべての consuming code path (SVG Renderer, Router, HitTest, Element Map, etc.)
+ * がこのオブジェクトを読むことで geometry の duplicate を排除する。
+ *
+ * R1 時点では最小限（symbols のみ）。R2+ で Nets/Junctions/Labels を追加。
+ *
+ * @see ARCHITECTURE_GATE.md §2 (Target Architecture 図)
+ */
+export interface RenderScene {
+  /** 図中のすべてのシンボル geometry。 */
+  symbols: SymbolGeometry[];
+}
