@@ -138,6 +138,13 @@ export type { ModuleModel, NetModel, SymbolModel, Rect, Point, Size };
  * @see ARCHITECTURE_GATE.md §2, §4, §6
  */
 export interface SymbolGeometry {
+  /**
+   * 対応する LayoutNode.id（stable id）。`__CAD_DEBUG__.getSymbolGeometry(id)`
+   * 等、id によるルックアップの唯一の鍵。
+   *
+   * 所有者: GeometryEngine (LayoutNode.id をそのまま転記するだけ、再計算なし)
+   */
+  id: string;
   /** シンボルの外接矩形（絶対座標系、panning/zoom 適用前）。 */
   bounds: Rect;
   /**

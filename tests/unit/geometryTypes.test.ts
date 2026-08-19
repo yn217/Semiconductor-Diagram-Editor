@@ -127,11 +127,13 @@ describe('Geometry types', () => {
   describe('SymbolGeometry type', () => {
     it('should construct minimal SymbolGeometry', () => {
       const geom: SymbolGeometry = {
+        id: 'sym-1',
         bounds: { x: 0, y: 0, w: 100, h: 60 },
         fixedSize: false,
         ports: [],
         routingGeometryVersion: 1,
       };
+      expect(geom.id).toBe('sym-1');
       expect(geom.bounds.w).toBe(100);
       expect(geom.ports).toHaveLength(0);
       expect(geom.routingGeometryVersion).toBe(1);
@@ -139,6 +141,7 @@ describe('Geometry types', () => {
 
     it('should construct SymbolGeometry with v2 ports', () => {
       const geom: SymbolGeometry = {
+        id: 'mux-1',
         bounds: { x: 10, y: 20, w: 80, h: 50 },
         fixedSize: true,
         ports: [
@@ -168,6 +171,7 @@ describe('Geometry types', () => {
 
     it('should construct SymbolGeometry with optional fields', () => {
       const geom: SymbolGeometry = {
+        id: 'sym-2',
         bounds: { x: 0, y: 0, w: 100, h: 60 },
         fixedSize: false,
         ports: [],
@@ -201,12 +205,14 @@ describe('Geometry types', () => {
       const scene: RenderScene = {
         symbols: [
           {
+            id: 'sym-a',
             bounds: { x: 0, y: 0, w: 100, h: 60 },
             fixedSize: false,
             ports: [],
             routingGeometryVersion: 1,
           },
           {
+            id: 'sym-b',
             bounds: { x: 150, y: 0, w: 80, h: 50 },
             fixedSize: true,
             ports: [
@@ -242,6 +248,7 @@ describe('Geometry types', () => {
 
     it('should enforce routingGeometryVersion as 1 | 2 (not optional)', () => {
       const geomV1: SymbolGeometry = {
+        id: 'sym-v1',
         bounds: { x: 0, y: 0, w: 100, h: 60 },
         fixedSize: false,
         ports: [],
@@ -250,6 +257,7 @@ describe('Geometry types', () => {
       expect(geomV1.routingGeometryVersion).toBe(1);
 
       const geomV2: SymbolGeometry = {
+        id: 'sym-v2',
         bounds: { x: 0, y: 0, w: 100, h: 60 },
         fixedSize: false,
         ports: [],

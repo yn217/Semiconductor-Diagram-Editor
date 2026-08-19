@@ -42,6 +42,7 @@ function connectionPinsFromPorts(ports: Map<string, PortPlacement>): ConnectionP
  */
 export function symbolGeometryOf(node: LayoutNode): SymbolGeometry {
   return {
+    id: node.id,
     bounds: node.rect,
     fixedSize: false, // R2 では常に false（R3+ で instance 情報から判定）
     ports: connectionPinsFromPorts(node.ports),

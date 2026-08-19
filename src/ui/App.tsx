@@ -40,6 +40,8 @@ import { AUTOSAVE_KEY, createAutosaver, createStore } from '../core/io/persist';
 import type { SchemaName } from '../core/schema/validate';
 import type { CircuitJson, DrawingJson } from '../core/model/types';
 import { useDiagramLayout } from './useDiagramLayout';
+import { buildRenderScene } from '../core/layout/renderScene';
+import '../types/debug';
 
 registerBuiltinSymbols();
 
@@ -328,6 +330,40 @@ export function App() {
     void open(SAMPLE_PROJECT_PATH, sampleReader);
   }, [open, setPortProvider]);
 
+  /**
+   * `window.__CAD_DEBUG__` (dev-only)。
+   *
+   * ARCHITECTURE_GATE.md §7 / R2_VERTICAL_SLICE_DESIGN.md §8 の設計通り:
+   *   - getLayout() は diagram.layout をそのまま返す (GeometryEngineを通さない)
+   *   - getScene()/getSymbolGeometry()/getPortGeometry() は
+   *     buildRenderScene(diagram.layout) の結果を読むだけ (独自計算禁止)
+   * 依存配列を付けず毎レンダーで再代入することで、closure が古い state を
+   * 掴んだままにならないようにする (dev-onlyなのでコストは無視できる)。
+   */
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+
+    const scene = diagram?.layout ? buildRenderScene(diagram.layout) : null;
+
+    window.__CAD_DEBUG__ = {
+      getLayout: () =>
+        diagram?.layout ? { flat: [...diagram.layout.flat], size: diagram.layout.size } : null,
+      getScene: () => scene,
+      getSymbolGeometry: (id) => scene?.symbols.find((s) => s.id === id) ?? null,
+      getPortGeometry: (symbolId, portName) => {
+        const sym = scene?.symbols.find((s) => s.id === symbolId);
+        return sym?.ports.find((p) => p.name === portName) ?? null;
+      },
+      getSelection: () => [...selection],
+      getViewport: () => interaction.viewport,
+      getDragPreview: () => {
+        if (!interaction.dragPreview) return null;
+        const offsets: Record<string, { dx: number; dy: number }> = {};
+        for (const [id, delta] of interaction.dragPreview.offsets) offsets[id] = delta;
+        return { offsets };
+      },
+    };
+  });
 
   /** Open Project Folder (Phase 11 §11.B)。選択/解決/エラー分類は `useProjectWorkspace` に集約している。 */
   const onOpenProjectFolder = useCallback(() => {
