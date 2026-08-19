@@ -4,21 +4,46 @@
  * v1 override ファイル1本にしか書けなかった状態から、v2 project (`_mcp-multifile-test`)
  * を使って実際に3ファイルへ同時に書き込めることと、途中で1ファイルでも書き込みに
  * 失敗したら全ファイルが Commit 前と byte-for-byte 同一のまま残ることを確認する。
+ *
+ * Fixture isolation: Each test runs against a temp copy of the fixture directory,
+ * never mutating the tracked fixture files. Path interception redirects all reads/writes
+ * to the temp copy automatically.
  */
-import { readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// `writeFile` は draftStore.ts の `writeAtomic` が直接呼ぶ。ESM では named export を
-// 動的 import 経由で spyOn できない (module namespace が read-only) ため、モジュール全体を
-// `vi.mock` で差し替える。`failWritePathIncludes` に文字列を入れている間だけ、その部分文字列を
-// 含むパスへの書き込みが実際に例外を投げる (それ以外は本物の fs.writeFile を呼ぶ)。
-const injection = vi.hoisted(() => ({ failWritePathIncludes: undefined as string | undefined }));
+// Fixture isolation: Copy to temp and intercept file paths.
+// All tests operate on the temp copy, not the tracked fixture.
+const injection = vi.hoisted(() => ({
+  failWritePathIncludes: undefined as string | undefined,
+  fixturePathMapping: new Map<string, string>(), // tracked fixture path → temp path
+  tempDir: undefined as string | undefined,
+}));
+
+// Helper to remap fixture paths to temp paths
+function remapPath(target: unknown): string | null {
+  if (typeof target !== 'string') return null;
+  for (const [tracked, temp] of injection.fixturePathMapping) {
+    if (target === tracked || (target.includes(tracked) && target.endsWith(path.basename(tracked)))) {
+      return target.replace(tracked, temp);
+    }
+  }
+  return null;
+}
+
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return {
     ...actual,
+    readFile: async (target: unknown, ...rest: unknown[]) => {
+      const remapped = remapPath(target);
+      const finalTarget = remapped || target;
+      return (actual.readFile as unknown as (...a: unknown[]) => Promise<unknown>)(finalTarget, ...rest);
+    },
     writeFile: async (target: unknown, ...rest: unknown[]) => {
       if (
         injection.failWritePathIncludes &&
@@ -27,7 +52,9 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       ) {
         throw new Error(`SIMULATED DISK FAILURE writing ${String(target)}`);
       }
-      return (actual.writeFile as unknown as (...a: unknown[]) => Promise<void>)(target, ...rest);
+      const remapped = remapPath(target);
+      const finalTarget = remapped || target;
+      return (actual.writeFile as unknown as (...a: unknown[]) => Promise<void>)(finalTarget, ...rest);
     },
   };
 });
@@ -45,22 +72,61 @@ const LAYOUT_PATH = path.join(DIR, 'layout.json');
 const STYLE_PATH = path.join(DIR, 'diagram.css');
 const PROJECT_ID = '_mcp-multifile-test';
 
+// Temp paths and original content snapshots (set up in beforeEach)
+let tempDir: string;
+let tempOverridesPath: string;
+let tempLayoutPath: string;
+let tempStylePath: string;
 let originalOverrides: string;
 let originalLayout: string;
 let originalStyle: string;
 
 beforeEach(async () => {
-  originalOverrides = await readFile(OVERRIDES_PATH, 'utf-8');
-  originalLayout = await readFile(LAYOUT_PATH, 'utf-8');
-  originalStyle = await readFile(STYLE_PATH, 'utf-8');
+  // Create temp directory for this test
+  tempDir = await (async () => {
+    const dir = path.join(os.tmpdir(), `mcp-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    await mkdir(dir, { recursive: true });
+    return dir;
+  })();
+
+  tempOverridesPath = path.join(tempDir, 'user-overrides.json');
+  tempLayoutPath = path.join(tempDir, 'layout.json');
+  tempStylePath = path.join(tempDir, 'diagram.css');
+
+  // Copy fixture files to temp directory
+  await copyFile(OVERRIDES_PATH, tempOverridesPath);
+  await copyFile(LAYOUT_PATH, tempLayoutPath);
+  await copyFile(STYLE_PATH, tempStylePath);
+
+  // Capture original content from temp copy
+  originalOverrides = await readFile(tempOverridesPath, 'utf-8');
+  originalLayout = await readFile(tempLayoutPath, 'utf-8');
+  originalStyle = await readFile(tempStylePath, 'utf-8');
+
+  // Set up path mapping for fs interception
+  injection.fixturePathMapping.clear();
+  injection.fixturePathMapping.set(OVERRIDES_PATH, tempOverridesPath);
+  injection.fixturePathMapping.set(LAYOUT_PATH, tempLayoutPath);
+  injection.fixturePathMapping.set(STYLE_PATH, tempStylePath);
+  injection.tempDir = tempDir;
+
   invalidateProject(PROJECT_ID);
 });
 
 afterEach(async () => {
   injection.failWritePathIncludes = undefined;
-  await writeFile(OVERRIDES_PATH, originalOverrides, 'utf-8');
-  await writeFile(LAYOUT_PATH, originalLayout, 'utf-8');
-  await writeFile(STYLE_PATH, originalStyle, 'utf-8');
+  injection.fixturePathMapping.clear();
+  injection.tempDir = undefined;
+
+  // Clean up temp directory
+  if (tempDir) {
+    try {
+      rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+
   invalidateProject(PROJECT_ID);
 });
 

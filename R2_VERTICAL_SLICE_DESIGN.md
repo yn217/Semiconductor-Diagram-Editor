@@ -389,6 +389,28 @@ MUX.Y → DFF.D の1 netについて：
 - Reroute（現状UIから未実装のため、`rerouteAll()`をテストコードから直接呼ぶ形で検証。
   Ribbon UIへの露出はR3スコープ）→ MUX/DFFの位置は不変、配線のみ変わる
 
+### 9.E テスト基盤の不変性チェック（fixture汚染防止）
+
+R1完了時、`examples/_mcp-multifile-test/`配下のtracked fixtureが
+`mcpMultiFileTransaction.test.ts`実行の副作用で書き換わり、後続の`vitest run`が
+偽陽性の失敗を報告する事象が2回発生した（`TEST-INFRA-001`としてバックログ登録済み、
+本Slice内での修正は必須ではないが、根本修正までは以下の運用チェックで代替する）。
+
+**R2以降、フルテストスイート実行前後で`git status --short`を比較し、差分があれば
+Acceptance FAILとする：**
+
+```bash
+git status --short > /tmp/before.txt
+npx vitest run
+git status --short > /tmp/after.txt
+diff /tmp/before.txt /tmp/after.txt   # 空でなければ Acceptance FAIL
+```
+
+差分が出た場合、根本原因（fixture汚染）を先に切り分けてから
+（`git stash`でHEAD相当に戻し同テストを再実行して pre-existing か判定する等）、
+「本物の回帰」との混同を避ける。`TEST-INFRA-001`の恒久修正が入るまでは、
+このチェックをHaiku/Sonnetいずれの検証手順にも含めること。
+
 ### 9.D Visual Schematic Readability
 
 実ブラウザスクリーンショットでSonnetが確認：

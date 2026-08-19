@@ -322,6 +322,18 @@ Visionの指摘のみでPASS/FAILを決めない。ただし「Visionが疑わ�
 すべてPlaywrightスペックとして`e2e/`配下に永続化する。スクリーンショットは
 §8.Cの証跡として、またユーザーへの提示用として`Send`する。
 
+### 8.D テスト実行のtracked file不変性（TEST-INFRA-001対応）
+
+R1完了時に判明：一部のテスト（`mcpMultiFileTransaction.test.ts`）が
+tracked fixture（`examples/_mcp-multifile-test/`配下）へ直接書き込む副作用を持ち、
+テスト実行のたびにgit working treeが汚染される（バックログ`TEST-INFRA-001`として
+別途登録済み、根本修正はfixtureをtemp copyへ切り替えること）。
+
+恒久修正が入るまでの運用として、**フルテストスイート実行の前後で
+`git status --short`を比較し、差分があればAcceptance FAILとする**チェックを
+すべてのAcceptance手順（R2以降）に含める。差分が出た場合は「本物の回帰」との
+混同を避けるため、まずfixture汚染の可能性を切り分けてから判定する。
+
 ---
 
 ## 9. Files Expected to Change（R1/R2/A1）

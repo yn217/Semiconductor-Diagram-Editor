@@ -19,6 +19,7 @@ import { visibilityOf } from '../layout/settings';
 import type { JunctionPlacement, LayoutEdge, LayoutNode } from '../layout/types';
 import type { ModuleModel, NetModel, ResolvedEndpoint } from '../model/semantic';
 import type { JunctionJson, Point, Rect } from '../model/types';
+import { computeRoutingKeepout } from '../symbols/geometry';
 
 /** 端点の実座標と、その端点が線を出す向き。 */
 interface Terminal {
@@ -27,6 +28,12 @@ interface Terminal {
   heading: 'left' | 'right' | 'up' | 'down';
   isSource: boolean;
   endpoint: ResolvedEndpoint;
+  /** Routing geometry version (R2: 1 = legacy, 2 = with normal/minimumLead). */
+  routingGeometryVersion: 1 | 2;
+  /** Port出射方向の単位ベクトル (v2 symbols のみ)。 */
+  normal?: { x: number; y: number };
+  /** ポートからの最小リード長 (v2 symbols のみ)。 */
+  minimumLead?: number;
 }
 
 export function routeNets(
@@ -79,11 +86,28 @@ function routeNet(
   const paths: Point[][] = [];
   const obstacles = buildObstacleSet(frame);
 
+  // Router v2 対応: mixed-mode net のログを一度だけ記録する
+  let mixedModeDiagnosticEmitted = false;
+
   for (const b of branches) {
+    const routingMode = routingModeFor(trunk, b);
+
+    // mixed mode の場合、診断ログを1回だけ記録（§2.3、§2.4）
+    if (routingMode === 'mixed' && !mixedModeDiagnosticEmitted) {
+      ctx.issues.info({
+        scope: 'net',
+        code: 'mixed-routing-geometry',
+        message: `Mixed routing geometry detected: ${trunk.endpoint.endpoint?.instance ?? 'module'}.${trunk.endpoint.endpoint?.port} (v${trunk.routingGeometryVersion}) → ${b.endpoint.endpoint?.instance ?? 'module'}.${b.endpoint.endpoint?.port} (v${b.routingGeometryVersion}). Constraints (keep-out, lead-out) not applied.`,
+        action: 'none',
+        entityId: net.name,
+      });
+      mixedModeDiagnosticEmitted = true;
+    }
+
     const path =
       ctx.settings.routing.style === 'direct'
         ? [trunk.at, b.at]
-        : routeBranchWithCandidates(trunk, b, trunkX, gap, frame, obstacles, paths);
+        : routeBranchWithCandidates(trunk, b, trunkX, gap, frame, obstacles, paths, routingMode);
     paths.push(simplify(path));
   }
 
@@ -105,6 +129,9 @@ function routeNet(
  *
  * Module 自身の Port は **内側の接続点** を使う。外側は親の図が使う点なので、
  * ここで外側を使うと線が枠を突き抜けてしまう (仕様書 §4.4)。
+ *
+ * R2: terminal に routingGeometryVersion, normal, minimumLead を保持（§2.3）
+ * Module self-port は常に v1、Symbol instance は node.instance?.routingGeometryVersion から取得
  */
 function terminalOf(
   e: ResolvedEndpoint,
@@ -120,6 +147,8 @@ function terminalOf(
       // Module の input Port は内部から見ると信号源
       isSource: e.target.port.direction === 'input',
       endpoint: e,
+      // Module 自身のポート (self-port) は常に v1
+      routingGeometryVersion: 1,
     };
   }
 
@@ -134,14 +163,21 @@ function terminalOf(
       heading: 'right',
       isSource: false,
       endpoint: e,
+      // 不完全な placement の場合は v1 扱い（安全弁）
+      routingGeometryVersion: node.instance?.routingGeometryVersion ?? 1,
     };
   }
 
+  const routingGeometryVersion = node.instance?.routingGeometryVersion ?? 1;
   return {
     at: placement.outer,
     heading: outwardHeading(placement.side),
     isSource: placement.port.direction === 'output',
     endpoint: e,
+    routingGeometryVersion,
+    // v2 symbol のみ normal/minimumLead を保持
+    normal: placement.normal,
+    minimumLead: placement.minimumLead,
   };
 }
 
@@ -159,6 +195,75 @@ function inwardHeading(side: string): Terminal['heading'] {
   if (side === 'right') return 'left';
   if (side === 'top') return 'down';
   return 'up';
+}
+
+/**
+ * Router v2 の路線制御（仕様書 §2.3）。
+ *
+ * trunk と branch の routingGeometryVersion を比較して、
+ * どのルーティング戦略を採るかを決定する。
+ *
+ * - v2-v2: Router v2 パス（keep-out/lead-out制約あり）
+ * - v1-v1: 既存Router v1 パス（制約なし）
+ * - mixed: アダプタパス（keep-out制約なし、診断ログ付き）
+ */
+function routingModeFor(trunk: Terminal, branch: Terminal): 'v2' | 'v1' | 'mixed' {
+  const tv = trunk.routingGeometryVersion;
+  const bv = branch.routingGeometryVersion;
+  if (tv === 2 && bv === 2) return 'v2';
+  if (tv === 1 && bv === 1) return 'v1';
+  return 'mixed';
+}
+
+/**
+ * ルーティング診断情報。Router v2 の正確性を検査する。
+ * 設計ドキュメント §9.B に基づく。
+ */
+export interface RoutingDiagnostics {
+  keepoutViolations: number;
+  portDirectionViolations: number;
+  zeroLengthSegments: number;
+  unnecessaryBends: number;
+  minimumLeadViolations: number;
+}
+
+/**
+ * Lead-out の終点を計算する（normal 方向へ minimumLead 分移動）
+ */
+function computeLeadOutEndpoint(at: Point, normal: { x: number; y: number }, minimumLead: number): Point {
+  return {
+    x: at.x + normal.x * minimumLead,
+    y: at.y + normal.y * minimumLead,
+  };
+}
+
+/**
+ * 線分が矩形と交差しているか（軸ぞろえ矩形のみ）
+ */
+function segmentIntersectsRect(p1: Point, p2: Point, rect: Rect): boolean {
+  // 線分が水平か垂直
+  const isHorizontal = Math.abs(p1.y - p2.y) < 0.01;
+  const isVertical = Math.abs(p1.x - p2.x) < 0.01;
+
+  if (!isHorizontal && !isVertical) {
+    // 斜線の場合は簡略化のため交差判定をスキップ（Router v2 は常に直交経路）
+    return false;
+  }
+
+  // 線分の AABB
+  const segMinX = Math.min(p1.x, p2.x);
+  const segMaxX = Math.max(p1.x, p2.x);
+  const segMinY = Math.min(p1.y, p2.y);
+  const segMaxY = Math.max(p1.y, p2.y);
+
+  // 矩形の AABB
+  const rectMinX = rect.x;
+  const rectMaxX = rect.x + rect.w;
+  const rectMinY = rect.y;
+  const rectMaxY = rect.y + rect.h;
+
+  // AABB 交差テスト
+  return !(segMaxX < rectMinX || segMinX > rectMaxX || segMaxY < rectMinY || segMinY > rectMaxY);
 }
 
 /** 枝が共有する縦線の x。幹と枝の中間に置く。 */
@@ -185,6 +290,9 @@ function chooseTrunkX(trunk: Terminal, branches: readonly Terminal[], gap: numbe
  * 4. 上記すべて失敗時のみ汎用フォールバック
  *
  * 各候補は衝突チェック済み。最初に衝突しない候補を採用。
+ *
+ * R2: routingMode が 'v2' の場合、lead-out と keep-out 制約を適用。
+ * mixed/v1 の場合は従来通り（制約なし）。
  */
 function routeBranchWithCandidates(
   trunk: Terminal,
@@ -194,10 +302,17 @@ function routeBranchWithCandidates(
   frame: LayoutNode,
   _obstacles: ObstacleSet,
   existingPaths: Point[][],
+  routingMode: 'v2' | 'v1' | 'mixed' = 'v1',
 ): Point[] {
   const a = trunk.at;
   const b = branch.at;
 
+  // Router v2 パス: lead-out 制約を適用
+  if (routingMode === 'v2' && trunk.normal && trunk.minimumLead && branch.normal && branch.minimumLead) {
+    return routeBranchV2(trunk, branch, trunkX, gap, frame, existingPaths);
+  }
+
+  // Router v1/mixed パス: 従来通り（制約なし）
   // 候補1: 0折れ (直線)
   if (a.x === b.x || a.y === b.y) {
     const candidate = [a, b];
@@ -230,6 +345,90 @@ function routeBranchWithCandidates(
 }
 
 /**
+ * Router v2 パス: lead-out 制約と keep-out 衝突検査を適用
+ *
+ * 経路生成戦略:
+ * 1. trunk/branch の lead-out セグメントを計算（normal 方向へ minimumLead）
+ * 2. lead-out の終点を起点として 0/1/2-bend 候補を生成
+ * 3. 各候補について keep-out 衝突検査を実施
+ * 4. 衝突しない最初の候補を採用
+ * 5. 最終経路は [trunk.at, ...leadOutTrunk, ...bendPath, ...leadOutBranch, branch.at]
+ *
+ * 設計ドキュメント §6 参照。
+ */
+function routeBranchV2(
+  trunk: Terminal,
+  branch: Terminal,
+  _trunkX: number,
+  _gap: number,
+  frame: LayoutNode,
+  existingPaths: Point[][],
+): Point[] {
+  const trunkLeadEnd = computeLeadOutEndpoint(trunk.at, trunk.normal!, trunk.minimumLead!);
+  const branchLeadEnd = computeLeadOutEndpoint(branch.at, branch.normal!, branch.minimumLead!);
+
+  // Keep-out 矩形リストを構築（frame の子 Symbol について）
+  const keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }> = [];
+  for (const child of frame.children) {
+    if (child.instance && child.instance.routingGeometryVersion === 2) {
+      // v2 symbol の keep-out を計算
+      // PortPlacement → ConnectionPin format: { at, normal, minimumLead }
+      const childPorts = Array.from(child.ports.values()).map((p) => ({
+        name: p.port.name,
+        direction: p.port.direction,
+        side: p.side,
+        at: p.outer,
+        normal: p.normal,
+        minimumLead: p.minimumLead,
+      }));
+      const { keepout, corridors } = computeRoutingKeepout(child.rect, childPorts, 4);
+      keepoutList.push({ bounds: child.rect, keepout, corridors });
+    }
+  }
+
+  // 候補1: 0折れ (lead-out 区間を考慮した直線)
+  if (trunkLeadEnd.x === branchLeadEnd.x || trunkLeadEnd.y === branchLeadEnd.y) {
+    const bendPath = [trunkLeadEnd, branchLeadEnd];
+    const fullPath = [trunk.at, ...bendPath, branch.at];
+    if (!hasPathCollisionV2(fullPath, existingPaths, keepoutList)) {
+      return fullPath;
+    }
+  }
+
+  // 候補2: 1折れ (H-V と V-H)
+  const path1 = tryOneBendPath(trunkLeadEnd, branchLeadEnd, 'H', 'V');
+  if (path1) {
+    const fullPath = [trunk.at, trunkLeadEnd, ...path1.slice(1), branch.at];
+    if (!hasPathCollisionV2(fullPath, existingPaths, keepoutList)) {
+      return fullPath;
+    }
+  }
+
+  const path2 = tryOneBendPath(trunkLeadEnd, branchLeadEnd, 'V', 'H');
+  if (path2) {
+    const fullPath = [trunk.at, trunkLeadEnd, ...path2.slice(1), branch.at];
+    if (!hasPathCollisionV2(fullPath, existingPaths, keepoutList)) {
+      return fullPath;
+    }
+  }
+
+  // 候補3: 2折れ (dogleg variants)
+  for (const pattern of [['H', 'V', 'H'], ['V', 'H', 'V']] as const) {
+    const bendPath = tryThreeBendPath(trunkLeadEnd, branchLeadEnd, pattern);
+    if (bendPath) {
+      const fullPath = [trunk.at, trunkLeadEnd, ...bendPath.slice(1), branch.at];
+      if (!hasPathCollisionV2(fullPath, existingPaths, keepoutList)) {
+        return fullPath;
+      }
+    }
+  }
+
+  // フォールバック: lead-out のみの経路（keep-out 回避可能な場合）
+  // 逃げられない場合は lead-out 直線で無理やり通す（Router v2 の必ず成功する戦略）
+  return [trunk.at, trunkLeadEnd, branchLeadEnd, branch.at];
+}
+
+/**
  * 障害物セット: シンボルの矩形リスト
  * 実装の簡素化のため、M3 では明示的な衝突チェックは軽微にとどめる
  */
@@ -243,6 +442,40 @@ function buildObstacleSet(frame: LayoutNode): ObstacleSet {
     symbolRects.push(child.rect);
   }
   return { symbolRects };
+}
+
+/**
+ * Router v2 パスの衝突チェック：既存経路 + keep-out 矩形
+ *
+ * keep-out 矩形内の交差は許可されないが、corridor 内の交差なら許可。
+ */
+function hasPathCollisionV2(
+  path: Point[],
+  existingPaths: Point[][],
+  keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }>,
+): boolean {
+  // 既存経路との交差チェック（従来通り）
+  if (hasPathCollision(path, existingPaths)) {
+    return true;
+  }
+
+  // Keep-out 矩形との交差チェック
+  for (const item of keepoutList) {
+    for (let i = 0; i < path.length - 1; i++) {
+      const p1 = path[i]!;
+      const p2 = path[i + 1]!;
+
+      if (segmentIntersectsRect(p1, p2, item.keepout)) {
+        // Corridor 内なら許可
+        const inCorridor = item.corridors.some((c) => segmentIntersectsRect(p1, p2, c));
+        if (!inCorridor) {
+          return true; // Keep-out violation
+        }
+      }
+    }
+  }
+
+  return false;
 }
 
 /**

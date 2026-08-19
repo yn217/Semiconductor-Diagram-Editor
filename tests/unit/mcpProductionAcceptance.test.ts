@@ -9,11 +9,11 @@
  *
  *   stdio → JSON-RPC → MCP Tool → Core → 実ファイル → 再読込
  *
- * fixture は `mcpDraftStore.test.ts` (関数直呼び出しの単体テスト) とは別の
- * `examples/_mcp-production-test/` を使う。Vitest はテストファイルを並列実行するため、
- * 同じ fixture を共有すると書き込みが競合し `JSON.parse` が壊れたファイルを掴む
- * ("Unexpected end of JSON input") レースが実際に起きた。ファイルごとに専用の
- * fixture ディレクトリを持たせることで根本的に解消する。各シナリオ後に元へ戻す。
+ * NOTE: Unlike unit tests (mcpMultiFileTransaction.test.ts, mcpDraftStore.test.ts) which use
+ * temp copies via path interception, this test spawns a real server process that reads
+ * directly from examples/. Each test therefore uses dedicated fixture directories
+ * (_mcp-production-test and _mcp-multifile-test) and maintains robust afterEach cleanup
+ * to ensure no mutations persist, supporting parallel execution.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { chmod, readFile, writeFile } from 'node:fs/promises';

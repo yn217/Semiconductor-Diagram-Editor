@@ -2,13 +2,19 @@
  * MCP Write Phase 1-4 (Semantic Patch / Multi-op Transaction / Structured Diff / 3-way Merge) の検証。
  *
  * commit はテスト用 fixture (`examples/_mcp-draft-test/`) のファイルを実際に
- * 書き換えるため、各テストの前後で元の内容を退避・復元し、リポジトリに
- * 差分を残さないようにする。
+ * 書き換えるため、各テストはそれぞれ temp ディレクトリ内のコピーで動作する。
+ * 元の tracked fixture ファイルは変更されない。
+ *
+ * Fixture isolation: Each test runs against a temp copy of the fixture directory,
+ * never mutating the tracked fixture files. Path interception redirects all reads/writes
+ * to the temp copy automatically.
  */
-import { readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerBuiltinSymbols } from '../../src/core/symbols/defs';
 import {
@@ -22,21 +28,88 @@ import {
 } from '../../packages/mcp-server/src/draftStore';
 import { openProject, invalidateProject } from '../../packages/mcp-server/src/projectStore';
 
+// Fixture isolation: Copy to temp and intercept file paths.
+const injection = vi.hoisted(() => ({
+  fixturePathMapping: new Map<string, string>(), // tracked fixture path → temp path
+  tempDir: undefined as string | undefined,
+}));
+
+// Helper to remap fixture paths to temp paths
+function remapPath(target: unknown): string | null {
+  if (typeof target !== 'string') return null;
+  for (const [tracked, temp] of injection.fixturePathMapping) {
+    if (target === tracked || (target.includes(tracked) && target.endsWith(path.basename(tracked)))) {
+      return target.replace(tracked, temp);
+    }
+  }
+  return null;
+}
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    readFile: async (target: unknown, ...rest: unknown[]) => {
+      const remapped = remapPath(target);
+      const finalTarget = remapped || target;
+      return (actual.readFile as unknown as (...a: unknown[]) => Promise<unknown>)(finalTarget, ...rest);
+    },
+    writeFile: async (target: unknown, ...rest: unknown[]) => {
+      const remapped = remapPath(target);
+      const finalTarget = remapped || target;
+      return (actual.writeFile as unknown as (...a: unknown[]) => Promise<void>)(finalTarget, ...rest);
+    },
+  };
+});
+
 registerBuiltinSymbols();
 
 const ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const OVERRIDES_PATH = path.join(ROOT, 'examples/_mcp-draft-test/user-overrides.json');
 const PROJECT_ID = '_mcp-draft-test';
 
+// Temp paths and original content snapshot (set up in beforeEach)
+let tempDir: string;
+let tempOverridesPath: string;
 let originalOverridesText: string;
 
 beforeEach(async () => {
-  originalOverridesText = await readFile(OVERRIDES_PATH, 'utf-8');
+  // Create temp directory for this test
+  tempDir = await (async () => {
+    const dir = path.join(os.tmpdir(), `mcp-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    await mkdir(dir, { recursive: true });
+    return dir;
+  })();
+
+  tempOverridesPath = path.join(tempDir, 'user-overrides.json');
+
+  // Copy fixture files to temp directory
+  await copyFile(OVERRIDES_PATH, tempOverridesPath);
+
+  // Capture original content from temp copy
+  originalOverridesText = await readFile(tempOverridesPath, 'utf-8');
+
+  // Set up path mapping for fs interception
+  injection.fixturePathMapping.clear();
+  injection.fixturePathMapping.set(OVERRIDES_PATH, tempOverridesPath);
+  injection.tempDir = tempDir;
+
   invalidateProject(PROJECT_ID);
 });
 
 afterEach(async () => {
-  await writeFile(OVERRIDES_PATH, originalOverridesText, 'utf-8');
+  injection.fixturePathMapping.clear();
+  injection.tempDir = undefined;
+
+  // Clean up temp directory
+  if (tempDir) {
+    try {
+      rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+
   invalidateProject(PROJECT_ID);
 });
 
