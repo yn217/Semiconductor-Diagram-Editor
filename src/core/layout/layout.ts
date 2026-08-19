@@ -140,7 +140,7 @@ function buildTree(
   return { root: layoutModule(ctx, top, 0, undefined, new Set()), ctx };
 }
 
-function toDiagram(root: LayoutNode): DiagramLayout {
+export function toDiagram(root: LayoutNode): DiagramLayout {
   return { root, size: { w: root.rect.w, h: root.rect.h }, flat: flatten(root) };
 }
 
@@ -309,6 +309,32 @@ function rerouteAll(node: LayoutNode, ctx: LayoutContext): void {
     if (module) node.edges = routeNets(ctx, module, node);
   }
   for (const c of node.children) rerouteAll(c, ctx);
+}
+
+/**
+ * R6/R8: 再配線のみを行う公開コマンド (docs/10_ACCEPTANCE_TESTS.md §F)。
+ *
+ * 既存のツリーの `rect` (Symbol position/Module bounds) には一切触れず、
+ * `edges` (配線経路) だけを引き直す。`applyConstraints`/`refitModules` を
+ * 再度通さないため、位置は完全に不変であることが保証される
+ * (§F「Symbol positions byte-for-byte/coordinate-equal」「Module bounds不変」)。
+ */
+export function rerouteOnly(
+  layout: DiagramLayout,
+  model: SemanticModel,
+  settings: LayoutSettings,
+  drawing: DrawingJson,
+  issues: IssueCollector,
+): DiagramLayout {
+  rerouteAll(layout.root, {
+    model,
+    settings,
+    symbolStyle: resolveSymbolStyle(drawing),
+    drawing,
+    issues,
+    options: {},
+  });
+  return toDiagram(layout.root);
 }
 
 /** 枠と、はみ出した子を含めた外接矩形。 */

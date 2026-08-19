@@ -703,6 +703,8 @@ export function App() {
             edit={edit}
             updateLayoutAt={updateLayoutAt}
             isV2={isV2}
+            onAutoLayout={diagram?.runAutoLayout}
+            onReroute={diagram?.runReroute}
           />
           {projectWorkspace.notice && (
             <p

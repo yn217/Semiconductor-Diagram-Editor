@@ -48,6 +48,8 @@ export function Ribbon({
   edit,
   updateLayoutAt,
   isV2,
+  onAutoLayout,
+  onReroute,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -80,6 +82,10 @@ export function Ribbon({
   edit: (label: string, mutate: (current: any) => any, mergeKey?: string) => void;
   updateLayoutAt: (label: string, ops: any[]) => void;
   isV2: boolean;
+  /** R6/R8: 明示的な Reroute 操作 (docs/10_ACCEPTANCE_TESTS.md §F)。 */
+  onReroute?: () => void;
+  /** R6/R8: 明示的な Auto Layout 操作 (docs/10_ACCEPTANCE_TESTS.md §H)。 */
+  onAutoLayout?: () => void;
 }) {
   const [activeTab, setActiveTab] = useState('ホーム');
 
@@ -383,8 +389,9 @@ export function Ribbon({
                   <button
                     type="button"
                     className="ribbon-btn ribbon-btn--icon"
-                    disabled
-                    title="再配線（現在は未実装）"
+                    disabled={!onReroute}
+                    onClick={onReroute}
+                    title="配線経路だけを引き直す。Symbol位置・Module枠は変更しない"
                   >
                     <span className="ribbon-btn__icon">⛓</span>
                     <span className="ribbon-btn__label">再配線</span>
@@ -392,8 +399,9 @@ export function Ribbon({
                   <button
                     type="button"
                     className="ribbon-btn ribbon-btn--icon"
-                    disabled
-                    title="自動レイアウト（現在は未実装）"
+                    disabled={!onAutoLayout}
+                    onClick={onAutoLayout}
+                    title="ELKで自動レイアウトを実行する（ドラッグ後には自動実行されません）"
                   >
                     <span className="ribbon-btn__icon">⌘</span>
                     <span className="ribbon-btn__label">自動レイアウト</span>

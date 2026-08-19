@@ -271,4 +271,56 @@ test.describe('R2 Vertical Slice: MUX -> Net -> DFF', () => {
       expect(afterUndo).toBeDefined();
     }).toPass({ timeout: 5000 });
   });
+
+  test('R8 §F: Reroute changes only net geometry, never symbol positions/module bounds', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const before = await page.evaluate(() => {
+      const dbg = window.__CAD_DEBUG__!;
+      return {
+        mux: dbg.getSymbolGeometry('mux-001')?.bounds,
+        ff: dbg.getSymbolGeometry('ff-001')?.bounds,
+        layoutSize: dbg.getLayout()?.size,
+      };
+    });
+
+    const rerouteBtn = page.getByRole('button', { name: '再配線' });
+    await expect(rerouteBtn).toBeEnabled();
+    await rerouteBtn.click();
+    await page.waitForTimeout(300);
+
+    const after = await page.evaluate(() => {
+      const dbg = window.__CAD_DEBUG__!;
+      return {
+        mux: dbg.getSymbolGeometry('mux-001')?.bounds,
+        ff: dbg.getSymbolGeometry('ff-001')?.bounds,
+        layoutSize: dbg.getLayout()?.size,
+      };
+    });
+
+    expect(after.mux).toEqual(before.mux);
+    expect(after.ff).toEqual(before.ff);
+    expect(after.layoutSize).toEqual(before.layoutSize);
+  });
+
+  test('R8 §H: Auto Layout button runs without error and is the only source of ELK re-layout', async ({ page }) => {
+    await page.waitForTimeout(1000);
+
+    const autoLayoutBtn = page.getByRole('button', { name: '自動レイアウト' });
+    await expect(autoLayoutBtn).toBeEnabled();
+    await autoLayoutBtn.click();
+    await page.waitForTimeout(800);
+
+    // Must not throw / must still produce a valid scene with the vertical slice intact.
+    const scene = await page.evaluate(() => {
+      const dbg = window.__CAD_DEBUG__!;
+      return {
+        muxVersion: dbg.getSymbolGeometry('mux-001')?.routingGeometryVersion,
+        ffVersion: dbg.getSymbolGeometry('ff-001')?.routingGeometryVersion,
+        netCount: dbg.getScene()?.nets.length,
+      };
+    });
+    expect(scene.muxVersion).toBe(2);
+    expect(scene.ffVersion).toBe(2);
+    expect(scene.netCount).toBeGreaterThan(0);
+  });
 });

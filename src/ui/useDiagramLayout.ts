@@ -11,17 +11,18 @@
  * ELK が失敗しても 1 の結果が残るので、図が消えることはない (§8 best-effort)。
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { IssueCollector } from '../core/issues/issues';
-import { layoutDiagram, layoutDiagramWithElk, type LayoutOptions } from '../core/layout/layout';
+import { layoutDiagram, layoutDiagramWithElk, rerouteOnly, type LayoutOptions } from '../core/layout/layout';
 import { resolveLayoutSettings, type LayoutSettings } from '../core/layout/settings';
 import type { DiagramLayout } from '../core/layout/types';
 import { createElkClient, type ElkClient } from '../core/layout/elkClient';
 import { runCdcCheck, type CdcResult } from '../core/checks/cdc';
 import type { LoadedProject } from '../core/document/load';
 
-export interface DiagramResult {
+/** run* コールバックを除いた内部表現。base/refined の state はこの形で持つ。 */
+interface CoreDiagramResult {
   layout: DiagramLayout | undefined;
   settings: LayoutSettings;
   /** 読み込みと配置の Issue を合流させたもの。Problems / Status はこれを見る。 */
@@ -35,6 +36,20 @@ export interface DiagramResult {
   stale: boolean;
   /** CDC 検査の結果 (仕様書 §9)。 */
   cdc: CdcResult;
+}
+
+export interface DiagramResult extends CoreDiagramResult {
+  /**
+   * R6/R8: 明示的な "Auto Layout" ユーザー操作からのみ呼ぶこと。ELK を強制的に
+   * 再実行する (drag からは絶対に呼ばない — docs/10_ACCEPTANCE_TESTS.md §H)。
+   */
+  runAutoLayout: () => void;
+  /**
+   * R6/R8: 明示的な "Reroute" ユーザー操作からのみ呼ぶこと。Symbol position /
+   * Module bounds は一切変更せず、配線経路だけを引き直す
+   * (docs/10_ACCEPTANCE_TESTS.md §F)。
+   */
+  runReroute: () => void;
 }
 
 export function useDiagramLayout(
@@ -80,7 +95,7 @@ export function useDiagramLayout(
 
     if (layout) {
       lastValidLayout.current = layout;
-      return { layout, settings, issues, refined: false, stale: false, cdc } satisfies DiagramResult;
+      return { layout, settings, issues, refined: false, stale: false, cdc } satisfies CoreDiagramResult;
     }
 
     // 図を出せなかった。設定が許すなら直前の図を残す
@@ -99,7 +114,7 @@ export function useDiagramLayout(
         refined: false,
         stale: true,
         cdc,
-      } satisfies DiagramResult;
+      } satisfies CoreDiagramResult;
     }
 
     return {
@@ -109,12 +124,12 @@ export function useDiagramLayout(
       refined: false,
       stale: false,
       cdc,
-    } satisfies DiagramResult;
+    } satisfies CoreDiagramResult;
     // options は内容比較したいので key 経由で依存させる
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, key]);
 
-  const [refined, setRefined] = useState<DiagramResult | undefined>(undefined);
+  const [refined, setRefined] = useState<CoreDiagramResult | undefined>(undefined);
   const elkRef = useRef<ElkClient | undefined>(undefined);
   const generation = useRef(0);
 
@@ -175,5 +190,62 @@ export function useDiagramLayout(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, key, base?.layout]);
 
-  return refined ?? base;
+  /**
+   * R6/R8 (docs/10_ACCEPTANCE_TESTS.md §H): 明示的な Auto Layout 操作。
+   * drag/resize からは絶対に呼ばれない (positionalEditRef を経由しない、
+   * 独立した非同期処理)。ELK を強制的に再実行し、成功すれば結果を採用する。
+   */
+  const runAutoLayout = useCallback(() => {
+    if (!loaded || !base?.layout) return;
+    const mine = ++generation.current;
+    void (async () => {
+      try {
+        elkRef.current ??= await createElkClient();
+        const issues = new IssueCollector();
+        issues.merge(loaded.issues);
+        const cdc = runCdcCheck(loaded.model, loaded.resolved.drawing, issues);
+        const layout = await layoutDiagramWithElk(
+          loaded.model,
+          loaded.resolved.drawing,
+          issues,
+          elkRef.current,
+          options,
+        );
+        if (mine !== generation.current || !layout) return;
+        lastValidLayout.current = layout;
+        setRefined({ layout, settings: base.settings, issues, refined: true, stale: false, cdc });
+      } catch {
+        // 失敗しても現状の表示を維持する (§8 best-effort)
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, key, base]);
+
+  /**
+   * R6/R8 (docs/10_ACCEPTANCE_TESTS.md §F): 明示的な Reroute 操作。
+   * 現在表示中のツリー (refined ?? base) に対して配線だけを引き直す。
+   * rerouteOnly() は rect を一切変更しないため、Symbol position / Module
+   * bounds は完全に不変であることが保証される。
+   */
+  const runReroute = useCallback(() => {
+    const current = refined ?? base;
+    if (!loaded || !current?.layout) return;
+    const issues = new IssueCollector();
+    issues.merge(loaded.issues);
+    const cdc = runCdcCheck(loaded.model, loaded.resolved.drawing, issues);
+    const layout = rerouteOnly(
+      current.layout,
+      loaded.model,
+      current.settings,
+      loaded.resolved.drawing,
+      issues,
+    );
+    lastValidLayout.current = layout;
+    setRefined({ ...current, layout, issues, cdc });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, base, refined]);
+
+  const result = refined ?? base;
+  if (!result) return undefined;
+  return { ...result, runAutoLayout, runReroute };
 }
