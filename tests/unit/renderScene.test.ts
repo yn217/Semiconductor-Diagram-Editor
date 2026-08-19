@@ -265,15 +265,32 @@ describe('buildRenderScene', () => {
       }
     });
 
-    it('R2 ではレンダリング関連フィールドが undefined', async () => {
+    it('visualOutline/selectionBounds/hitGeometry は引き続き未実装 (undefined)', async () => {
       const layout = await buildLayout();
       const scene = buildRenderScene(layout);
 
       for (const geom of scene.symbols) {
         expect(geom.visualOutline).toBeUndefined();
-        expect(geom.routingKeepout).toBeUndefined();
         expect(geom.selectionBounds).toBeUndefined();
         expect(geom.hitGeometry).toBeUndefined();
+      }
+    });
+
+    it('R7: v2 symbol は routingKeepout を持ち、v1 symbol は持たない', async () => {
+      const layout = await buildLayout();
+      const scene = buildRenderScene(layout);
+
+      for (const geom of scene.symbols) {
+        if (geom.routingGeometryVersion === 2) {
+          expect(geom.routingKeepout).toBeDefined();
+          // keepout は bounds を全周マージン分だけ拡張したもの
+          expect(geom.routingKeepout!.x).toBeLessThan(geom.bounds.x);
+          expect(geom.routingKeepout!.y).toBeLessThan(geom.bounds.y);
+          expect(geom.routingKeepout!.w).toBeGreaterThan(geom.bounds.w);
+          expect(geom.routingKeepout!.h).toBeGreaterThan(geom.bounds.h);
+        } else {
+          expect(geom.routingKeepout).toBeUndefined();
+        }
       }
     });
   });

@@ -41,6 +41,7 @@ import type { SchemaName } from '../core/schema/validate';
 import type { CircuitJson, DrawingJson } from '../core/model/types';
 import { useDiagramLayout } from './useDiagramLayout';
 import { buildRenderScene } from '../core/layout/renderScene';
+import { DebugOverlay } from '../render/DebugOverlay';
 import '../types/debug';
 
 registerBuiltinSymbols();
@@ -57,6 +58,8 @@ const EMPTY_FLAT: readonly LayoutNode[] = [];
 export function App() {
   const [route, setRoute] = useState<Route>(currentRoute);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  /** R7: dev-only debug overlay (keepout/port normal可視化)。Alt+G で切替。 */
+  const [showDebugOverlay, setShowDebugOverlay] = useState(false);
 
   // 階層ナビゲーションの状態 (仕様書 §5.1, §5.2)
   const [detailLevel, _setDetailLevel] = useState<DetailLevel>('rtl');
@@ -343,6 +346,30 @@ export function App() {
     void open(SAMPLE_PROJECT_PATH, sampleReader);
   }, [open, setPortProvider]);
 
+  /** R7: Alt+G で dev-only debug overlay (keepout/port normal可視化) を切替。 */
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'g' && e.key !== 'G') return;
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (isTextEntryTarget(e.target)) return;
+      e.preventDefault();
+      setShowDebugOverlay((v) => !v);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  /**
+   * R7: `__CAD_DEBUG__` と DebugOverlay (SVG可視化) が同一の RenderScene を
+   * 共有する。どちらも独自計算はせず、この1箇所の派生値を読むだけ
+   * (ARCHITECTURE_GATE.md §7 の原則を可視化レイヤーにも適用)。
+   */
+  const renderScene = useMemo(
+    () => (diagram?.layout ? buildRenderScene(diagram.layout) : null),
+    [diagram?.layout],
+  );
+
   /**
    * `window.__CAD_DEBUG__` (dev-only)。
    *
@@ -356,7 +383,7 @@ export function App() {
   useEffect(() => {
     if (!import.meta.env.DEV) return;
 
-    const scene = diagram?.layout ? buildRenderScene(diagram.layout) : null;
+    const scene = renderScene;
 
     window.__CAD_DEBUG__ = {
       getLayout: () =>
@@ -739,7 +766,9 @@ export function App() {
                   selection={selection}
                   onSelect={select}
                   onBackgroundClick={clearSelection}
-                />
+                >
+                  {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}
+                </Canvas>
               )}
               {panelsHiddenByTab && (
                 <p className="workspace__tab-hint">Tab でパネルを再表示</p>

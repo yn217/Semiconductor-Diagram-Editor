@@ -16,6 +16,7 @@ import type {
 } from './types';
 import { allEdges } from './types';
 import type { ConnectionPin } from '../symbols/types';
+import { computeRoutingKeepout } from '../symbols/geometry';
 
 /**
  * LayoutNode の PortPlacement Map を ConnectionPin[] 配列に変換する。
@@ -44,25 +45,32 @@ function connectionPinsFromPorts(ports: Map<string, PortPlacement>): ConnectionP
 /**
  * 単一 LayoutNode を SymbolGeometry に変換する。
  *
- * 計算なし、既存フィールドの読み取りのみ。
- * R2 時点では visualOutline/routingKeepout/selectionBounds/hitGeometry は undefined。
+ * 既存フィールドの読み取りのみ (再計算禁止)。ただし v2 symbol の
+ * `routingKeepout` だけは例外的に `computeRoutingKeepout()` (Router
+ * (orthogonal.ts) が経路探索時に使うのと全く同じ pure 関数、同一入力に
+ * 対して常に同一出力を返す純粋関数) を呼んで埋める — これは「同じ情報の
+ * 二重計算」ではなく「同一の決定論的関数の2箇所目の呼び出し」であり、
+ * 両呼び出しが食い違うことは構造上あり得ない (R7_DEBUG_OVERLAY_DESIGN.md参照)。
+ * visualOutline/selectionBounds/hitGeometry は引き続き未実装のまま undefined。
  *
  * routingGeometryVersion は SymbolInstance から読み込む（module-expanded では 1 に）。
  */
 export function symbolGeometryOf(node: LayoutNode): SymbolGeometry {
+  const ports = connectionPinsFromPorts(node.ports);
+  const routingGeometryVersion = node.instance?.routingGeometryVersion ?? 1;
+  const routingKeepout =
+    routingGeometryVersion === 2 ? computeRoutingKeepout(node.rect, ports, 4).keepout : undefined;
+
   return {
     id: node.id,
     bounds: node.rect,
     fixedSize: false, // R2 では常に false（R3+ で instance 情報から判定）
-    ports: connectionPinsFromPorts(node.ports),
-    // R2 では以下は undefined（後続フェーズで実装）
+    ports,
     visualOutline: undefined,
-    routingKeepout: undefined,
+    routingKeepout,
     selectionBounds: undefined,
     hitGeometry: undefined,
-    // Routing geometry version。symbol ノードは instance から読み込み、
-    // module-expanded ノード（instance === undefined）はデフォルト 1
-    routingGeometryVersion: node.instance?.routingGeometryVersion ?? 1,
+    routingGeometryVersion,
   };
 }
 
