@@ -24,13 +24,10 @@ import type { StyleUpdateOp } from '../core/document/styleMutation';
 import { locateAllInSource, type SourceRange } from '../core/io/sourceLocate';
 import type { LayoutNode } from '../core/layout/types';
 import { Canvas } from './Canvas';
-import { HierarchyPanel } from './HierarchyPanel';
-import { Inspector } from './Inspector';
-import { CdcPanel } from './CdcPanel';
-import { ProblemsPanel } from './ProblemsPanel';
 import { StatusBar } from './StatusBar';
 import { CatalogPage } from './CatalogPage';
 import { Ribbon } from './Ribbon';
+import { SidePanelTabs } from './SidePanelTabs';
 // Monaco は重い (bundle の大半を占める)。JSON パネルを開いたときだけ読み込む
 const JsonEditorPanel = lazy(() =>
   import('./JsonEditor').then((m) => ({ default: m.JsonEditorPanel })),
@@ -764,62 +761,29 @@ export function App() {
               />
             )}
             {showSidePanel && !panelsHiddenByTab && (
-            <aside className="workspace__side">
-              {loaded && (
-                <HierarchyPanel
-                  model={loaded.model}
-                  rootModule={rootModule ?? loaded.model.topModule}
-                  onDrillDown={(instancePath) => navigateRoot(instancePath === loaded.model.topModule ? undefined : instancePath)}
-                  canGoBack={drillPast.length > 0}
-                  canGoForward={drillFuture.length > 0}
-                  onGoBack={goBack}
-                  onGoForward={goForward}
-                  onParent={goToParent}
-                  focusRoot={focusRoot}
-                  onSetFocus={setFocusRoot}
-                  presentationOverrides={presentationOverrides}
-                  onPresentationChange={(id, mode) =>
-                    setPresentationOverrides((prev) => ({ ...prev, [id]: mode }))
-                  }
-                  selection={selection}
-                  onSelect={select}
-                />
-              )}
-              <Inspector
-                selection={selection}
-                flat={flat}
-                presentationOverrides={presentationOverrides}
-                onPresentationChange={(id, mode) =>
-                  setPresentationOverrides((prev) => ({ ...prev, [id]: mode }))
-                }
-                edit={edit}
-                onJumpToJson={jumpToJson}
-                isV2={isV2}
-                onResizeSymbol={onResizeSymbol}
-              />
-
-              {diagram && diagram.cdc.checked > 0 && (
-                <CdcPanel
-                  findings={diagram.cdc.findings}
-                  checked={diagram.cdc.checked}
-                  waived={diagram.cdc.waived}
-                  edit={edit}
-                />
-              )}
-
-              {diagram && (
-                <ProblemsPanel
-                  issues={diagram.issues}
-                  selection={selection}
-                  onSelectEntity={selectAndReveal}
-                  onDrillDown={(moduleName) => {
-                    // ProblemsPanel passes bare module names (not paths)
-                    // Convert bare module name to path or undefined
-                    navigateRoot(moduleName === loaded?.model.topModule ? undefined : moduleName);
-                  }}
-                />
-              )}
-            </aside>
+            <SidePanelTabs
+              loaded={loaded}
+              rootModule={rootModule}
+              drillPast={drillPast}
+              drillFuture={drillFuture}
+              navigateRoot={navigateRoot}
+              goBack={goBack}
+              goForward={goForward}
+              goToParent={goToParent}
+              focusRoot={focusRoot}
+              setFocusRoot={setFocusRoot}
+              presentationOverrides={presentationOverrides}
+              setPresentationOverrides={setPresentationOverrides}
+              selection={selection}
+              select={select}
+              flat={flat}
+              edit={edit}
+              jumpToJson={jumpToJson}
+              isV2={isV2}
+              onResizeSymbol={onResizeSymbol}
+              diagram={diagram}
+              selectAndReveal={selectAndReveal}
+            />
             )}
           </div>
 
