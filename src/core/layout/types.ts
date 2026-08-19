@@ -202,17 +202,40 @@ export interface SymbolGeometry {
 }
 
 /**
+ * Net の配線経路 geometry。
+ *
+ * LayoutEdge をそのままコピーしたもの（再計算なし）。Router (orthogonal.ts)
+ * が唯一の生成元であり、RenderScene はそれを読むだけ。
+ *
+ * 所有者: Router (orthogonal.ts の routeNet/routeNets)
+ *
+ * @see R4_HYPEREDGE_JUNCTION_DESIGN.md §3.1
+ */
+export interface NetRouteGeometry {
+  netName: string;
+  /** 直交折れ線。1本の Net が複数端点を持つため複数本になりうる。 */
+  paths: Point[][];
+  /** 明示 Junction だけ。単なる交差は含めない。 */
+  junctions: JunctionPlacement[];
+  visible: boolean;
+}
+
+/**
  * 描画・検査用の統合 geometry データ構造。
  *
- * LayoutNode ツリーから計算された SymbolGeometry の集約。
+ * LayoutNode ツリーから計算された SymbolGeometry の集約と、
+ * Router が生成した配線経路 geometry の集約。
  * すべての consuming code path (SVG Renderer, Router, HitTest, Element Map, etc.)
  * がこのオブジェクトを読むことで geometry の duplicate を排除する。
  *
- * R1 時点では最小限（symbols のみ）。R2+ で Nets/Junctions/Labels を追加。
+ * R1 時点では symbols のみだった。R4 で nets/junctions を追加。
+ * Labels は未実装のまま（必要になった時点で追加）。
  *
  * @see ARCHITECTURE_GATE.md §2 (Target Architecture 図)
  */
 export interface RenderScene {
   /** 図中のすべてのシンボル geometry。 */
   symbols: SymbolGeometry[];
+  /** 図中のすべての Net の配線経路 geometry。 */
+  nets: NetRouteGeometry[];
 }

@@ -738,3 +738,111 @@ describe('Router v2 Module Export Verification', () => {
     expect(typeof orthogonal.clearRoutingDiagnosticsCache).toBe('function');
   });
 });
+
+// ---------------------------------------------------------------------------
+// R4: v2-v2 fan-out (one v2 MUX driving two v2 DFFs on a single net) —
+// exercises the real routeNet()/routeBranchWithCandidates() pipeline through
+// layoutDiagram(), not synthetic Terminal mocks, since fan-out behavior
+// depends on routeNet()'s branches-loop which single-branch tests don't
+// exercise. See R4_HYPEREDGE_JUNCTION_DESIGN.md §3.2.
+// ---------------------------------------------------------------------------
+describe('Router v2 fan-out: one v2 MUX -> two v2 DFFs on one net', () => {
+  async function buildFanoutLayout() {
+    const { IssueCollector } = await import('../../src/core/issues/issues');
+    const { buildSemanticModel } = await import('../../src/core/model/semantic');
+    const { layoutDiagram } = await import('../../src/core/layout/layout');
+    const { registerBuiltinSymbols } = await import('../../src/core/symbols/defs');
+    const { createPortProvider } = await import('../../src/core/symbols/registry');
+    const { DEFAULT_SYMBOL_STYLE } = await import('../../src/core/symbols/style');
+
+    registerBuiltinSymbols();
+
+    const circuit = {
+      $schema: '../schemas/circuit.schema.json',
+      format: 'semiconductor-circuit',
+      version: '1.0',
+      topModule: 'fanout_test',
+      moduleDefinitions: [
+        {
+          moduleName: 'fanout_test',
+          ports: [],
+          symbols: [
+            { id: 'mux-fo', type: 'mux', variant: 'selector', instanceName: 'u_mux', properties: { inputCount: 2, width: 8 } },
+            { id: 'ff-fo-a', type: 'ff', variant: 'dff', instanceName: 'u_ff_a', properties: { width: 8 } },
+            { id: 'ff-fo-b', type: 'ff', variant: 'dff', instanceName: 'u_ff_b', properties: { width: 8 } },
+          ],
+          nets: [
+            // One v2 MUX output fanning out to two v2 DFF inputs on a single net.
+            { name: 'fanout_net', width: 8, endpoints: ['u_mux.Y', 'u_ff_a.D', 'u_ff_b.D'] },
+          ],
+        },
+      ],
+    } as unknown as import('../../src/core/model/types').CircuitJson;
+
+    const issues = new IssueCollector();
+    const model = buildSemanticModel(circuit, issues, {
+      portProvider: createPortProvider(DEFAULT_SYMBOL_STYLE),
+    });
+    const layout = layoutDiagram(model, {} as import('../../src/core/model/types').DrawingJson, issues);
+    return { layout: layout!, issues };
+  }
+
+  it('produces two branch paths, both with correct lead-out and version', async () => {
+    const { layout } = await buildFanoutLayout();
+    const root = layout.root;
+    const edge = root.edges.find((e) => e.net.name === 'fanout_net');
+    expect(edge).toBeDefined();
+    // A 3-endpoint net (1 source + 2 destinations) yields 2 branch paths from the trunk.
+    expect(edge!.paths.length).toBe(2);
+
+    const muxNode = root.children.find((c) => c.instanceName === 'u_mux')!;
+    const ffANode = root.children.find((c) => c.instanceName === 'u_ff_a')!;
+    const ffBNode = root.children.find((c) => c.instanceName === 'u_ff_b')!;
+    expect(muxNode.instance?.routingGeometryVersion).toBe(2);
+    expect(ffANode.instance?.routingGeometryVersion).toBe(2);
+    expect(ffBNode.instance?.routingGeometryVersion).toBe(2);
+
+    const yPort = muxNode.ports.get('Y')!;
+    const dPortA = ffANode.ports.get('D')!;
+    const dPortB = ffBNode.ports.get('D')!;
+
+    // Each branch path's first segment (from Y) must be a straight run of at
+    // least minimumLead (14) in Y's normal direction; the paths differ per
+    // branch since they end at different DFFs, so check both independently.
+    for (const path of edge!.paths) {
+      const first = path[0]!;
+      const second = path[1]!;
+      expect(first).toEqual(yPort.outer);
+      const runLen = Math.hypot(second.x - first.x, second.y - first.y);
+      expect(runLen).toBeGreaterThanOrEqual((yPort.minimumLead ?? 0) - 0.5);
+    }
+
+    // Confirm each branch actually terminates at one of the two DFF D ports.
+    const endpoints = edge!.paths.map((p) => p[p.length - 1]!);
+    const near = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+      Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
+    expect(endpoints.some((e) => near(e, dPortA.outer))).toBe(true);
+    expect(endpoints.some((e) => near(e, dPortB.outer))).toBe(true);
+  });
+
+  it('neither branch intrudes into the MUX or the other DFF\'s bounds', async () => {
+    const { layout } = await buildFanoutLayout();
+    const root = layout.root;
+    const edge = root.edges.find((e) => e.net.name === 'fanout_net')!;
+
+    const muxNode = root.children.find((c) => c.instanceName === 'u_mux')!;
+    const ffANode = root.children.find((c) => c.instanceName === 'u_ff_a')!;
+    const ffBNode = root.children.find((c) => c.instanceName === 'u_ff_b')!;
+
+    const rectContains = (r: { x: number; y: number; w: number; h: number }, x: number, y: number) =>
+      x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
+
+    for (const path of edge.paths) {
+      for (const [x, y] of path.map((p) => [p.x, p.y] as const)) {
+        expect(rectContains(muxNode.rect, x, y)).toBe(false);
+        expect(rectContains(ffANode.rect, x, y)).toBe(false);
+        expect(rectContains(ffBNode.rect, x, y)).toBe(false);
+      }
+    }
+  });
+});

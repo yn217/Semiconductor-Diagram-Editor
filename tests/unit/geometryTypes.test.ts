@@ -197,8 +197,10 @@ describe('Geometry types', () => {
     it('should construct minimal RenderScene with empty symbols', () => {
       const scene: RenderScene = {
         symbols: [],
+        nets: [],
       };
       expect(scene.symbols).toHaveLength(0);
+      expect(scene.nets).toHaveLength(0);
     });
 
     it('should construct RenderScene with multiple symbols', () => {
@@ -228,6 +230,7 @@ describe('Geometry types', () => {
             routingGeometryVersion: 2,
           },
         ],
+        nets: [],
       };
       expect(scene.symbols).toHaveLength(2);
       expect(scene.symbols[1]?.routingGeometryVersion).toBe(2);

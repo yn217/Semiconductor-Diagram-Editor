@@ -51,6 +51,7 @@ describe('CADDebug type definitions', () => {
 
     const mockRenderScene: RenderScene = {
       symbols: [],
+      nets: [],
     };
 
     const mockDebugApi: CADDebug = {

@@ -277,6 +277,46 @@ describe('buildRenderScene', () => {
       }
     });
   });
+
+  describe('nets（R4 で追加）', () => {
+    it('RenderScene.nets が階層内すべての LayoutEdge を含む（allEdges と同数）', async () => {
+      const layout = await buildLayout();
+      const scene = buildRenderScene(layout);
+
+      const { allEdges } = await import('../../src/core/layout/types');
+      const edges = allEdges(layout.root);
+
+      expect(scene.nets.length).toBe(edges.length);
+      expect(scene.nets.length).toBeGreaterThan(0);
+    });
+
+    it('NetRouteGeometry は対応する LayoutEdge の paths/junctions/visible を再計算せずコピーする', async () => {
+      const layout = await buildLayout();
+      const scene = buildRenderScene(layout);
+
+      const { allEdges } = await import('../../src/core/layout/types');
+      const edges = allEdges(layout.root);
+
+      for (let i = 0; i < edges.length; i++) {
+        const edge = edges[i]!;
+        const net = scene.nets[i]!;
+        expect(net.netName).toBe(edge.net.name);
+        // paths は同一参照（再計算なし）
+        expect(net.paths).toBe(edge.paths);
+        expect(net.junctions).toBe(edge.junctions);
+        expect(net.visible).toBe(edge.visible);
+      }
+    });
+
+    it('mux_to_ff net（MUX.Y -> DFF.D）が RenderScene.nets に含まれる', async () => {
+      const layout = await buildLayout();
+      const scene = buildRenderScene(layout);
+
+      const muxToFf = scene.nets.find((n) => n.netName === 'mux_to_ff');
+      expect(muxToFf).toBeDefined();
+      expect(muxToFf!.paths.length).toBeGreaterThan(0);
+    });
+  });
 });
 
 describe('symbolGeometryOf', () => {
