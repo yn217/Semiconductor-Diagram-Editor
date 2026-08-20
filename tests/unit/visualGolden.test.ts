@@ -8,10 +8,13 @@
  * re-approved (§5: "AIが自動でbaseline更新しない。baseline変更はSonnetまたは
  * 人間がreview") — this test never auto-updates the golden file.
  *
- * Scope: MUX and DFF only (the two symbols currently migrated to Routing
- * Geometry v2, per R5_SYMBOL_MIGRATION_DESIGN.md). Expanding the gallery to
- * the full symbol list (§2 of 07_VISUAL_GOLDEN.md) is a follow-on, not done
- * here — this establishes the golden-comparison mechanism itself.
+ * Scope (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §8.1's required 6 symbols, minus
+ * DFFE which doesn't have a dedicated golden yet): MUX, DFF, 2FF Synchronizer,
+ * ICG (standard), Logic Cloud. All entries in tests/golden/manifest.json are
+ * `status: "review-needed"`, not `"approved"` — these are Sonnet-generated
+ * snapshots of current output for regression detection, not a substitute for
+ * human visual sign-off (§8.2: "生成AIが出した候補をGoldenへ直接登録せず、人が
+ * ...確認してapprovedへ変更する").
  */
 
 import { readFile } from 'node:fs/promises';
@@ -48,6 +51,28 @@ describe('A6 Visual Golden: Symbol Gallery', () => {
   it('ff-dff matches golden reference exactly', async () => {
     const golden = await readFile(path.join(GOLDEN_DIR, 'ff-dff.svg'), 'utf8');
     const actual = renderSymbolSvg('ff', 'dff', { width: 32 });
+    expect(actual).toBe(golden);
+  });
+
+  it('cdc-synchronizer-2ff matches golden reference exactly', async () => {
+    const golden = await readFile(path.join(GOLDEN_DIR, 'cdc-synchronizer-2ff.svg'), 'utf8');
+    const actual = renderSymbolSvg('cdc', 'synchronizer', {
+      stages: 2,
+      sourceClockDomain: 'clk_a',
+      destinationClockDomain: 'clk_b',
+    });
+    expect(actual).toBe(golden);
+  });
+
+  it('clock-icg-standard matches golden reference exactly', async () => {
+    const golden = await readFile(path.join(GOLDEN_DIR, 'clock-icg-standard.svg'), 'utf8');
+    const actual = renderSymbolSvg('clock', 'icg', { testEnable: true });
+    expect(actual).toBe(golden);
+  });
+
+  it('logic-cloud matches golden reference exactly', async () => {
+    const golden = await readFile(path.join(GOLDEN_DIR, 'logic-cloud.svg'), 'utf8');
+    const actual = renderSymbolSvg('logic', 'cloud', {});
     expect(actual).toBe(golden);
   });
 });

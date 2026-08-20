@@ -22,6 +22,39 @@
       "status": "review-needed",
       "approvedBy": "",
       "approvedAt": ""
+    },
+    {
+      "id": "cdc-synchronizer-2ff",
+      "source": "generated",
+      "specVersion": "1.0",
+      "svg": "symbols/cdc-synchronizer-2ff.svg",
+      "states": ["normal"],
+      "themes": ["light"],
+      "status": "review-needed",
+      "approvedBy": "",
+      "approvedAt": ""
+    },
+    {
+      "id": "clock-icg-standard",
+      "source": "generated",
+      "specVersion": "1.0",
+      "svg": "symbols/clock-icg-standard.svg",
+      "states": ["normal"],
+      "themes": ["light"],
+      "status": "review-needed",
+      "approvedBy": "",
+      "approvedAt": ""
+    },
+    {
+      "id": "logic-cloud",
+      "source": "generated",
+      "specVersion": "1.0",
+      "svg": "symbols/logic-cloud.svg",
+      "states": ["normal"],
+      "themes": ["light"],
+      "status": "review-needed",
+      "approvedBy": "",
+      "approvedAt": ""
     }
   ]
 }
