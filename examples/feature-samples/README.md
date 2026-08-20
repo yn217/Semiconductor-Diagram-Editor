@@ -6,7 +6,7 @@
 |---|---|---|
 | `style-cascade` | Symbol type、variant、tag、Stable ID | global、type、tag、IDのカスケード |
 | `routing-junctions` | fan-out、Waypoint、Junction、clock net | Module port、Symbol type、Junction径、signal visibility |
-| `hierarchy` | expanded、collapsed、複数階層 | Module、Module label、Module port、reset visibility |
+| `hierarchy` | 3段のexpanded ModuleとStable ID | Module、Module label、Module port |
 | `icg-modes` | compact、standard、detailed | type共通StyleとStable ID上書き |
 
 アプリ起動後のWelcome画面で、対応するカードを選択する。

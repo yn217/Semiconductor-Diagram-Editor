@@ -31,18 +31,6 @@ symbol[type="module"] {
   stroke: #334155;
 }
 
-symbol[type="mux"] {
-  fill: #dbeafe;
-}
-
 symbol[type="ff"] {
   fill: #fef3c7;
-}
-
-symbol[type="logic"] {
-  fill: #dcfce7;
-}
-
-net[role="reset"] {
-  visibility: port-only;
 }
