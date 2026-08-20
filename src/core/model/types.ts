@@ -309,6 +309,14 @@ export interface DrawingJson {
     [k: string]: unknown;
   };
   guides?: GuideJson[];
+  /** 手動編集用の独立Layer Stack。回路階層とは別の表示・編集階層。 */
+  layers?: DrawingLayerJson[];
+  /** 保存済みの描画Geometry。manual modeではこの値を正本として扱う。 */
+  moduleFrames?: DrawingGeometryJson[];
+  symbolPlacements?: DrawingGeometryJson[];
+  portPlacements?: DrawingPortPlacementJson[];
+  netRoutes?: DrawingNetRouteJson[];
+  labels?: DrawingGeometryJson[];
   module?: {
     contentPadding?: EdgeMeasures;
     labels?: { showModuleName?: boolean; showInstanceName?: boolean; [k: string]: unknown };
@@ -335,8 +343,10 @@ export interface DrawingJson {
     [k: string]: unknown;
   };
   layout?: {
+    mode?: 'auto' | 'manual';
     routing?: {
       style?: 'orthogonal' | 'direct';
+      mode?: 'auto' | 'manual';
       avoidSymbols?: boolean;
       /** 仕様書 §7.4: 交差だけでは接続を意味しない。 */
       crossingMeansConnection?: boolean;
@@ -384,6 +394,49 @@ export interface DrawingJson {
   /** Net 名をキーにした layout.json 由来の手動 Waypoint 上書き (load.ts が layout.json から集約する)。 */
   layoutNetOverrides?: Record<string, { x: number; y: number }[]>;
   [k: string]: unknown;
+}
+
+export interface DrawingLayerJson {
+  id: string;
+  name: string;
+  order: number;
+  visible?: boolean;
+  locked?: boolean;
+  parentId?: string;
+  type?: 'layer' | 'group';
+}
+
+export interface DrawingGeometryJson {
+  id: string;
+  layerId?: string;
+  instanceId?: string;
+  moduleId?: string;
+  geometry: { x: number; y: number; width: number; height: number; rotation?: number };
+  zIndex?: number;
+}
+
+export interface DrawingPortPlacementJson {
+  id: string;
+  portRef: string;
+  layerId?: string;
+  anchor: Point;
+  label?: Point;
+}
+
+export interface DrawingRouteNodeJson {
+  id: string;
+  kind: 'endpoint' | 'bend' | 'junction';
+  x: number;
+  y: number;
+  endpointRef?: string;
+}
+
+export interface DrawingNetRouteJson {
+  id: string;
+  netId: string;
+  layerId?: string;
+  nodes: DrawingRouteNodeJson[];
+  segments: { id: string; from: string; to: string }[];
 }
 
 export interface GuideJson {

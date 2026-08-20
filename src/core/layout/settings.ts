@@ -51,7 +51,8 @@ export interface LayoutSettings {
   /** 配置の間隔。 */
   spacing: { node: number; layer: number; edge: number };
 
-  routing: { style: 'orthogonal' | 'direct'; avoidSymbols: boolean; crossingMeansConnection: boolean };
+  manualCoordinates: boolean;
+  routing: { style: 'orthogonal' | 'direct'; mode: 'auto' | 'manual'; avoidSymbols: boolean; crossingMeansConnection: boolean };
   junctions: { show: boolean; shape: 'circle' | 'square'; diameter: number };
 
   /** role → 表示レベル (§10)。 */
@@ -66,6 +67,7 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
   const ports = d.modulePorts ?? {};
   const layout = (d.layout ?? {}) as Record<string, unknown>;
   const spacing = (layout['spacing'] ?? {}) as Record<string, unknown>;
+  const routing = (layout['routing'] ?? {}) as Record<string, unknown>;
 
   return {
     grid: pickNumber(d.canvas?.grid, 10),
@@ -83,6 +85,7 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
       ? d.guides.filter((guide): guide is GuideJson => !!guide && (guide.orientation === 'horizontal' || guide.orientation === 'vertical') && typeof guide.id === 'string' && Number.isFinite(guide.position))
       : [],
     background: pickString(d.canvas?.background, '#FFFFFF'),
+    manualCoordinates: layout['mode'] === 'manual',
 
     contentPadding: resolveEdges(module.contentPadding, DEFAULT_PADDING),
     overflow:
@@ -119,6 +122,7 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
 
     routing: {
       style: d.layout?.routing?.style === 'direct' ? 'direct' : 'orthogonal',
+      mode: routing['mode'] === 'manual' ? 'manual' : 'auto',
       avoidSymbols: d.layout?.routing?.avoidSymbols !== false,
       // 仕様書 §7.4: 交差だけでは接続を意味しない
       crossingMeansConnection: d.layout?.routing?.crossingMeansConnection === true,

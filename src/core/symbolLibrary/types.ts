@@ -1,0 +1,38 @@
+import type { Direction, PortRole } from '../model/types';
+
+export type SymbolPrimitive =
+  | { id: string; type: 'rect' | 'rounded-rect' | 'ellipse' | 'line'; x: number; y: number; width?: number; height?: number; x2?: number; y2?: number; radius?: number; layerId?: string }
+  | { id: string; type: 'polyline' | 'polygon' | 'path'; points: { x: number; y: number }[]; layerId?: string; d?: string }
+  | { id: string; type: 'text'; x: number; y: number; text: string; fontSize?: number; fontWeight?: number; horizontalAlign?: 'left' | 'center' | 'right'; verticalAlign?: 'top' | 'middle' | 'bottom'; layerId?: string }
+  | { id: string; type: 'group'; children: string[]; layerId?: string };
+
+export interface SymbolPortDefinition {
+  id: string;
+  name: string;
+  direction: Direction;
+  role?: PortRole | string;
+  width?: number | string;
+  position: { x: number; y: number };
+  orientation: 'left' | 'right' | 'top' | 'bottom';
+  label?: { visible?: boolean; x?: number; y?: number };
+}
+
+export interface SymbolDefinition {
+  format: 'semiconductor-symbol';
+  version: string;
+  id: string;
+  revision: number;
+  name: string;
+  displayName?: string;
+  category: string;
+  tags?: string[];
+  description?: string;
+  defaultSize: { width: number; height: number };
+  primitives: SymbolPrimitive[];
+  ports: SymbolPortDefinition[];
+  layers?: { id: string; name: string; order: number; visible?: boolean; locked?: boolean }[];
+  icon?: { mode: 'symbol-preview' | 'custom'; primitives?: SymbolPrimitive[] };
+}
+
+export type SymbolLibraryScope = 'builtin' | 'user' | 'project';
+export interface SymbolLibraryEntry { definition: SymbolDefinition; scope: SymbolLibraryScope; readOnly: boolean; }

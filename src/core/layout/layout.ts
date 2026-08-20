@@ -96,6 +96,9 @@ export async function layoutDiagramWithElk(
   elk: { layout(graph: ElkNode): Promise<ElkNode> },
   options: LayoutOptions = {},
 ): Promise<DiagramLayout | undefined> {
+  if (resolveLayoutSettings(drawing).manualCoordinates) {
+    return layoutDiagram(model, drawing, issues, options);
+  }
   resetRoutingCoverage();
 
   const built = buildTree(model, drawing, issues, options);
@@ -187,7 +190,7 @@ export function finalize(
 
   // 制約で子が動いた結果、枠に収まらなくなることがある。
   // 仕様書 §7.3 の overflow 設定に従って枠を測り直す
-  if (!finalizeOptions?.skipModuleRefit) {
+  if (!settings.manualCoordinates && !finalizeOptions?.skipModuleRefit) {
     refitModules(root, settings, issues, finalizeOptions?.preserveChildPositions ?? false);
   }
 
@@ -204,7 +207,9 @@ export function finalize(
   }
 
   // 位置が確定してから配線を引き直す。先に引くと端点がずれる
-  rerouteAll(root, { model, settings, symbolStyle: resolveSymbolStyle(drawing), drawing, issues, options: {} });
+  if (!settings.manualCoordinates && settings.routing.mode !== 'manual') {
+    rerouteAll(root, { model, settings, symbolStyle: resolveSymbolStyle(drawing), drawing, issues, options: {} });
+  }
 
   // 最上位を原点へ。制約で負の座標へ動いていることがある
   const box = contentBox(root);
