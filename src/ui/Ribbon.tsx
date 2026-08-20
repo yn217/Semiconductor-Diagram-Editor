@@ -183,10 +183,10 @@ export function Ribbon({
          * GAP_CLOSURE_IMPLEMENTATION_SPEC.md §10.3: 実装が無いタブは disabled 表示では
          * なく、タブ自体を非表示にする ("配置" の主要機能は実際にはホームの
          * 整列・均等配置グループへ既に実装済みなので、空の重複タブとしては出さない)。
-         * 表示/検証/スタイル/AI は Router diagnostics・Style structured editor・
-         * AI draft-preview-commit UI が無いためまだ隠す。
+         * 表示/スタイル/AI は Style structured editor・AI draft-preview-commit UI が
+         * 無いためまだ隠す。
          */}
-        {['ホーム', '挿入'].map((tab) => (
+        {['ホーム', '挿入', '検証'].map((tab) => (
           <button
             key={tab}
             className={`ribbon-tab ${activeTab === tab ? 'ribbon-tab--active' : ''}`}
@@ -543,6 +543,8 @@ export function Ribbon({
           </div>
         ) : activeTab === '挿入' ? (
           <InsertRibbon onInsertSymbol={onInsertSymbol} />
+        ) : activeTab === '検証' ? (
+          <VerifyRibbon />
         ) : (
           /* Placeholder for other tabs */
           <div className="ribbon ribbon--placeholder">
@@ -551,6 +553,85 @@ export function Ribbon({
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 「検証」タブ。
+ *
+ * Router v2 適用率と制約違反の統計情報を表示する（GAP_CLOSURE_IMPLEMENTATION_SPEC.md §10.2）。
+ */
+function VerifyRibbon() {
+  const [coverage, setCoverage] = useState(
+    typeof window !== 'undefined' ? window.__CAD_DEBUG__?.getRoutingCoverage?.() : null,
+  );
+
+  // Update coverage display when tab is activated
+  const handleRefresh = () => {
+    if (typeof window !== 'undefined' && window.__CAD_DEBUG__?.getRoutingCoverage) {
+      setCoverage(window.__CAD_DEBUG__.getRoutingCoverage());
+    }
+  };
+
+  const applicationRate = coverage
+    ? typeof window !== 'undefined' && window.__CAD_DEBUG__?.getRoutingApplicationRate
+      ? window.__CAD_DEBUG__.getRoutingApplicationRate(coverage)
+      : 0
+    : 0;
+
+  const applicationRatePercent = Math.round(applicationRate * 100);
+
+  return (
+    <div className="ribbon ribbon--verify">
+      <div className="ribbon-group">
+        <div className="ribbon-group__rows">
+          <div className="ribbon-row">
+            <button
+              type="button"
+              className="ribbon-btn ribbon-btn--small"
+              onClick={handleRefresh}
+              title="Router 診断情報を更新する"
+            >
+              <span className="ribbon-btn__icon">🔄</span>
+              <span className="ribbon-btn__label">更新</span>
+            </button>
+          </div>
+        </div>
+        <div className="ribbon-group__label">検証ツール</div>
+      </div>
+
+      <div className="ribbon-group ribbon-group--diagnostics">
+        <div className="ribbon-group__rows">
+          <div className="ribbon-row ribbon-row--diagnostics">
+            <div className="ribbon-diagnostic-item">
+              <span className="ribbon-diagnostic-label">Router v2 適用率</span>
+              <span className="ribbon-diagnostic-value">{applicationRatePercent}%</span>
+            </div>
+            <div className="ribbon-diagnostic-item">
+              <span className="ribbon-diagnostic-label">総枝数</span>
+              <span className="ribbon-diagnostic-value">{coverage?.totalBranches ?? 0}</span>
+            </div>
+            <div className="ribbon-diagnostic-item">
+              <span className="ribbon-diagnostic-label">v2 枝数</span>
+              <span className="ribbon-diagnostic-value">{coverage?.v2Branches ?? 0}</span>
+            </div>
+            <div className="ribbon-diagnostic-item">
+              <span className="ribbon-diagnostic-label">v1 枝数</span>
+              <span className="ribbon-diagnostic-value">{coverage?.v1Branches ?? 0}</span>
+            </div>
+            <div className="ribbon-diagnostic-item">
+              <span className="ribbon-diagnostic-label">混合枝数</span>
+              <span className="ribbon-diagnostic-value">{coverage?.mixedBranches ?? 0}</span>
+            </div>
+            <div className="ribbon-diagnostic-item">
+              <span className="ribbon-diagnostic-label">制約緩和枝数</span>
+              <span className="ribbon-diagnostic-value">{coverage?.relaxedBranches?.length ?? 0}</span>
+            </div>
+          </div>
+        </div>
+        <div className="ribbon-group__label">Router 診断</div>
       </div>
     </div>
   );

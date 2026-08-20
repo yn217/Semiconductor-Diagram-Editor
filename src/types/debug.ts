@@ -117,6 +117,17 @@ export interface CADDebug {
    * independently recomputed here.
    */
   getRoutingCoverage(): RoutingCoverage;
+
+  /**
+   * Compute Router v2 application rate from a RoutingCoverage object.
+   *
+   * Returns the ratio of v2Branches / totalBranches as a decimal (0.0 to 1.0).
+   * Returns 0 if totalBranches is 0 to avoid division by zero.
+   *
+   * @param coverage - The RoutingCoverage object from getRoutingCoverage()
+   * @returns Application rate as a decimal (0.0 to 1.0)
+   */
+  getRoutingApplicationRate(coverage: RoutingCoverage): number;
 }
 
 declare global {

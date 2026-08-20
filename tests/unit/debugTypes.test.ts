@@ -65,7 +65,14 @@ describe('CADDebug type definitions', () => {
       getSelection: () => [],
       getViewport: () => mockViewport,
       getDragPreview: () => null,
-      getRoutingCoverage: () => ({ totalBranches: 0, v2Branches: 0, v1Branches: 0, mixedBranches: 0 }),
+      getRoutingCoverage: () => ({
+        totalBranches: 0,
+        v2Branches: 0,
+        v1Branches: 0,
+        mixedBranches: 0,
+        relaxedBranches: [],
+      }),
+      getRoutingApplicationRate: () => 0,
     };
 
     // Verify the mock satisfies the interface contract
@@ -111,7 +118,14 @@ describe('CADDebug type definitions', () => {
       getSelection: () => [],
       getViewport: () => ({ x: 0, y: 0, w: 800, h: 600 }),
       getDragPreview: () => null,
-      getRoutingCoverage: () => ({ totalBranches: 0, v2Branches: 0, v1Branches: 0, mixedBranches: 0 }),
+      getRoutingCoverage: () => ({
+        totalBranches: 0,
+        v2Branches: 0,
+        v1Branches: 0,
+        mixedBranches: 0,
+        relaxedBranches: [],
+      }),
+      getRoutingApplicationRate: () => 0,
     };
 
     // Simulate assignment (this would be done in App.tsx during integration)

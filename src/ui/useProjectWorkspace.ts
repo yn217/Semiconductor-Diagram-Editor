@@ -13,8 +13,9 @@
 
 import { useCallback, useState } from 'react';
 
-import { pickProjectWorkspace } from '../core/io/browserWorkspace';
-import type { ProjectWorkspace } from '../core/io/workspace';
+import { isFileSystemAccessSupported, pickProjectWorkspace } from '../core/io/browserWorkspace';
+import { generateNewV2Project } from '../core/io/createProject';
+import type { ProjectWorkspace, WorkspaceFile } from '../core/io/workspace';
 import { useDocumentStore } from '../state/documentStore';
 
 export type FolderNotice = { kind: 'info' | 'error'; message: string };
@@ -84,14 +85,54 @@ export function useProjectWorkspace() {
     return result;
   }, [saveToDirectory]);
 
+  const createProject = useCallback(
+    async (projectName: string, topModuleName: string, onCreated?: () => void) => {
+      setNotice(undefined);
+      try {
+        const ws = await pickProjectWorkspace();
+        if (!ws) {
+          setNotice({
+            kind: 'error',
+            message: 'フォルダの選択がキャンセルされたか、この環境は File System Access API に対応していない (Chromium 系ブラウザが必要)',
+          });
+          return;
+        }
+
+        // Generate project files
+        const generated = generateNewV2Project(projectName, topModuleName);
+
+        // Write all files to the workspace
+        const files: WorkspaceFile[] = Object.entries(generated).map(([path, content]) => ({
+          path,
+          content,
+        }));
+        await ws.writeMany(files);
+
+        // Open the newly created project
+        onCreated?.();
+        await openWorkspace(ws, 'project.json');
+        setNotice({ kind: 'info', message: `${ws.name} を作成して開いた` });
+      } catch (error) {
+        setNotice({
+          kind: 'error',
+          message: error instanceof Error ? error.message : 'プロジェクトの作成に失敗した',
+        });
+      }
+    },
+    [openWorkspace],
+  );
+
   return {
     /** 現在 Folder-backed かどうか (memory/IndexedDB のみの状態と区別する)。 */
     isFolderBacked: workspace !== undefined,
     workspaceName: workspace?.name,
     isV2,
+    /** File System Access API に対応しているか (createProject のゲート条件)。 */
+    supportsFileSystemAccess: isFileSystemAccessSupported(),
     notice,
     dismissNotice: () => setNotice(undefined),
     openFolder,
+    createProject,
     save,
   };
 }

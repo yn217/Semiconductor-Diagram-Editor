@@ -1,6 +1,16 @@
 /**
- * ルーティング診断テスト
+ * Unit tests for Router diagnostics and v2 application rate tracking (RTE-3).
  *
+ * Verifies:
+ * 1. RoutingCoverage includes relaxedBranches array
+ * 2. getRoutingApplicationRate() correctly computes v2 application rate
+ * 3. Coverage counters behave as before after adding relaxedBranches
+ *
+ * (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §7.5, RTE-3/PR-5)
+ *
+ * ---
+ *
+ * Additional routing diagnostics from real projects:
  * 実サンプルプロジェクトを読み込んで、改良版ルーティングアルゴリズムの
  * 実際の出力を測定・分析する。合成テスト (unit tests) ではなく、
  * 実ユーザー図での視覚的品質を判定するための診断ツール。
@@ -16,7 +26,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach } from 'vitest';
 
 import { loadProject, type FileReader } from '../../src/core/document/load';
 import { layoutDiagram } from '../../src/core/layout/layout';
@@ -24,10 +34,95 @@ import { registerBuiltinSymbols } from '../../src/core/symbols/defs';
 import { createPortProvider } from '../../src/core/symbols/registry';
 import { DEFAULT_SYMBOL_STYLE } from '../../src/core/symbols/style';
 import type { Point } from '../../src/core/model/types';
-import { simplify } from '../../src/core/routing/orthogonal';
+import {
+  simplify,
+  getRoutingCoverage,
+  resetRoutingCoverage,
+  getRoutingApplicationRate,
+} from '../../src/core/routing/orthogonal';
 import type { LayoutNode } from '../../src/core/layout/types';
 
 registerBuiltinSymbols();
+
+// ============================================================================
+// RTE-3 Tests: RoutingCoverage tracking and application rate computation
+// ============================================================================
+
+describe('getRoutingCoverage() and getRoutingApplicationRate() (RTE-3)', () => {
+  beforeEach(() => {
+    resetRoutingCoverage();
+  });
+
+  it('should return RoutingCoverage with relaxedBranches array field', () => {
+    const coverage = getRoutingCoverage();
+
+    expect(coverage).toBeDefined();
+    expect(typeof coverage.totalBranches).toBe('number');
+    expect(typeof coverage.v2Branches).toBe('number');
+    expect(typeof coverage.v1Branches).toBe('number');
+    expect(typeof coverage.mixedBranches).toBe('number');
+    // RTE-3 requirement: relaxedBranches field must exist
+    expect(Array.isArray(coverage.relaxedBranches)).toBe(true);
+    expect(coverage.relaxedBranches.length).toBe(0);
+  });
+
+  it('should compute v2 application rate correctly', () => {
+    // Case 1: No branches (divide by zero guard)
+    let coverage = getRoutingCoverage();
+    expect(getRoutingApplicationRate(coverage)).toBe(0);
+
+    // Case 2: Partial v2 coverage (7/10 = 0.7)
+    coverage = {
+      totalBranches: 10,
+      v2Branches: 7,
+      v1Branches: 2,
+      mixedBranches: 1,
+      relaxedBranches: [],
+    };
+    expect(getRoutingApplicationRate(coverage)).toBe(0.7);
+
+    // Case 3: Full v2 coverage
+    coverage = {
+      totalBranches: 5,
+      v2Branches: 5,
+      v1Branches: 0,
+      mixedBranches: 0,
+      relaxedBranches: [],
+    };
+    expect(getRoutingApplicationRate(coverage)).toBe(1);
+
+    // Case 4: No v2 coverage
+    coverage = {
+      totalBranches: 5,
+      v2Branches: 0,
+      v1Branches: 5,
+      mixedBranches: 0,
+      relaxedBranches: [],
+    };
+    expect(getRoutingApplicationRate(coverage)).toBe(0);
+  });
+
+  it('should preserve relaxedBranches scaffold structure for future RTE-2 implementation', () => {
+    const coverage = getRoutingCoverage();
+
+    // Verify type-compatible structure even though empty (RTE-2 not yet implemented)
+    const exampleRelaxedBranch = {
+      netName: 'test_net',
+      branchIndex: 0,
+      relaxedRules: ['parallel-spacing', 'preferred-bend-count'],
+    };
+
+    // This structure should be compatible with what RTE-2 will populate
+    const compatibleArray: typeof coverage.relaxedBranches = [exampleRelaxedBranch];
+    expect(compatibleArray[0]?.netName).toBe('test_net');
+    expect(compatibleArray[0]?.branchIndex).toBe(0);
+    expect(compatibleArray[0]?.relaxedRules).toHaveLength(2);
+  });
+});
+
+// ============================================================================
+// Routing Quality Diagnostics from Real Projects
+// ============================================================================
 
 const ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const read: FileReader = (p) => readFile(path.join(ROOT, p), 'utf8');

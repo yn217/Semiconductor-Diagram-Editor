@@ -56,13 +56,35 @@ export interface RoutingCoverage {
   v2Branches: number;
   v1Branches: number;
   mixedBranches: number;
+  /** Branches that required constraint relaxation to find a valid route (RTE-2). */
+  relaxedBranches: Array<{
+    netName: string;
+    branchIndex: number;
+    relaxedRules: string[];
+  }>;
 }
 
-let routingCoverage: RoutingCoverage = { totalBranches: 0, v2Branches: 0, v1Branches: 0, mixedBranches: 0 };
+let routingCoverage: RoutingCoverage = {
+  totalBranches: 0,
+  v2Branches: 0,
+  v1Branches: 0,
+  mixedBranches: 0,
+  relaxedBranches: [],
+};
 
 /** 直近の routeNets() 呼び出しで集計した Router v2 適用率を返す。 */
 export function getRoutingCoverage(): RoutingCoverage {
   return { ...routingCoverage };
+}
+
+/**
+ * Router v2 適用率（パーセンテージ）を計算する。
+ * @param coverage getRoutingCoverage() から取得したRoutingCoverage
+ * @returns v2Branches / totalBranches の比率（0.0〜1.0）、またはtotalBranchesが0の場合は0
+ */
+export function getRoutingApplicationRate(coverage: RoutingCoverage): number {
+  if (coverage.totalBranches === 0) return 0;
+  return coverage.v2Branches / coverage.totalBranches;
 }
 
 /**
@@ -72,7 +94,13 @@ export function getRoutingCoverage(): RoutingCoverage {
  * layoutDiagram() の入口で1回だけ呼ぶ。
  */
 export function resetRoutingCoverage(): void {
-  routingCoverage = { totalBranches: 0, v2Branches: 0, v1Branches: 0, mixedBranches: 0 };
+  routingCoverage = {
+    totalBranches: 0,
+    v2Branches: 0,
+    v1Branches: 0,
+    mixedBranches: 0,
+    relaxedBranches: [],
+  };
 }
 
 /**
@@ -173,6 +201,10 @@ function routeNet(
     if (routingMode === 'v2') routingCoverage.v2Branches++;
     else if (routingMode === 'v1') routingCoverage.v1Branches++;
     else routingCoverage.mixedBranches++;
+
+    // TODO(RTE-2): When constraint relaxation is implemented (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §7.4),
+    // record relaxed branches in routingCoverage.relaxedBranches when a route requires constraint relaxation:
+    // routingCoverage.relaxedBranches.push({ netName: net.name, branchIndex, relaxedRules: [...] })
 
     // mixed mode の場合、診断ログを1回だけ記録（§2.3、§2.4）
     if (routingMode === 'mixed' && !mixedModeDiagnosticEmitted) {
