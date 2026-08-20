@@ -36,3 +36,4 @@ export interface SymbolDefinition {
 
 export type SymbolLibraryScope = 'builtin' | 'user' | 'project';
 export interface SymbolLibraryEntry { definition: SymbolDefinition; scope: SymbolLibraryScope; readOnly: boolean; }
+export interface SymbolButtonBinding { buttonId: string; symbolId: string; iconId?: string; label?: string; group?: string; order?: number; }

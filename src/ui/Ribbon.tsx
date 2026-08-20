@@ -632,9 +632,11 @@ export function Ribbon({
 }
 
 function SymbolRibbon() {
+  let customName = 'My Symbols';
+  try { const raw = localStorage.getItem('semiconductor-symbol-editor-definition'); if (raw) customName = (JSON.parse(raw) as { name?: string }).name ?? customName; } catch { /* ignore */ }
   return <div className="ribbon ribbon--compact-mode ribbon--symbol-context">
     <div className="ribbon-group"><div className="ribbon-row"><button type="button" className="ribbon-btn ribbon-btn--small" title="Symbol Definitionを編集">✎ Symbol Definition</button><button type="button" className="ribbon-btn ribbon-btn--small" title="選択したSymbolをCustom Symbolとして保存">保存</button></div><div className="ribbon-group__label">シンボル</div></div>
-    <div className="ribbon-group"><div className="ribbon-row"><span className="ribbon-format-field">Library: Built-in ▾</span><span className="ribbon-format-field">Revision: fixed</span></div><div className="ribbon-group__label">ライブラリ</div></div>
+    <div className="ribbon-group"><div className="ribbon-row"><span className="ribbon-format-field">Library: User ▾</span><button type="button" className="ribbon-btn ribbon-btn--small" title="保存済みCustom Symbol">{customName}</button><span className="ribbon-format-field">Revision: fixed</span></div><div className="ribbon-group__label">ライブラリ</div></div>
   </div>;
 }
 
