@@ -7,7 +7,7 @@
 
 import { Fragment, type ReactElement } from 'react';
 
-import type { DiagramLayout, LayoutEdge, LayoutNode, PortPlacement } from '../core/layout/types';
+import type { DiagramLayout, LayoutEdge, LayoutNode, PortPlacement, SymbolGeometry } from '../core/layout/types';
 import { frameStyleFor, type LayoutSettings } from '../core/layout/settings';
 import { visibilityOf } from '../core/layout/settings';
 import { symbolGeometryOf } from '../core/layout/renderScene';
@@ -104,7 +104,13 @@ function NodeView({
     );
   }
 
-  // Symbol ライブラリで描くノード
+  // Symbol ライブラリで描くノード。GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.5
+  // 移行完了条件「DiagramView から LayoutNode.instance.node を直接描画する
+  // 処理を禁止する」に対応するため、symbolGeometryOf() (PR-1 の
+  // GeometryEngine、Debug Overlay と同じ関数) の renderNode を読む —
+  // node.instance.node への直接参照はしない (同一オブジェクトを別経路で
+  // 転記しているだけなので、描画結果は完全に不変)。
+  const geom = symbolGeometryOf(node);
   const transform = dragOffset
     ? `translate(${node.rect.x + dragOffset.dx} ${node.rect.y + dragOffset.dy})`
     : `translate(${node.rect.x} ${node.rect.y})`;
@@ -114,10 +120,10 @@ function NodeView({
       transform={transform}
       onClick={handle}
     >
-      {node.instance && <SvgTree node={node.instance.node} />}
+      {geom.renderNode && <SvgTree node={geom.renderNode} />}
       <PortHitAreas node={node} onPortClick={onPortClick} />
 
-      {selected && <SelectionOutline node={node} />}
+      {selected && <SelectionOutline node={node} geom={geom} />}
 
       <InstanceLabel node={node} settings={settings} />
     </g>
@@ -137,8 +143,7 @@ function NodeView({
 /** 実形状ぴったりだと線が窮屈に見えるため、視覚上の余白として少しだけ外側へ広げる。 */
 const SELECTION_MARGIN = 3;
 
-function SelectionOutline({ node }: { node: LayoutNode }): ReactElement {
-  const geom = symbolGeometryOf(node);
+function SelectionOutline({ node, geom }: { node: LayoutNode; geom: SymbolGeometry }): ReactElement {
   const bounds = geom.selectionBounds ?? node.rect;
   // symbolGeometryOf() は絶対座標を返すが、この <g> は既に node.rect (+drag offset)
   // へ translate 済みなので、node.rect の原点を引いてローカル座標へ戻す。

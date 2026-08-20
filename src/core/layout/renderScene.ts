@@ -161,6 +161,7 @@ export function symbolGeometryOf(node: LayoutNode): SymbolGeometry {
     bounds: node.rect,
     fixedSize: !isResizableSymbolType(node.symbol.type, node.symbol.variant),
     ports,
+    renderNode: node.instance?.node,
     visualOutline,
     routingKeepout,
     selectionBounds,

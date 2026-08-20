@@ -11,7 +11,7 @@
 import type { GeometryShape, Point, Rect, Side, Size } from '../model/types';
 import type { ModuleModel, NetModel, PortModel, SymbolModel } from '../model/semantic';
 import type { SymbolInstance } from '../symbols/registry';
-import type { ConnectionPin } from '../symbols/types';
+import type { ConnectionPin, SvgNode } from '../symbols/types';
 
 /**
  * Module Port の配置。inset-tab は接続点を2つ持つ (仕様書 §4.4)。
@@ -147,6 +147,17 @@ export interface SymbolGeometry {
   id: string;
   /** シンボルの外接矩形（絶対座標系、panning/zoom 適用前）。 */
   bounds: Rect;
+  /**
+   * 描画ツリー (module-expanded ノードには存在しない。展開Moduleの中身は
+   * Renderer 側が再帰で組む)。`SymbolInstance.node` と同一参照 — 再計算・
+   * 複製なし。GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.5 移行完了条件
+   * 「DiagramView から LayoutNode.instance.node を直接描画する処理を禁止する」
+   * に対応するため、Renderer はこのフィールド経由で読む
+   * (`node.instance.node` を直接参照しない)。
+   *
+   * 所有者: registry.ts の instantiate() (SymbolDef.render() の結果をそのまま転記)
+   */
+  renderNode?: SvgNode;
   /**
    * シンボルが固定寸法か否か。
    * true のとき、ユーザーリサイズは側辺 port を移動させない。

@@ -74,6 +74,28 @@ describe('buildRenderScene', () => {
         expect(geometry.ports.length).toBe(node.ports.size);
       }
     });
+
+    // GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.5 移行完了条件「DiagramView から
+    // LayoutNode.instance.node を直接描画する処理を禁止する」に対応するテスト。
+    it('renderNode は node.instance.node と同一参照 (再計算・複製なし)', async () => {
+      const layout = await buildLayout();
+      const flatNodes = flatten(layout.root);
+      const scene = buildRenderScene(layout);
+
+      for (let i = 0; i < flatNodes.length; i++) {
+        const node = flatNodes[i]!;
+        const geometry = scene.symbols[i]!;
+
+        if (node.instance) {
+          // leaf symbol: instance を持つノードは renderNode が同一参照
+          expect(geometry.renderNode).toBe(node.instance.node);
+        } else {
+          // module-expanded ノードは instance を持たないため renderNode は undefined
+          // (展開Moduleの中身は Renderer が children を再帰描画する)
+          expect(geometry.renderNode).toBeUndefined();
+        }
+      }
+    });
   });
 
   describe('座標精度（計算なし）', () => {
