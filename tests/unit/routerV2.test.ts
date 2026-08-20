@@ -845,3 +845,44 @@ describe('Router v2 fan-out: one v2 MUX -> two v2 DFFs on one net', () => {
     }
   });
 });
+
+describe('Router v2 custom symbol interoperability', () => {
+  it('routes custom-to-built-in connections as v2 rather than mixed mode', async () => {
+    const { IssueCollector } = await import('../../src/core/issues/issues');
+    const { buildSemanticModel } = await import('../../src/core/model/semantic');
+    const { layoutDiagram } = await import('../../src/core/layout/layout');
+    const { registerBuiltinSymbols } = await import('../../src/core/symbols/defs');
+    const { createPortProvider } = await import('../../src/core/symbols/registry');
+    const { registerCustomDefinition } = await import('../../src/core/symbols/customRegistry');
+    const { DEFAULT_SYMBOL_STYLE } = await import('../../src/core/symbols/style');
+
+    registerBuiltinSymbols();
+    registerCustomDefinition({
+      format: 'semiconductor-symbol', version: '1.0', id: 'test.custom-driver', revision: 1,
+      name: 'Custom Driver', category: 'logic', defaultSize: { width: 80, height: 80 },
+      primitives: [{ id: 'body', type: 'rect', x: 0, y: 0, width: 80, height: 80 }],
+      ports: [{ id: 'out', name: 'OUT', direction: 'output', position: { x: 80, y: 40 }, orientation: 'right' }],
+    });
+    const circuit = {
+      format: 'semiconductor-circuit', version: '1.0', topModule: 'custom_route',
+      moduleDefinitions: [{ moduleName: 'custom_route', ports: [],
+        symbols: [
+          { id: 'custom-driver', type: 'custom', variant: 'test.custom-driver', instanceName: 'u_custom', properties: {} },
+          { id: 'ff-dest', type: 'ff', variant: 'dff', instanceName: 'u_ff', properties: { width: 1 } },
+          { id: 'ff-obstacle', type: 'ff', variant: 'dff', instanceName: 'u_obstacle', properties: { width: 1 } },
+        ],
+        nets: [{ name: 'custom_to_ff', width: 1, endpoints: ['u_custom.OUT', 'u_ff.D'] }],
+      }],
+    } as unknown as import('../../src/core/model/types').CircuitJson;
+    const issues = new IssueCollector();
+    const model = buildSemanticModel(circuit, issues, { portProvider: createPortProvider(DEFAULT_SYMBOL_STYLE) });
+    const layout = layoutDiagram(model, {} as import('../../src/core/model/types').DrawingJson, issues)!;
+    const custom = layout.root.children.find((node) => node.instanceName === 'u_custom');
+    const destination = layout.root.children.find((node) => node.instanceName === 'u_ff');
+    expect(custom?.instance?.routingGeometryVersion).toBe(2);
+    expect(destination?.instance?.routingGeometryVersion).toBe(2);
+    const edge = layout.root.edges.find((item) => item.net.name === 'custom_to_ff');
+    expect(edge?.paths.length).toBe(1);
+    expect(edge?.paths[0]?.[0]).toEqual(custom?.ports.get('OUT')?.outer);
+  });
+});

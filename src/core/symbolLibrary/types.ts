@@ -31,6 +31,8 @@ export interface SymbolDefinition {
   defaultSize: { width: number; height: number };
   primitives: SymbolPrimitive[];
   ports: SymbolPortDefinition[];
+  /** Optional electrical routing metadata. Omitted for legacy files. */
+  routing?: { minimumLead?: number };
   layers?: { id: string; name: string; order: number; visible?: boolean; locked?: boolean }[];
   icon?: { mode: 'symbol-preview' | 'custom'; primitives?: SymbolPrimitive[] };
   variants?: SymbolVariant[];
