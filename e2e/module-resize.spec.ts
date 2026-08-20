@@ -80,16 +80,36 @@ test('Moduleのリサイズハンドルをドラッグすると枠が拡大し�
   // run, so that snapshot could already have been post-ELK. The
   // function-level trace is the more reliable source: pass 1/2 (pre-ELK,
   // naive `buildTree()`+`placeChildren()`) are provably correct and
-  // deterministic; the divergence is specifically in pass 3, the path that
-  // re-runs `finalize()` (`applyConstraints()`→`refitModules()`→reroute) on
-  // top of ELK's already-repositioned children rather than on the naive
-  // layered-placement positions. `refitModules()`'s repacking
-  // (`boundingBox(node.children)` then a uniform translate + module resize,
-  // src/core/layout/layout.ts) computed against ELK's coordinates for cpu_core's
-  // children is the most likely place for the actual bug to live — not yet
-  // isolated further than that. `test.fail()` documents this as a known,
-  // currently-failing case rather than hiding it with a loosened assertion —
-  // remove this line once the restore is exact.
+  // deterministic.
+  //
+  // Narrowed further: traced `finalize()`'s very first line (before
+  // `applyConstraints()`/`refitModules()` run at all) — cpu_core's rect is
+  // ALREADY {346.4,100} at that point for pass 3, vs {346.4,72} for pass 1/2.
+  // This rules out `refitModules()` as the cause (it hadn't run yet) and
+  // means ELK's raw `.layout()` output itself differs for pass 3's input.
+  //
+  // Tested and ruled out: reused `ElkClient`/worker instance. `toElkNode()`
+  // (src/core/layout/elkAdapter.ts) confirmed to pass only `width`/`height`
+  // per node — no position hints — so a stale-hint explanation was already
+  // unlikely. Directly tested anyway: changed `useDiagramLayout.ts` to
+  // dispose and recreate `elkRef.current` before every `layoutDiagramWithElk()`
+  // call (forcing a fresh ELK worker per call, matching what a page reload
+  // gets) — the bug reproduced identically. Reverted (not committed); ELK
+  // worker reuse is not the cause.
+  //
+  // Where this leaves it: ELK's `.layout()` call for pass 3 receives
+  // different results than pass 1/2 despite (confirmed) identical node
+  // width/height input and a fresh worker. The remaining unverified variable
+  // is the *edge* topology passed to ELK (`collectEdges()` in elkAdapter.ts,
+  // built from `module.nets`) — not yet compared pass-1/2 vs pass-3. If
+  // edges are also identical, the next hypothesis is that ELK's layered
+  // algorithm's crossing-minimization step has run-to-run non-determinism
+  // for tied/symmetric layer assignments (this graph has two nodes tied at
+  // layer 0 — u_mux0 and u_comb_logic) that isn't seeded — which would need
+  // to be addressed via ELK's own configuration (a fixed random seed layout
+  // option), not application code, if so. `test.fail()` documents this as a
+  // known, currently-failing case rather than hiding it with a loosened
+  // assertion — remove this line once the restore is exact.
   test.fail();
 
   await openSampleProject(page);
