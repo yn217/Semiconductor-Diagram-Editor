@@ -1463,6 +1463,30 @@ body {
   height: 54px;
 }
 
+/* PowerPoint-style dense ribbon. Formatting controls remain appearance-only;
+   geometry is intentionally kept in the Inspector/explicit edit commands. */
+.ribbon--compact-mode { min-height: 56px; gap: 4px; padding: 4px 6px; }
+.ribbon--compact-mode .ribbon-group { padding: 0 6px; min-width: 0; }
+.ribbon--compact-mode .ribbon-btn { min-width: 28px; min-height: 24px; padding: 2px 5px; font-size: 11px; gap: 2px; }
+.ribbon--compact-mode .ribbon-btn__icon { font-size: 16px; line-height: 16px; }
+.ribbon--compact-mode .ribbon-btn__label { font-size: 10px; }
+.ribbon-format-field { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 11px; white-space: nowrap; }
+.ribbon-lock-indicator { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 6px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+
+.symbol-editor { display: flex; flex-direction: column; height: calc(100vh - 52px); background: var(--surface); color: var(--text); }
+.symbol-editor__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.symbol-editor__header h1 { margin: 0; font-size: 16px; }
+.symbol-editor__header button { margin-left: 6px; padding: 5px 9px; }
+.symbol-editor__body { display: grid; grid-template-columns: 150px minmax(0, 1fr) 220px; min-height: 0; flex: 1; }
+.symbol-editor__parts, .symbol-editor__properties { padding: 12px; border-right: 1px solid var(--border); overflow: auto; }
+.symbol-editor__properties { border-right: 0; border-left: 1px solid var(--border); }
+.symbol-editor__parts h2, .symbol-editor__properties h2, .symbol-editor__properties h3 { margin: 0 0 10px; font-size: 13px; }
+.symbol-editor__parts button { display: block; width: 100%; margin: 4px 0; padding: 6px; text-align: left; }
+.symbol-editor__canvas { display: grid; place-items: center; padding: 24px; background: #f1f5f9; }
+.symbol-editor__canvas svg { width: min(80%, 720px); max-height: 70vh; background: white; box-shadow: 0 2px 10px #0002; }
+.symbol-editor__properties label { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 12px; }
+.symbol-editor__properties input { box-sizing: border-box; width: 100%; padding: 5px; }
+
 .ribbon-btn__icon {
   font-size: 20px;
   line-height: 1;

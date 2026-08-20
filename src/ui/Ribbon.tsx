@@ -205,7 +205,7 @@ export function Ribbon({
          * 表示/スタイル/AI は Style structured editor・AI draft-preview-commit UI が
          * 無いためまだ隠す。
          */}
-        {['ホーム', '表示', '挿入', '検証'].map((tab) => (
+        {['ホーム', '挿入', '表示', 'シンボル', '検証', ...(selectionCount === 1 ? [selectedNodes[0]?.kind === 'module-expanded' || selectedNodes[0]?.kind === 'module-collapsed' ? 'Moduleの書式' : selectedNodes[0]?.symbol.type === 'logic' || selectedNodes[0]?.symbol.type === 'mux' ? '図形の書式' : '線の書式'] : [])].map((tab) => (
           <button
             key={tab}
             className={`ribbon-tab ${activeTab === tab ? 'ribbon-tab--active' : ''}`}
@@ -220,7 +220,7 @@ export function Ribbon({
       {/* Ribbon content area */}
       <div className="ribbon-content">
         {activeTab === 'ホーム' ? (
-          <div className="ribbon ribbon--home">
+          <div className="ribbon ribbon--home ribbon--compact-mode">
             {/* ツール / 編集 */}
             <div className="ribbon-group">
               <div className="ribbon-group__rows">
@@ -612,6 +612,10 @@ export function Ribbon({
           />
         ) : activeTab === '挿入' ? (
           <InsertRibbon onInsertSymbol={onInsertSymbol} />
+        ) : activeTab === 'シンボル' ? (
+          <SymbolRibbon />
+        ) : activeTab === '図形の書式' || activeTab === '線の書式' || activeTab === 'Moduleの書式' ? (
+          <ContextFormatRibbon context={activeTab} />
         ) : activeTab === '検証' ? (
           <VerifyRibbon />
         ) : (
@@ -625,6 +629,20 @@ export function Ribbon({
       </div>
     </div>
   );
+}
+
+function SymbolRibbon() {
+  return <div className="ribbon ribbon--compact-mode ribbon--symbol-context">
+    <div className="ribbon-group"><div className="ribbon-row"><button type="button" className="ribbon-btn ribbon-btn--small" title="Symbol Definitionを編集">✎ Symbol Definition</button><button type="button" className="ribbon-btn ribbon-btn--small" title="選択したSymbolをCustom Symbolとして保存">保存</button></div><div className="ribbon-group__label">シンボル</div></div>
+    <div className="ribbon-group"><div className="ribbon-row"><span className="ribbon-format-field">Library: Built-in ▾</span><span className="ribbon-format-field">Revision: fixed</span></div><div className="ribbon-group__label">ライブラリ</div></div>
+  </div>;
+}
+
+function ContextFormatRibbon({ context }: { context: string }) {
+  return <div className="ribbon ribbon--compact-mode ribbon--format-context">
+    <div className="ribbon-group"><div className="ribbon-row"><span className="ribbon-format-field">Fill ▾</span><span className="ribbon-format-field">Outline ▾</span><span className="ribbon-format-field">Line Width ▾</span><span className="ribbon-format-field">Dash ▾</span></div><div className="ribbon-group__label">外観</div></div>
+    <div className="ribbon-group"><div className="ribbon-row"><span className="ribbon-format-field">X / Y / W / H はInspectorで編集</span><span className="ribbon-lock-indicator">🔒 Layer Lock適用</span></div><div className="ribbon-group__label">{context}</div></div>
+  </div>;
 }
 
 function DisplayRibbon({

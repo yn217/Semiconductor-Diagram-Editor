@@ -26,6 +26,7 @@ import type { LayoutNode } from '../core/layout/types';
 import { Canvas } from './Canvas';
 import { StatusBar } from './StatusBar';
 import { CatalogPage } from './CatalogPage';
+import { SymbolEditorPage } from './SymbolEditorPage';
 import { Ribbon } from './Ribbon';
 import { SidePanelTabs } from './SidePanelTabs';
 import { SampleGallery } from './SampleGallery';
@@ -54,10 +55,12 @@ import '../types/debug';
 
 registerBuiltinSymbols();
 
-type Route = 'document' | 'catalog';
+type Route = 'document' | 'catalog' | 'symbol-editor';
 
 function currentRoute(): Route {
-  return window.location.hash.startsWith('#/catalog') ? 'catalog' : 'document';
+  if (window.location.hash.startsWith('#/catalog')) return 'catalog';
+  if (window.location.hash.startsWith('#/symbol-editor')) return 'symbol-editor';
+  return 'document';
 }
 
 const EMPTY_RECT: Rect = { x: 0, y: 0, w: 100, h: 100 };
@@ -980,6 +983,9 @@ export function App() {
           <a href="#/catalog" className={route === 'catalog' ? 'is-active' : ''}>
             シンボル一覧
           </a>
+          <a href="#/symbol-editor" className={route === 'symbol-editor' ? 'is-active' : ''}>
+            シンボルエディタ
+          </a>
         </nav>
         <span className="app__milestone">M10: Concept 図</span>
       </header>
@@ -989,6 +995,8 @@ export function App() {
           <CatalogPage />
         </main>
       )}
+
+      {route === 'symbol-editor' && <SymbolEditorPage />}
 
       {route === 'document' && (
         <>
