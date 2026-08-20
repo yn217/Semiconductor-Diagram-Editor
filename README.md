@@ -155,3 +155,9 @@ project.json ─┬─ circuit.json
   だが、承認スクリーンショットは未整備。
 - Playwright E2E はブラウザー未導入のクリーン環境では実行できない
   (`npx playwright install chromium` が必要)。
+
+## Git運用
+
+`main` をcanonical/default branchとして使用します。アプリケーション実装は
+`master`から履歴を保持したまま統合されており、既存の`master`も保全します。
+Issue単位で `1 Issue = 1 Branch = 1 PR` とし、PRのbaseは`main`に統一してください。
