@@ -369,6 +369,40 @@ export interface RouteScore {
   totalLength: number;
 }
 
+export interface PortDirectionConstraint {
+  at: Point;
+  normal?: { x: number; y: number };
+  minimumLead?: number;
+}
+
+/** Count source departure and destination approach violations for a route. */
+export function countPortDirectionViolations(
+  path: Point[],
+  source?: PortDirectionConstraint,
+  destination?: PortDirectionConstraint,
+): number {
+  if (path.length < 2) return 0;
+  let violations = 0;
+  const first = path.findIndex((point, index) => index > 0 && (point.x !== path[0]!.x || point.y !== path[0]!.y));
+  const last = [...path].reverse().findIndex((point, index) => index > 0 && (point.x !== path[path.length - 1]!.x || point.y !== path[path.length - 1]!.y));
+
+  if (source?.normal && first > 0) {
+    const next = path[first]!;
+    const dx = Math.sign(next.x - source.at.x);
+    const dy = Math.sign(next.y - source.at.y);
+    if (dx !== source.normal.x || dy !== source.normal.y) violations++;
+  }
+
+  if (destination?.normal && last > 0) {
+    const previous = path[path.length - 1 - last]!;
+    const dx = Math.sign(destination.at.x - previous.x);
+    const dy = Math.sign(destination.at.y - previous.y);
+    if (dx !== -destination.normal.x || dy !== -destination.normal.y) violations++;
+  }
+
+  return violations;
+}
+
 /**
  * Compare two RouteScores lexicographically (left-to-right).
  * Returns negative if a < b (a is better), positive if a > b (b is better), 0 if equal.
@@ -513,6 +547,8 @@ function computeRouteScore(
   keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }>,
   existingPaths: Point[][],
   bendCount: number,
+  source?: PortDirectionConstraint,
+  destination?: PortDirectionConstraint,
 ): RouteScore {
   // Count keep-out violations (segments violating keep-out)
   let invalidObstacleCount = 0;
@@ -530,8 +566,7 @@ function computeRouteScore(
     }
   }
 
-  // Port direction violations (assume 0 for now — only checked with computeRoutingDiagnostics)
-  const portDirectionViolations = 0;
+  const portDirectionViolations = countPortDirectionViolations(path, source, destination);
 
   // False-connection risk
   const falseConnectionRisk = computeFalseConnectionRisk(path, existingPaths);
@@ -672,19 +707,8 @@ export function computeRoutingDiagnostics(
     }
   }
 
-  // Port direction violation チェック（trunk のみ）
-  if (path.length >= 2 && trunk.normal) {
-    const p1 = path[0]!;
-    const p2 = path[1]!;
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
-    const expectedDx = trunk.normal.x > 0 ? 1 : trunk.normal.x < 0 ? -1 : 0;
-    const expectedDy = trunk.normal.y > 0 ? 1 : trunk.normal.y < 0 ? -1 : 0;
-
-    if ((expectedDx !== 0 && Math.sign(dx) !== expectedDx) || (expectedDy !== 0 && Math.sign(dy) !== expectedDy)) {
-      diag.portDirectionViolations++;
-    }
-  }
+  // Port direction violation は候補採点と同じ source/destination 定義を使う。
+  diag.portDirectionViolations = countPortDirectionViolations(path, trunk, branch);
 
   // Minimum lead violation チェック（trunk のみ）
   if (trunk.minimumLead && trunk.normal && path.length >= 2) {
@@ -1043,7 +1067,7 @@ function routeBranchV2(
   if (trunkLeadEnd.x === branchLeadEnd.x || trunkLeadEnd.y === branchLeadEnd.y) {
     const bendPath = [trunkLeadEnd, branchLeadEnd];
     const fullPath = [trunk.at, ...bendPath, branch.at];
-    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 0);
+    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 0, trunk, branch);
     candidates.push({ path: fullPath, score, bendCount: 0 });
   }
 
@@ -1051,14 +1075,14 @@ function routeBranchV2(
   const path1 = tryOneBendPath(trunkLeadEnd, branchLeadEnd, 'H', 'V');
   if (path1) {
     const fullPath = [trunk.at, trunkLeadEnd, ...path1.slice(1), branch.at];
-    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 1);
+    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 1, trunk, branch);
     candidates.push({ path: fullPath, score, bendCount: 1 });
   }
 
   const path2 = tryOneBendPath(trunkLeadEnd, branchLeadEnd, 'V', 'H');
   if (path2) {
     const fullPath = [trunk.at, trunkLeadEnd, ...path2.slice(1), branch.at];
-    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 1);
+    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 1, trunk, branch);
     candidates.push({ path: fullPath, score, bendCount: 1 });
   }
 
@@ -1067,7 +1091,7 @@ function routeBranchV2(
     const bendPath = tryThreeBendPath(trunkLeadEnd, branchLeadEnd, pattern);
     if (bendPath) {
       const fullPath = [trunk.at, trunkLeadEnd, ...bendPath.slice(1), branch.at];
-      const score = computeRouteScore(fullPath, keepoutList, existingPaths, 2);
+      const score = computeRouteScore(fullPath, keepoutList, existingPaths, 2, trunk, branch);
       candidates.push({ path: fullPath, score, bendCount: 2 });
     }
   }
@@ -1101,7 +1125,7 @@ function routeBranchV2(
     );
     if (bfsPath) {
       const fullPath = [trunk.at, ...bfsPath, branch.at];
-      const bfsScore = computeRouteScore(fullPath, keepoutList, existingPaths, bfsPath.length - 2);
+      const bfsScore = computeRouteScore(fullPath, keepoutList, existingPaths, bfsPath.length - 2, trunk, branch);
       // Compare BFS result with best bend candidate
       if (compareRouteScore(bfsScore, bestCandidate.score) <= 0) {
         return fullPath;
