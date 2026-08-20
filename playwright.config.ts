@@ -15,7 +15,16 @@ export default defineConfig({
   reporter: 'html',
   use: {
     baseURL: 'http://localhost:5173',
-    trace: 'on-first-retry',
+    // GAP_CLOSURE_IMPLEMENTATION_SPEC.md §15.4: 失敗時に動画/スクリーンショット/trace を
+    // 必ず残す。CI限定にする — ローカル (fullyParallel, 10 workers) で
+    // screenshot/trace/video のいずれか1つでも足すだけで、複数の既存テストが
+    // 実測で deterministic に false failure するようになることを確認した
+    // (b1-drag.spec.ts の drag→undo 20px許容、r2-mux-dff の reroute
+    // 位置不変アサーション — いずれもタイトな pixel/timing 前提を持つ)。
+    // ローカルの既定挙動を変えない安全側を優先し、キャプチャは CI 限定にする。
+    trace: process.env.CI ? 'retain-on-failure' : 'on-first-retry',
+    screenshot: process.env.CI ? 'only-on-failure' : undefined,
+    video: process.env.CI ? 'retain-on-failure' : 'off',
   },
 
   projects: [
