@@ -29,6 +29,7 @@ import { CatalogPage } from './CatalogPage';
 import { Ribbon } from './Ribbon';
 import { SidePanelTabs } from './SidePanelTabs';
 import { SampleGallery } from './SampleGallery';
+import { CreateProjectDialog } from './CreateProjectDialog';
 // Monaco は重い (bundle の大半を占める)。JSON パネルを開いたときだけ読み込む
 const JsonEditorPanel = lazy(() =>
   import('./JsonEditor').then((m) => ({ default: m.JsonEditorPanel })),
@@ -42,7 +43,7 @@ import type { SchemaName } from '../core/schema/validate';
 import type { CircuitJson, DrawingJson } from '../core/model/types';
 import { useDiagramLayout } from './useDiagramLayout';
 import { buildRenderScene } from '../core/layout/renderScene';
-import { getRoutingCoverage } from '../core/routing/orthogonal';
+import { getRoutingCoverage, getRoutingApplicationRate } from '../core/routing/orthogonal';
 import { DebugOverlay } from '../render/DebugOverlay';
 import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
 import { addJunctionMutator, moveJunctionMutator } from '../interaction/junctionEdit';
@@ -64,6 +65,9 @@ export function App() {
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   /** R7: dev-only debug overlay (keepout/port normal可視化)。Alt+G で切替。 */
   const [showDebugOverlay, setShowDebugOverlay] = useState(false);
+  /** PRJ-1: 新規プロジェクト作成ダイアログの表示状態 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §11.3)。 */
+  const [showCreateProjectDialog, setShowCreateProjectDialog] = useState(false);
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
 
   // 階層ナビゲーションの状態 (仕様書 §5.1, §5.2)
   const [detailLevel, _setDetailLevel] = useState<DetailLevel>('rtl');
@@ -496,6 +500,7 @@ export function App() {
         return { offsets };
       },
       getRoutingCoverage,
+      getRoutingApplicationRate,
     };
   });
 
@@ -510,6 +515,19 @@ export function App() {
   const onSaveProjectFolder = useCallback(() => {
     void projectWorkspace.save();
   }, [projectWorkspace]);
+
+  const onCreateProject = useCallback(
+    (projectName: string, topModuleName: string) => {
+      setIsCreatingProject(true);
+      void projectWorkspace.createProject(projectName, topModuleName, () => {
+        setShowCreateProjectDialog(false);
+        setSelection(new Set());
+        setRootModule(undefined);
+        setIsCreatingProject(false);
+      });
+    },
+    [projectWorkspace],
+  );
 
   // Autosave (仕様書 §12)。レイヤが変わるたびに書き込みを予約する。
   // 保存に失敗してもアプリは止めない
@@ -858,9 +876,21 @@ export function App() {
                     <button type="button" onClick={onOpenProjectFolder}>
                       📁 プロジェクトフォルダを開く
                     </button>
+                    {projectWorkspace.supportsFileSystemAccess && (
+                      <button type="button" onClick={() => setShowCreateProjectDialog(true)}>
+                        ✨ 新規プロジェクトを作成
+                      </button>
+                    )}
                   </div>
                   <SampleGallery samples={SAMPLES} onOpen={openSample} disabled={loading} />
                 </div>
+              )}
+              {showCreateProjectDialog && (
+                <CreateProjectDialog
+                  onConfirm={onCreateProject}
+                  onCancel={() => setShowCreateProjectDialog(false)}
+                  isLoading={isCreatingProject}
+                />
               )}
               {!loading && loaded && !diagram?.layout && (
                 <p className="app__note">図を描画できるドキュメントが無い。</p>
