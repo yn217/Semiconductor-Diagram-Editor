@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "flowDirection": "left-to-right",
+  "rules": {
+    "PIPE-001": {"enabled": true, "severity": "error", "maxDeltaCycles": 0},
+    "PIPE-002": {"enabled": true, "severity": "error", "maxDeltaCycles": 0},
+    "PIPE-003": {"enabled": true, "severity": "error", "maxDeltaCycles": 0},
+    "PIPE-004": {"enabled": true, "severity": "error", "maxDeltaCycles": 0},
+    "PIPE-006": {"enabled": true, "severity": "warning"},
+    "PIPE-009": {"enabled": true, "severity": "warning"},
+    "ROUTE-003": {"enabled": true, "severity": "warning", "maxBendsPerNet": 3},
+    "ROUTE-004": {"enabled": true, "severity": "warning", "maxDetourRatio": 1.5},
+    "ROUTE-005": {"enabled": true, "severity": "warning", "minSegment": 6},
+    "ROUTE-006": {"enabled": true, "severity": "error"},
+    "PLACE-002": {"enabled": true, "severity": "warning", "minSpacing": 20},
+    "PLACE-003": {"enabled": true, "severity": "info", "maxAlignmentError": 4}
+  },
+  "pipeline": {
+    "unknownLatencyPolicy": "warn",
+    "strictJoinAlignment": true,
+    "compareAcrossCDC": false,
+    "autoInsertRegisters": false
+  }
+}
