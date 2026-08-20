@@ -1,0 +1,9 @@
+{
+  "$schema": "../../assets/schemas/project.schema.json",
+  "format": "semiconductor-diagram-project",
+  "version": "2.0",
+  "topModule": "style_demo",
+  "circuits": ["./style-cascade.circuit.json"],
+  "stylesheets": ["./style-cascade.css"],
+  "layout": "./style-cascade.layout.json"
+}

@@ -10,7 +10,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useDocumentStore } from '../state/documentStore';
 import { useUiPrefs } from '../state/uiPrefs';
 import { Splitter } from './Splitter';
-import { SAMPLE_PROJECT_PATH, sampleReader } from '../core/io/sampleReader';
+import { SAMPLES, sampleReader } from '../core/io/sampleReader';
 import { useProjectWorkspace } from './useProjectWorkspace';
 import { registerBuiltinSymbols } from '../core/symbols/defs';
 import { createPortProvider } from '../core/symbols/registry';
@@ -28,6 +28,7 @@ import { StatusBar } from './StatusBar';
 import { CatalogPage } from './CatalogPage';
 import { Ribbon } from './Ribbon';
 import { SidePanelTabs } from './SidePanelTabs';
+import { SampleGallery } from './SampleGallery';
 // Monaco は重い (bundle の大半を占める)。JSON パネルを開いたときだけ読み込む
 const JsonEditorPanel = lazy(() =>
   import('./JsonEditor').then((m) => ({ default: m.JsonEditorPanel })),
@@ -359,8 +360,15 @@ export function App() {
 
   useEffect(() => {
     setPortProvider(createPortProvider(resolveSymbolStyle(undefined)));
-    void open(SAMPLE_PROJECT_PATH, sampleReader);
-  }, [open, setPortProvider]);
+    // PRJ-001 (CHATGPT_CONVERSATION_PRODUCT_SPEC.md §6.1 / GAP_CLOSURE_IMPLEMENTATION_SPEC.md
+    // §11.1): 起動時に debug 用 Sample を自動選択しない。代わりに Welcome 画面
+    // (下の `!loaded && !loading` 分岐) から明示操作で開く。Sample data 自体は
+    // 削除しない (PRJ-005) — 開発用として `openSample()` から変わらず開ける。
+  }, [setPortProvider]);
+
+  const openSample = useCallback((projectPath: string) => {
+    void open(projectPath, sampleReader);
+  }, [open]);
 
   /** R7: Alt+G で dev-only debug overlay (keepout/port normal可視化) を切替。 */
   useEffect(() => {
@@ -772,7 +780,19 @@ export function App() {
           >
             <div className="workspace__canvas">
               {loading && <p className="app__note">読み込み中…</p>}
-              {!loading && !diagram?.layout && (
+              {!loading && !loaded && (
+                <div className="app__welcome">
+                  <h2>プロジェクトを開く</h2>
+                  <p className="app__note">起動時に Sample を自動で開くのをやめました。下から選んでください。</p>
+                  <div className="app__welcome-actions">
+                    <button type="button" onClick={onOpenProjectFolder}>
+                      📁 プロジェクトフォルダを開く
+                    </button>
+                  </div>
+                  <SampleGallery samples={SAMPLES} onOpen={openSample} disabled={loading} />
+                </div>
+              )}
+              {!loading && loaded && !diagram?.layout && (
                 <p className="app__note">図を描画できるドキュメントが無い。</p>
               )}
               {diagram?.layout && (

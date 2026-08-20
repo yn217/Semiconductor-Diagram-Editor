@@ -16,10 +16,11 @@ import {
   isUndoEnabled,
   waitForSymbol,
   clickSymbol,
+  openSampleProject,
 } from './helpers/common';
 
 test('B1: Drag symbol and verify undo', async ({ page }) => {
-  await page.goto('/');
+  await openSampleProject(page);
   await page.waitForLoadState('networkidle');
 
   // Wait for default sample to load and symbols to render.

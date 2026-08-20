@@ -1,0 +1,52 @@
+{
+  "$schema": "../../assets/schemas/circuit.schema.json",
+  "format": "semiconductor-circuit",
+  "version": "2.0",
+  "topModule": "style_demo",
+  "moduleDefinitions": [
+    {
+      "moduleName": "style_demo",
+      "displayName": "CSS Cascade Demo",
+      "ports": [],
+      "symbols": [
+        {
+          "id": "style-mux",
+          "type": "mux",
+          "variant": "selector",
+          "instanceName": "u_mux",
+          "properties": { "inputCount": 4, "inputLabels": ["0", "1", "2", "3"], "width": 32 }
+        },
+        {
+          "id": "style-ff",
+          "type": "ff",
+          "variant": "dff-reset",
+          "instanceName": "u_pipeline_ff",
+          "tags": ["pipeline"],
+          "properties": { "width": 32, "resetActiveLevel": "low" }
+        },
+        {
+          "id": "style-logic",
+          "type": "logic",
+          "variant": "and",
+          "instanceName": "u_custom_and",
+          "properties": { "inputCount": 2, "internalLabel": "ID Style" }
+        },
+        {
+          "id": "style-memory",
+          "type": "memory",
+          "variant": "sram1p",
+          "instanceName": "u_sram",
+          "properties": { "depth": 1024, "width": 32 }
+        },
+        {
+          "id": "style-sync",
+          "type": "cdc",
+          "variant": "synchronizer",
+          "instanceName": "u_sync",
+          "properties": { "stages": 2 }
+        }
+      ],
+      "nets": []
+    }
+  ]
+}

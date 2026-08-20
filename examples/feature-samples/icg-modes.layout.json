@@ -1,0 +1,11 @@
+{
+  "$schema": "../../assets/schemas/layout.schema.json",
+  "format": "semiconductor-layout",
+  "version": "2.0",
+  "id": "feature-icg-modes",
+  "symbols": {
+    "icg-compact": { "position": { "x": 120, "y": 180, "unit": "pt" } },
+    "icg-standard": { "position": { "x": 350, "y": 180, "unit": "pt" } },
+    "icg-detailed": { "position": { "x": 640, "y": 180, "unit": "pt" } }
+  }
+}

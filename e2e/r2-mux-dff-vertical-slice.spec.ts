@@ -18,7 +18,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { waitForSymbol, dragSymbol, getSymbolBoundingBox, undo, isUndoEnabled } from './helpers/common';
+import { waitForSymbol, dragSymbol, getSymbolBoundingBox, undo, isUndoEnabled, openSampleProject } from './helpers/common';
 
 interface Point {
   x: number;
@@ -53,7 +53,7 @@ declare global {
 
 test.describe('R2 Vertical Slice: MUX -> Net -> DFF', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await openSampleProject(page);
     await page.waitForLoadState('networkidle');
     await waitForSymbol(page);
 

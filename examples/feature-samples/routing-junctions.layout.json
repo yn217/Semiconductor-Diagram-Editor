@@ -1,0 +1,19 @@
+{
+  "$schema": "../../assets/schemas/layout.schema.json",
+  "format": "semiconductor-layout",
+  "version": "2.0",
+  "id": "feature-routing-junctions",
+  "symbols": {
+    "route-ff": { "position": { "x": 470, "y": 220, "unit": "pt" } }
+  },
+  "nets": {
+    "a_fanout": {
+      "routeMode": "manual-with-auto-endpoints",
+      "waypoints": [{ "x": 180, "y": 185 }, { "x": 180, "y": 305 }]
+    },
+    "clock": {
+      "routeMode": "manual-with-auto-endpoints",
+      "waypoints": [{ "x": 420, "y": 380 }, { "x": 430, "y": 310 }]
+    }
+  }
+}

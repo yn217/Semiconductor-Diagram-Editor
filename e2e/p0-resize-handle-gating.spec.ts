@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { openSampleProject } from './helpers/common';
 
 test('fixed symbols show 0 resize handles; Module shows handles', async ({ page }) => {
-  await page.goto('/');
+  await openSampleProject(page);
   await page.waitForLoadState('networkidle');
   await page.waitForSelector('g.node', { timeout: 5000 });
   await page.waitForTimeout(1000);

@@ -100,6 +100,11 @@ const KNOWN: Record<string, KnownState> = {
   'examples/feature-showcase/concept-prefix.project.json': { loads: true, errors: 0, warnings: 0 },
   'examples/feature-showcase/showcase-best-effort.project.json': { loads: true, errors: 1, warnings: 4 },
   'examples/feature-showcase/symbol-catalog.project.json': { loads: true, errors: 0, warnings: 0 },
+  // feature-samples: SampleGallery (Welcome画面, PRJ-001) から開く機能別サンプル。
+  'examples/feature-samples/style-cascade.project.json': { loads: true, errors: 0, warnings: 0 },
+  'examples/feature-samples/routing-junctions.project.json': { loads: true, errors: 0, warnings: 0 },
+  'examples/feature-samples/hierarchy.project.json': { loads: true, errors: 0, warnings: 0 },
+  'examples/feature-samples/icg-modes.project.json': { loads: true, errors: 0, warnings: 0 },
 };
 
 describe('examples/ 配下の全 project を自動列挙してロードする (未参照サンプルの再発防止)', () => {

@@ -22,7 +22,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['tests/unit/**/*.test.ts'],
+    include: ['tests/unit/**/*.test.{ts,tsx}'],
+    // Sample Readerがdiagram.cssを`?raw`で読み込み、実際のSSS本文まで検証する。
+    css: true,
     // MCP Write のテスト (mcpDraftStore/mcpProductionAcceptance/exampleCoverage) は
     // examples/ 配下の実ファイルへ実際に読み書きする。ファイル単位の並列実行だと
     // 別テストファイルの一時的な書き込みと衝突し、"Unexpected end of JSON input" のような

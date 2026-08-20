@@ -5,6 +5,23 @@
 import { Page, expect } from '@playwright/test';
 
 /**
+ * Navigate to the app and open the default "標準サンプル (soc_top)" project
+ * from the Welcome screen's Sample Gallery.
+ *
+ * PRJ-001 (CHATGPT_CONVERSATION_PRODUCT_SPEC.md §6.1 / GAP_CLOSURE_IMPLEMENTATION_SPEC.md
+ * §11.1): the app no longer auto-opens the Sample at startup — it shows a Welcome
+ * screen instead. E2E specs that need a loaded diagram must open it explicitly.
+ *
+ * The default sample isn't `featured`, so SampleGallery renders it inside the
+ * collapsed "既存サンプルを開く" <details> — expand that first.
+ */
+export async function openSampleProject(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.getByText('既存サンプルを開く').click();
+  await page.getByRole('button', { name: /標準サンプル \(soc_top\)/ }).click();
+}
+
+/**
  * Wait for symbols to be visible and rendered on the canvas.
  * Waits for at least one symbol node to appear.
  */

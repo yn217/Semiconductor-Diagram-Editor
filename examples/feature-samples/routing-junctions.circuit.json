@@ -1,0 +1,38 @@
+{
+  "$schema": "../../assets/schemas/circuit.schema.json",
+  "format": "semiconductor-circuit",
+  "version": "2.0",
+  "topModule": "routing_demo",
+  "moduleDefinitions": [
+    {
+      "moduleName": "routing_demo",
+      "displayName": "Routing and Junction Demo",
+      "ports": [
+        { "name": "a", "direction": "input", "width": 1, "role": "data", "side": "left" },
+        { "name": "clk", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "y", "direction": "output", "width": 1, "role": "data", "side": "right" }
+      ],
+      "symbols": [
+        { "id": "route-buf", "type": "logic", "variant": "buf", "instanceName": "u_buf" },
+        { "id": "route-and", "type": "logic", "variant": "and", "instanceName": "u_and", "properties": { "inputCount": 2 } },
+        { "id": "route-ff", "type": "ff", "variant": "dff", "instanceName": "u_ff", "properties": { "width": 1 } }
+      ],
+      "nets": [
+        {
+          "id": "route-a",
+          "name": "a_fanout",
+          "width": 1,
+          "role": "data",
+          "endpoints": ["$self.a", "u_buf.I0", "u_and.I0"],
+          "junctions": [
+            { "id": "route-junction-a", "mode": "absolute", "at": { "x": 190, "y": 205 } }
+          ]
+        },
+        { "id": "route-mid", "name": "buffered_a", "width": 1, "role": "data", "endpoints": ["u_buf.Y", "u_and.I1"] },
+        { "id": "route-d", "name": "next_value", "width": 1, "role": "data", "endpoints": ["u_and.Y", "u_ff.D"] },
+        { "id": "route-clk", "name": "clock", "width": 1, "role": "clock", "endpoints": ["$self.clk", "u_ff.CLK"] },
+        { "id": "route-q", "name": "result", "width": 1, "role": "data", "endpoints": ["u_ff.Q", "$self.y"] }
+      ]
+    }
+  ]
+}

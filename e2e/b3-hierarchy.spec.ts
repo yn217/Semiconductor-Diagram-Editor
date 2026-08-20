@@ -12,10 +12,11 @@ import {
   clickBackButton,
   clickForwardButton,
   getCurrentHierarchyIndicator,
+  openSampleProject,
 } from './helpers/common';
 
 test('B3: Hierarchy navigation with drill-down, parent, back/forward', async ({ page }) => {
-  await page.goto('/');
+  await openSampleProject(page);
   await page.waitForLoadState('networkidle');
 
   const canvasLocator = page.locator('.workspace__canvas');

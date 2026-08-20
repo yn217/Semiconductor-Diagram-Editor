@@ -10,10 +10,10 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { clickSymbol, clickCanvasBackground, getInspectorContainerBBox } from './helpers/common';
+import { clickSymbol, clickCanvasBackground, getInspectorContainerBBox, openSampleProject } from './helpers/common';
 
 test('B6: Inspector stability on selection toggle', async ({ page }) => {
-  await page.goto('/');
+  await openSampleProject(page);
   await page.waitForLoadState('networkidle');
 
   const canvasLocator = page.locator('.workspace__canvas');

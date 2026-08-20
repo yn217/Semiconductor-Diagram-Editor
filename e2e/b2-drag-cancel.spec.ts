@@ -7,10 +7,10 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { getSymbolBoundingBox, pressEscape, isUndoEnabled } from './helpers/common';
+import { getSymbolBoundingBox, pressEscape, isUndoEnabled, openSampleProject } from './helpers/common';
 
 test('B2: Drag cancel via Escape', async ({ page }) => {
-  await page.goto('/');
+  await openSampleProject(page);
   await page.waitForLoadState('networkidle');
 
   const symbolLocators = page.locator('g.node--symbol');

@@ -356,6 +356,8 @@ export interface DrawingJson {
   symbolOverrides?: Record<string, Record<string, unknown>>;
   /** Module Definition 名をキーにした上書き。 */
   moduleOverrides?: Record<string, Record<string, unknown>>;
+  /** Net 名をキーにした layout.json 由来の手動 Waypoint 上書き (load.ts が layout.json から集約する)。 */
+  layoutNetOverrides?: Record<string, { x: number; y: number }[]>;
   [k: string]: unknown;
 }
 

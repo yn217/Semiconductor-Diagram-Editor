@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { openSampleProject } from './helpers/common';
 
 test.describe('selection lifecycle (P0 fix verification)', () => {
   test('click-only: selection persists after mouseup, outline visible', async ({ page }) => {
-    await page.goto('/');
+    await openSampleProject(page);
     await page.waitForLoadState('networkidle');
     await page.waitForSelector('g.node', { timeout: 5000 });
     await page.waitForTimeout(1000);
@@ -29,7 +30,7 @@ test.describe('selection lifecycle (P0 fix verification)', () => {
   });
 
   test('click-then-drag-then-release: selection persists', async ({ page }) => {
-    await page.goto('/');
+    await openSampleProject(page);
     await page.waitForLoadState('networkidle');
     await page.waitForSelector('g.node', { timeout: 5000 });
     await page.waitForTimeout(1000);
@@ -53,7 +54,7 @@ test.describe('selection lifecycle (P0 fix verification)', () => {
   });
 
   test('ctrl+click toggles selection on and off', async ({ page }) => {
-    await page.goto('/');
+    await openSampleProject(page);
     await page.waitForLoadState('networkidle');
     await page.waitForSelector('g.node', { timeout: 5000 });
     await page.waitForTimeout(1000);
@@ -84,7 +85,7 @@ test.describe('selection lifecycle (P0 fix verification)', () => {
   });
 
   test('blank canvas click clears selection', async ({ page }) => {
-    await page.goto('/');
+    await openSampleProject(page);
     await page.waitForLoadState('networkidle');
     await page.waitForSelector('g.node', { timeout: 5000 });
     await page.waitForTimeout(1000);

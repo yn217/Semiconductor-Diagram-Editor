@@ -1,0 +1,14 @@
+{
+  "$schema": "../../assets/schemas/layout.schema.json",
+  "format": "semiconductor-layout",
+  "version": "2.0",
+  "id": "feature-hierarchy",
+  "modules": {
+    "hier-core": {
+      "presentation": "expanded"
+    },
+    "hier-regif": {
+      "presentation": "expanded"
+    }
+  }
+}

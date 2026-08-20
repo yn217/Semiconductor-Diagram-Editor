@@ -1,0 +1,39 @@
+/* 配線確認用: JSONのWaypointとJunctionを見やすくする。 */
+diagram {
+  background: #fffdf7;
+  grid-size: 10pt;
+}
+
+module {
+  fill: #fffbeb;
+  stroke: #92400e;
+  content-padding-top: 52pt;
+  content-padding-right: 56pt;
+  content-padding-bottom: 52pt;
+  content-padding-left: 72pt;
+}
+
+module-port {
+  shape: inset-tab;
+  attachment: inside-flush;
+  label-position: inside;
+  show-label: true;
+}
+
+symbol[type="logic"] {
+  fill: #fef3c7;
+  stroke: #78350f;
+}
+
+symbol[type="ff"] {
+  fill: #dbeafe;
+  stroke: #1e40af;
+}
+
+net[role="clock"] {
+  visibility: full;
+}
+
+junction {
+  diameter: 9pt;
+}
