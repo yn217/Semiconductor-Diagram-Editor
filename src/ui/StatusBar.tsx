@@ -12,6 +12,7 @@ export function StatusBar({
   selection,
   refined,
   stale,
+  interactionNotice,
 }: {
   loaded: LoadedProject;
   /** 配置まで含めた Issue。省略時は読み込み時のものを使う。 */
@@ -21,6 +22,8 @@ export function StatusBar({
   refined?: boolean;
   /** 直前の正常な図を表示しているか (§8)。 */
   stale?: boolean;
+  /** Drag中のDrop先・拒否理由など、Document履歴に入らない一時通知。 */
+  interactionNotice?: string;
 }) {
   const all = issues ?? loaded.issues;
   const errors = all.bySeverity('error').length;
@@ -44,6 +47,7 @@ export function StatusBar({
         <span className="status__item">選択 {selection.size}</span>
       )}
       {lastAction && <span className="status__item">{lastAction}</span>}
+      {interactionNotice && <span className="status__item">{interactionNotice}</span>}
       {all.summary().map((s) => (
         <span key={s} className="status__item">
           {s}

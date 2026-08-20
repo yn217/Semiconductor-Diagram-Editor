@@ -15,6 +15,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createNodeWorkspace } from '../../packages/mcp-server/src/nodeWorkspace';
+import { moveSymbolsToModule } from '../../src/interaction/hierarchyMove';
 import { useDocumentStore } from '../../src/state/documentStore';
 import { registerBuiltinSymbols } from '../../src/core/symbols/defs';
 import { createPortProvider } from '../../src/core/symbols/registry';
@@ -40,9 +41,16 @@ const CIRCUIT = `{
       "moduleName": "cpu_core",
       "ports": [{ "name": "CLK", "direction": "input", "width": 1, "role": "clock" }],
       "symbols": [
-        { "id": "ff-001", "type": "ff", "variant": "dffr", "instanceName": "u_pipe_ff", "properties": { "width": 32 } }
+        { "id": "ff-001", "type": "ff", "variant": "dffr", "instanceName": "u_pipe_ff", "properties": { "width": 32 } },
+        { "id": "ff-002", "type": "ff", "variant": "dffr", "instanceName": "u_spare_ff", "properties": { "width": 1 } }
       ],
       "nets": [{ "name": "clk", "endpoints": ["$self.CLK", "u_pipe_ff.CLK"] }]
+    },
+    {
+      "moduleName": "pipeline_stage",
+      "ports": [],
+      "symbols": [],
+      "nets": []
     }
   ]
 }`;
@@ -127,6 +135,30 @@ describe('documentStore: v2 ProjectWorkspace persistence (Production, 実 fs)', 
     // GUI の in-memory state ではなく、実ファイルを読み直して確認する
     const onDisk = await readFile(path.join(dir, 'style/diagram.css'), 'utf-8');
     expect(onDisk).toContain('#ff00ff');
+
+    await store().openWorkspace(ws, 'project.json');
+    const reopenedSymbols = store().loaded?.resolved.drawing.symbols as { fills?: Record<string, string> } | undefined;
+    expect(reopenedSymbols?.fills?.sequential).toBe('#ff00ff');
+  });
+
+  it('階層移動 → saveToDirectory → 再読込後も移動先Definitionを復元する', async () => {
+    const ws = createNodeWorkspace(dir);
+    await store().openWorkspace(ws, 'project.json');
+
+    await store().editCircuitAt('階層移動', (current) => {
+      const result = moveSymbolsToModule(current, ['ff-002'], 'pipeline_stage');
+      return result.ok ? result.circuit : current;
+    });
+    expect(store().loaded?.model.modules.get('pipeline_stage')?.symbols.map((symbol) => symbol.id)).toEqual(['ff-002']);
+
+    const result = await store().saveToDirectory();
+    expect(result.ok).toBe(true);
+    const onDisk = JSON.parse(await readFile(path.join(dir, 'circuit/cpu-core.json'), 'utf-8'));
+    expect(onDisk.moduleDefinitions.find((module: { moduleName: string }) => module.moduleName === 'pipeline_stage').symbols)
+      .toEqual([expect.objectContaining({ id: 'ff-002' })]);
+
+    await store().openWorkspace(ws, 'project.json');
+    expect(store().loaded?.model.modules.get('pipeline_stage')?.symbols.map((symbol) => symbol.id)).toEqual(['ff-002']);
   });
 
   it('S2: updateLayoutAt → saveToDirectory → layout.json に反映され、drawing.layoutConstraints (v1 destination) には書かれない', async () => {

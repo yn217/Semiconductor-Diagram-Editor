@@ -12,7 +12,7 @@ import type { LayoutNode } from '../core/layout/types';
 import type { UserOverridesJson, Rect } from '../core/model/types';
 import type { LoadedProject } from '../core/document/load';
 import type { DiagramResult } from './useDiagramLayout';
-import { HierarchyPanel } from './HierarchyPanel';
+import { HierarchyPanel, type HierarchyPanelProps } from './HierarchyPanel';
 import { Inspector } from './Inspector';
 import { CdcPanel } from './CdcPanel';
 import { ProblemsPanel } from './ProblemsPanel';
@@ -41,6 +41,11 @@ export interface SidePanelTabsProps {
   onResizeSymbol: (id: string, rect: Rect) => void;
   diagram: DiagramResult | undefined;
   selectAndReveal: (entityId: string) => void;
+  hierarchyDrag?: HierarchyPanelProps['hierarchyDrag'];
+  onHierarchyDragStart?: HierarchyPanelProps['onHierarchyDragStart'];
+  onHierarchyDragTarget?: HierarchyPanelProps['onHierarchyDragTarget'];
+  onHierarchyDrop?: HierarchyPanelProps['onHierarchyDrop'];
+  onHierarchyDragEnd?: HierarchyPanelProps['onHierarchyDragEnd'];
 }
 
 export function SidePanelTabs({
@@ -65,6 +70,11 @@ export function SidePanelTabs({
   onResizeSymbol,
   diagram,
   selectAndReveal,
+  hierarchyDrag,
+  onHierarchyDragStart,
+  onHierarchyDragTarget,
+  onHierarchyDrop,
+  onHierarchyDragEnd,
 }: SidePanelTabsProps) {
   const [activeTab, setActiveTab] = useState<TabId>('hierarchy');
 
@@ -118,6 +128,11 @@ export function SidePanelTabs({
             }
             selection={selection}
             onSelect={select}
+            hierarchyDrag={hierarchyDrag}
+            onHierarchyDragStart={onHierarchyDragStart}
+            onHierarchyDragTarget={onHierarchyDragTarget}
+            onHierarchyDrop={onHierarchyDrop}
+            onHierarchyDragEnd={onHierarchyDragEnd}
           />
         )}
 

@@ -27,6 +27,7 @@ import {
 import * as monaco from 'monaco-editor';
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
 import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker';
+import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker';
 
 import { SCHEMAS, type SchemaName } from '../core/schema/validate';
 import type { SourceRange } from '../core/io/sourceLocate';
@@ -34,7 +35,9 @@ import type { SourceRange } from '../core/io/sourceLocate';
 // Monaco の worker は自前で供給する。CDN からは読ませない
 (self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {
   getWorker(_workerId: string, label: string) {
-    return label === 'json' ? new jsonWorker() : new editorWorker();
+    if (label === 'json') return new jsonWorker();
+    if (label === 'css' || label === 'scss' || label === 'less') return new cssWorker();
+    return new editorWorker();
   },
 };
 
@@ -262,10 +265,12 @@ export interface JsonEditorPanelProps {
   onCursorEntity?: (entity: { key: EntityKey; value: string } | undefined) => void;
   cssParseErrors?: { line: number; message: string }[];
   onApplyCss?: (text: string) => Promise<void>;
+  /** Ribbonで選ばれたDocument種別。documentsの非同期追加後にも該当タブを開く。 */
+  activeKind?: SchemaName | 'diagram-css';
 }
 
 export const JsonEditorPanel = forwardRef<JsonEditorPanelHandle, JsonEditorPanelProps>(
-  function JsonEditorPanel({ documents, onChange, onCursorEntity, cssParseErrors, onApplyCss }, ref) {
+  function JsonEditorPanel({ documents, onChange, onCursorEntity, cssParseErrors, onApplyCss, activeKind }, ref) {
     const [active, setActive] = useState(0);
     const [cssApplying, setCssApplying] = useState(false);
     const current = documents[Math.min(active, documents.length - 1)];
@@ -313,6 +318,12 @@ export const JsonEditorPanel = forwardRef<JsonEditorPanelHandle, JsonEditorPanel
     useEffect(() => {
       tryFlushPending();
     }, [active, tryFlushPending]);
+
+    useEffect(() => {
+      if (!activeKind) return;
+      const index = documents.findIndex((document) => document.kind === activeKind);
+      if (index >= 0 && index !== active) setActive(index);
+    }, [active, activeKind, documents]);
 
     const handleApplyCss = useCallback(async () => {
       if (!onApplyCss || !current || current.kind !== 'diagram-css') return;

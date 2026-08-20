@@ -55,6 +55,16 @@ export interface HierarchyPanelProps {
   onPresentationChange: (symbolId: string, mode: ModulePresentationMode) => void;
   selection?: ReadonlySet<string>;
   onSelect?: (id: string, additive: boolean) => void;
+  hierarchyDrag?: {
+    ids: readonly string[];
+    targetModuleName?: string;
+    valid?: boolean;
+    message?: string;
+  };
+  onHierarchyDragStart?: (ids: readonly string[]) => void;
+  onHierarchyDragTarget?: (ids: readonly string[], targetModuleName: string, label: string) => void;
+  onHierarchyDrop?: (ids: readonly string[], targetModuleName: string) => void;
+  onHierarchyDragEnd?: () => void;
 }
 
 export function HierarchyPanel(props: HierarchyPanelProps) {
@@ -286,6 +296,14 @@ function ModuleNode({
   if (isCurrentRow) {
     labelClasses += ' is-current-hierarchy';
   }
+  const isDropTarget = props.hierarchyDrag?.targetModuleName === module.name;
+  if (isDropTarget) labelClasses += props.hierarchyDrag?.valid ? ' is-drop-target-valid' : ' is-drop-target-invalid';
+
+  const dragIds = instanceId && props.selection?.has(instanceId)
+    ? [...props.selection]
+    : instanceId
+      ? [instanceId]
+      : [];
 
   return (
     <div
@@ -293,7 +311,29 @@ function ModuleNode({
       style={{ marginLeft: depth === 0 ? 0 : 14 }}
       ref={isCurrentRow ? currentHierarchyRef : null}
     >
-      <div className={labelClasses}>
+      <div
+        className={labelClasses}
+        data-module-drop-target={module.name}
+        data-module-drop-label={instanceName ? `${instanceName} : ${module.name}` : module.name}
+        draggable={instanceId !== undefined}
+        onDragStart={instanceId ? (event) => startHierarchyDrag(event, dragIds, props) : undefined}
+        onDragEnd={instanceId ? props.onHierarchyDragEnd : undefined}
+        onDragOver={(event) => {
+          const ids = props.hierarchyDrag?.ids;
+          if (!ids || ids.length === 0) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = props.hierarchyDrag?.valid === false ? 'none' : 'move';
+          props.onHierarchyDragTarget?.(ids, module.name, instanceName ? `${instanceName} : ${module.name}` : module.name);
+        }}
+        onDrop={(event) => {
+          const ids = props.hierarchyDrag?.ids;
+          if (!ids || ids.length === 0) return;
+          event.preventDefault();
+          if (props.hierarchyDrag?.valid) props.onHierarchyDrop?.(ids, module.name);
+          props.onHierarchyDragEnd?.();
+        }}
+        title={isDropTarget ? props.hierarchyDrag?.message : undefined}
+      >
         <span className="tree__icon tree__icon--module" title="Module">
           ▭
         </span>
@@ -348,13 +388,40 @@ function SymbolNode({
   const expandable = child !== undefined && !symbol.placeholder && !seen.has(child.name);
   const showChildren = expandable && (mode === 'expanded' || mode === 'inline' || mode === 'expanded-depth');
   const selected = props.selection?.has(symbol.id) ?? false;
+  const dragIds = selected && props.selection ? [...props.selection] : [symbol.id];
+  const isDropTarget = child !== undefined && props.hierarchyDrag?.targetModuleName === child.name;
+  const symbolRowClasses = [
+    'tree__label',
+    isDropTarget ? (props.hierarchyDrag?.valid ? 'is-drop-target-valid' : 'is-drop-target-invalid') : '',
+  ].filter(Boolean).join(' ');
 
   // この symbol instance のパス
   const childInstancePath = `${parentInstancePath}/${symbol.instanceName}`;
 
   return (
     <div className="tree__node" style={{ marginLeft: 14 }}>
-      <div className="tree__label">
+      <div
+        className={symbolRowClasses}
+        draggable
+        onDragStart={(event) => startHierarchyDrag(event, dragIds, props)}
+        onDragEnd={props.onHierarchyDragEnd}
+        data-module-drop-target={child?.name}
+        data-module-drop-label={child ? `${symbol.instanceName} : ${child.name}` : undefined}
+        onDragOver={child ? (event) => {
+          const ids = props.hierarchyDrag?.ids;
+          if (!ids || ids.length === 0) return;
+          event.preventDefault();
+          props.onHierarchyDragTarget?.(ids, child.name, `${symbol.instanceName} : ${child.name}`);
+        } : undefined}
+        onDrop={child ? (event) => {
+          const ids = props.hierarchyDrag?.ids;
+          if (!ids || ids.length === 0) return;
+          event.preventDefault();
+          if (props.hierarchyDrag?.valid) props.onHierarchyDrop?.(ids, child.name);
+          props.onHierarchyDragEnd?.();
+        } : undefined}
+        title={isDropTarget ? props.hierarchyDrag?.message : undefined}
+      >
         <span className="tree__icon tree__icon--instance" title={expandable ? 'Module Instance' : 'Symbol'}>
           {expandable ? '▭' : '▪'}
         </span>
@@ -413,6 +480,17 @@ function SymbolNode({
       )}
     </div>
   );
+}
+
+function startHierarchyDrag(
+  event: React.DragEvent,
+  ids: readonly string[],
+  props: Pick<HierarchyPanelProps, 'onHierarchyDragStart'>,
+): void {
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('application/x-cad-symbol-ids', JSON.stringify(ids));
+  event.dataTransfer.setData('text/plain', ids.join(','));
+  props.onHierarchyDragStart?.(ids);
 }
 
 function placeholderLabel(kind: string): string {

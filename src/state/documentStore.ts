@@ -76,6 +76,15 @@ function stylePathOf(projectPath: string, project: ProjectJson | undefined): str
   return joinPath(dirnameOf(projectPath), String(sheets[sheets.length - 1]));
 }
 
+function circuitPathsOf(projectPath: string, project: ProjectJson | undefined): string[] {
+  const circuits = project?.circuits;
+  if (!Array.isArray(circuits)) return [];
+  const base = dirnameOf(projectPath);
+  return circuits
+    .filter((path): path is string => typeof path === 'string' && path.length > 0)
+    .map((path) => joinPath(base, path));
+}
+
 /**
  * 編集可能なレイヤ一式。project は読み込み元の情報で、編集対象ではない。
  *
@@ -187,6 +196,17 @@ export interface DocumentState {
 
   /** circuit レイヤの編集 (rename、JSON エディタ)。 */
   editCircuit: (label: string, mutate: (current: CircuitJson) => CircuitJson) => void;
+
+  /**
+   * v2 の circuit source file まで含めて編集する。
+   * Module Definition の所有変更など、Project Folderへ保存して再読込できる必要がある
+   * Transactionはこちらを使う。複数 circuit file に跨る変更も Undo 1回にまとめる。
+   */
+  editCircuitAt: (
+    label: string,
+    mutate: (current: CircuitJson) => CircuitJson,
+    layoutOps?: readonly LayoutMutationOp[],
+  ) => Promise<void>;
 
   /** drawing-defaults レイヤの編集 (JSON エディタ)。 */
   editDrawing: (label: string, mutate: (current: DrawingJson) => DrawingJson) => void;
@@ -364,6 +384,72 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     });
   },
 
+  editCircuitAt: async (label, mutate, layoutOps = []) => {
+    const state = get();
+    const { layers, transient, portProvider, history, fileOverlay, projectPath, baseRead } = state;
+    const current = (layers.circuit ?? {}) as CircuitJson;
+    const nextCircuit = mutate(current);
+
+    const paths = state.isV2 && projectPath ? circuitPathsOf(projectPath, layers.project) : [];
+    if (paths.length === 0 || !baseRead || !projectPath) {
+      const before = snapshot(layers, fileOverlay);
+      const nextLayers = { ...layers, circuit: nextCircuit };
+      set({
+        layers: nextLayers,
+        loaded: rebuild(nextLayers, transient, portProvider),
+        history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay) }),
+        lastAction: label,
+      });
+      return;
+    }
+
+    const nextDefinitions = new Map(nextCircuit.moduleDefinitions.map((d) => [d.moduleName, d]));
+    const read = overlayReader(baseRead, fileOverlay);
+    const nextOverlay = { ...fileOverlay };
+    let changedFiles = 0;
+
+    for (const path of paths) {
+      const text = await read(path).catch(() => undefined);
+      if (text === undefined) continue;
+      const parsed = parseTolerant<CircuitJson>(text);
+      if (!parsed.ok || !Array.isArray(parsed.value.moduleDefinitions)) continue;
+      let changed = false;
+      const moduleDefinitions = parsed.value.moduleDefinitions.map((definition) => {
+        const replacement = nextDefinitions.get(definition.moduleName);
+        if (!replacement || JSON.stringify(replacement) === JSON.stringify(definition)) return definition;
+        changed = true;
+        return replacement;
+      });
+      if (!changed) continue;
+      nextOverlay[path] = `${JSON.stringify({ ...parsed.value, moduleDefinitions }, null, 2)}\n`;
+      changedFiles++;
+    }
+
+    if (layoutOps.length > 0 && state.layoutFilePath) {
+      const layoutText = await overlayReader(baseRead, nextOverlay)(state.layoutFilePath).catch(() => '{}');
+      const parsedLayout = parseTolerant<Record<string, unknown>>(layoutText);
+      const nextLayout = updateLayout(parsedLayout.ok ? parsedLayout.value : {}, layoutOps);
+      nextOverlay[state.layoutFilePath] = `${JSON.stringify(nextLayout, null, 2)}\n`;
+      changedFiles++;
+    }
+
+    if (changedFiles === 0) {
+      set({ lastAction: `${label}: 編集対象の circuit source file が見つかりません` });
+      return;
+    }
+
+    await rebuildFromOverlay(get, set, {
+      label,
+      nextOverlay,
+      layers,
+      transient,
+      portProvider,
+      history,
+      projectPath,
+      baseRead,
+    });
+  },
+
   editDrawing: (label, mutate) => {
     const { layers, transient, portProvider, history, fileOverlay } = get();
     const before = snapshot(layers, fileOverlay);
@@ -381,10 +467,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
 
   updateStyleAt: async (label, ops) => {
-    const { isV2: v2, styleFilePath, workspace, baseRead, fileOverlay, layers, transient, portProvider, history, projectPath } =
+    const { isV2: v2, styleFilePath, baseRead, fileOverlay, layers, transient, portProvider, history, projectPath } =
       get();
-    if (!v2 || !styleFilePath || !workspace || !baseRead || !projectPath) {
-      set({ lastAction: `${label}: v2 project folder が開かれていないため適用できない` });
+    if (!v2 || !styleFilePath || !baseRead || !projectPath) {
+      set({ lastAction: `${label}: 編集可能なv2 stylesheetがありません` });
       return;
     }
 
@@ -410,10 +496,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
 
   updateLayoutAt: async (label, ops) => {
-    const { isV2: v2, layoutFilePath, workspace, baseRead, fileOverlay, layers, transient, portProvider, history, projectPath } =
+    const { isV2: v2, layoutFilePath, baseRead, fileOverlay, layers, transient, portProvider, history, projectPath } =
       get();
-    if (!v2 || !layoutFilePath || !workspace || !baseRead || !projectPath) {
-      set({ lastAction: `${label}: v2 project folder が開かれていないため適用できない` });
+    if (!v2 || !layoutFilePath || !baseRead || !projectPath) {
+      set({ lastAction: `${label}: 編集可能なv2 layoutがありません` });
       return;
     }
 
@@ -490,13 +576,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
 
   undo: async () => {
-    const { history, layers, transient, portProvider, baseRead, projectPath, workspace } = get();
+    const { history, layers, transient, portProvider, baseRead, projectPath } = get();
     const result = undoHistory(history);
     if (!result) return;
 
     const nextLayers = { ...layers, ...result.layers };
     const nextOverlay = result.layers.fileOverlay;
-    if (workspace && baseRead && projectPath) {
+    if (get().isV2 && baseRead && projectPath) {
       await rebuildFromOverlay(get, set, {
         label: `元に戻す: ${result.label}`,
         nextOverlay,
@@ -519,13 +605,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
 
   redo: async () => {
-    const { history, layers, transient, portProvider, baseRead, projectPath, workspace } = get();
+    const { history, layers, transient, portProvider, baseRead, projectPath } = get();
     const result = redoHistory(history);
     if (!result) return;
 
     const nextLayers = { ...layers, ...result.layers };
     const nextOverlay = result.layers.fileOverlay;
-    if (workspace && baseRead && projectPath) {
+    if (get().isV2 && baseRead && projectPath) {
       await rebuildFromOverlay(get, set, {
         label: `やり直す: ${result.label}`,
         nextOverlay,

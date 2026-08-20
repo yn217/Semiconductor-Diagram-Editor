@@ -827,6 +827,35 @@ body {
   stroke-dasharray: 3 2;
 }
 
+.canvas__hierarchy-drop {
+  pointer-events: none;
+}
+
+.canvas__hierarchy-drop rect {
+  fill: rgba(23, 92, 211, 0.1);
+  stroke: #175cd3;
+  stroke-width: 2;
+  stroke-dasharray: 7 3;
+}
+
+.canvas__hierarchy-drop text {
+  fill: #175cd3;
+  font-size: 11px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3px;
+}
+
+.canvas__hierarchy-drop.is-invalid rect {
+  fill: rgba(192, 57, 43, 0.1);
+  stroke: #c0392b;
+}
+
+.canvas__hierarchy-drop.is-invalid text {
+  fill: #c0392b;
+}
+
 .node__handle {
   fill: #ffffff;
   stroke: #175cd3;
@@ -1190,6 +1219,28 @@ body {
 .tree__label.is-current-hierarchy.is-selected {
   background: #cfe8fc;
   border-left: 3px solid var(--info);
+}
+
+.tree__label[draggable='true'] {
+  cursor: grab;
+}
+
+.tree__label[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.tree__label.is-drop-target-valid {
+  background: #dbeafe;
+  outline: 2px solid #175cd3;
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
+.tree__label.is-drop-target-invalid {
+  background: #fee2e2;
+  outline: 2px solid #c0392b;
+  outline-offset: -2px;
+  border-radius: 3px;
 }
 
 /* --- リボン UI --- */
@@ -1674,4 +1725,35 @@ body {
 
 .create-project-dialog__confirm:hover:not(:disabled) {
   background: #1450c0;
+}
+
+@media (max-width: 1400px) {
+  .ribbon {
+    padding-inline: 3px;
+  }
+
+  .ribbon-group {
+    padding-inline: 4px;
+  }
+
+  .ribbon-row {
+    gap: 1px;
+  }
+
+  .ribbon-btn--icon {
+    width: 42px;
+  }
+
+  .ribbon-btn--tiny {
+    width: 56px;
+  }
+
+  .ribbon-btn--small {
+    min-width: 54px;
+  }
+
+  .ribbon-btn__label {
+    max-width: 42px;
+    font-size: 9px;
+  }
 }

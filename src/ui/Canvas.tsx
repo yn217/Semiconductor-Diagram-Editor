@@ -31,7 +31,17 @@ export function Canvas({
   onSelect,
   children,
 }: CanvasProps) {
-  const { viewport: v, handlers, tool, areaPreview, marqueePreview, snapGuides, dragPreview, resizeHandles } = interaction;
+  const {
+    viewport: v,
+    handlers,
+    tool,
+    areaPreview,
+    marqueePreview,
+    snapGuides,
+    dragPreview,
+    resizeHandles,
+    hierarchyDropPreview,
+  } = interaction;
 
   return (
     <svg
@@ -65,9 +75,26 @@ export function Canvas({
       {resizeHandles && <ResizeHandles handles={resizeHandles} viewport={v} />}
       {areaPreview && <AreaPreview rect={areaPreview} />}
       {marqueePreview && <MarqueePreview rect={marqueePreview} />}
+      {hierarchyDropPreview?.rect && <HierarchyDropPreview feedback={hierarchyDropPreview} />}
 
       {children}
     </svg>
+  );
+}
+
+function HierarchyDropPreview({ feedback }: { feedback: NonNullable<CanvasInteraction['hierarchyDropPreview']> }) {
+  const rect = feedback.rect!;
+  return (
+    <g className={`canvas__hierarchy-drop ${feedback.valid ? 'is-valid' : 'is-invalid'}`}>
+      <rect
+        x={rect.x}
+        y={rect.y}
+        width={rect.w}
+        height={rect.h}
+        vectorEffect="non-scaling-stroke"
+      />
+      <text x={rect.x + 8} y={rect.y + 18}>{feedback.valid ? `Move to ${feedback.label}` : feedback.message}</text>
+    </g>
   );
 }
 

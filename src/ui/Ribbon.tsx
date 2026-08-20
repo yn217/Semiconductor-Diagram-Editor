@@ -27,6 +27,8 @@ import { allDefs } from '../core/symbols/registry';
 export function Ribbon({
   tool,
   setTool,
+  zoomIn,
+  zoomOut,
   fitAll,
   undo,
   redo,
@@ -59,6 +61,8 @@ export function Ribbon({
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
   fitAll: () => void;
   undo: () => void;
   redo: () => void;
@@ -223,6 +227,26 @@ export function Ribbon({
                   >
                     <span className="ribbon-btn__icon">✋</span>
                     <span className="ribbon-btn__label">Hand</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ribbon-btn ribbon-btn--icon"
+                    onClick={zoomIn}
+                    title={`拡大${hint('view.zoomIn')}`}
+                    aria-label="Zoom In"
+                  >
+                    <span className="ribbon-btn__icon">＋</span>
+                    <span className="ribbon-btn__label">拡大</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ribbon-btn ribbon-btn--icon"
+                    onClick={zoomOut}
+                    title={`縮小${hint('view.zoomOut')}`}
+                    aria-label="Zoom Out"
+                  >
+                    <span className="ribbon-btn__icon">－</span>
+                    <span className="ribbon-btn__label">縮小</span>
                   </button>
                   <button
                     type="button"

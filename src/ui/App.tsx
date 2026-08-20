@@ -15,7 +15,7 @@ import { useProjectWorkspace } from './useProjectWorkspace';
 import { registerBuiltinSymbols } from '../core/symbols/defs';
 import { createPortProvider } from '../core/symbols/registry';
 import { resolveSymbolStyle } from '../core/symbols/style';
-import { useCanvasInteraction } from '../interaction/useCanvasInteraction';
+import { useCanvasInteraction, type HierarchyDropTarget } from '../interaction/useCanvasInteraction';
 import { isTextEntryTarget } from '../interaction/bindings';
 import { positionConstraint, sizeConstraint, upsertConstraint } from '../interaction/symbolEdits';
 import type { DetailLevel, Rect } from '../core/model/types';
@@ -47,6 +47,7 @@ import { getRoutingCoverage, getRoutingApplicationRate } from '../core/routing/o
 import { DebugOverlay } from '../render/DebugOverlay';
 import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
 import { addJunctionMutator, moveJunctionMutator } from '../interaction/junctionEdit';
+import { moveSymbolsToModule, validateHierarchyMove } from '../interaction/hierarchyMove';
 import '../types/debug';
 
 registerBuiltinSymbols();
@@ -63,6 +64,13 @@ const EMPTY_FLAT: readonly LayoutNode[] = [];
 export function App() {
   const [route, setRoute] = useState<Route>(currentRoute);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  const [hierarchyDrag, setHierarchyDrag] = useState<{
+    ids: readonly string[];
+    targetModuleName?: string;
+    valid?: boolean;
+    message?: string;
+  }>({ ids: [] });
+  const [hierarchyNotice, setHierarchyNotice] = useState<string | undefined>(undefined);
   /** R7: dev-only debug overlay (keepout/port normal可視化)。Alt+G で切替。 */
   const [showDebugOverlay, setShowDebugOverlay] = useState(false);
   /** PRJ-1: 新規プロジェクト作成ダイアログの表示状態 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §11.3)。 */
@@ -123,7 +131,7 @@ export function App() {
 
   const [presentationOverrides, setPresentationOverrides] = useState<Record<string, string>>({});
   const editorMode = useUiPrefs((s) => s.editorMode);
-  const toggleEditorMode = useUiPrefs((s) => s.toggleEditorMode);
+  const setEditorMode = useUiPrefs((s) => s.setEditorMode);
   const showSidePanel = useUiPrefs((s) => s.showSidePanel);
   const toggleShowSidePanel = useUiPrefs((s) => s.toggleShowSidePanel);
   const jsonPanelWidth = useUiPrefs((s) => s.jsonPanelWidth);
@@ -134,6 +142,10 @@ export function App() {
   const resetSidePanelWidth = useUiPrefs((s) => s.resetSidePanelWidth);
   /** Tab で一時的に両パネルを隠しているか。表示状態そのものは変えずに上書きする。 */
   const [panelsHiddenByTab, setPanelsHiddenByTab] = useState(false);
+  const openEditorMode = useCallback((mode: 'json' | 'css') => {
+    setPanelsHiddenByTab(false);
+    setEditorMode(mode);
+  }, [setEditorMode]);
   /** 図形 ⇄ JSON ナビゲーション。ツールバーと設定の両方から切り替えられる。 */
   const [sourceNavEnabled, setSourceNavEnabled] = useState(true);
   const [navNotice, setNavNotice] = useState<string | undefined>(undefined);
@@ -153,6 +165,7 @@ export function App() {
   const history = useDocumentStore((s) => s.history);
   const layers = useDocumentStore((s) => s.layers);
   const editCircuit = useDocumentStore((s) => s.editCircuit);
+  const editCircuitAt = useDocumentStore((s) => s.editCircuitAt);
   const editDrawing = useDocumentStore((s) => s.editDrawing);
   const edit = useDocumentStore((s) => s.edit);
   const updateLayoutAt = useDocumentStore((s) => s.updateLayoutAt);
@@ -391,6 +404,79 @@ export function App() {
     [edit, isV2, layoutFilePath, updateLayoutAt],
   );
 
+  const validateHierarchyTarget = useCallback(
+    (ids: readonly string[], targetModuleName: string): { valid: boolean; message: string; ignore?: boolean } => {
+      if (!layers.circuit) return { valid: false, message: '回路Documentがありません' };
+      const result = validateHierarchyMove(layers.circuit as CircuitJson, ids, targetModuleName);
+      return result.ok
+        ? {
+            valid: true,
+            message: `Move ${ids.length} symbol${ids.length === 1 ? '' : 's'} to Definition ${targetModuleName}`,
+          }
+        : {
+            valid: false,
+            message: `Cannot move to ${targetModuleName}: ${result.error.message}`,
+            ...(result.error.code === 'same-module' ? { ignore: true } : {}),
+          };
+    },
+    [layers.circuit],
+  );
+
+  const resolveHierarchyDropTarget = useCallback((clientX: number, clientY: number): HierarchyDropTarget | undefined => {
+    const element = document.elementFromPoint(clientX, clientY);
+    const row = element?.closest<HTMLElement>('[data-module-drop-target]');
+    const targetModuleName = row?.dataset['moduleDropTarget'];
+    if (!row || !targetModuleName) return undefined;
+    return {
+      targetModuleName,
+      label: row.dataset['moduleDropLabel'] ?? targetModuleName,
+    };
+  }, []);
+
+  const updateHierarchyDragTarget = useCallback(
+    (ids: readonly string[], targetModuleName: string) => {
+      const validation = validateHierarchyTarget(ids, targetModuleName);
+      setHierarchyDrag({ ids: [...ids], targetModuleName, valid: validation.valid, message: validation.message });
+      setHierarchyNotice(validation.message);
+    },
+    [validateHierarchyTarget],
+  );
+
+  const finishHierarchyDrag = useCallback(() => {
+    setHierarchyDrag({ ids: [] });
+  }, []);
+
+  const commitHierarchyMove = useCallback(
+    (ids: readonly string[], targetModuleName: string, positions?: readonly { id: string; x: number; y: number }[]) => {
+      if (!layers.circuit) return;
+      const result = moveSymbolsToModule(layers.circuit as CircuitJson, ids, targetModuleName);
+      if (!result.ok) {
+        const message = `Cannot move to ${targetModuleName}: ${result.error.message}`;
+        setHierarchyNotice(message);
+        setHierarchyDrag({ ids: [...ids], targetModuleName, valid: false, message });
+        return;
+      }
+      const movedIds = [...result.plan.symbolIds];
+      void editCircuitAt(
+        `階層移動: ${movedIds.length}件 → ${targetModuleName} Definition`,
+        (current) => {
+          const latest = moveSymbolsToModule(current, movedIds, targetModuleName);
+          return latest.ok ? latest.circuit : current;
+        },
+        positions?.map((position) => ({
+          op: 'move' as const,
+          entityId: position.id,
+          x: position.x,
+          y: position.y,
+        })),
+      );
+      setSelection(new Set(movedIds));
+      setHierarchyNotice(`Moved ${movedIds.length} symbol${movedIds.length === 1 ? '' : 's'} to Definition ${targetModuleName}`);
+      finishHierarchyDrag();
+    },
+    [editCircuitAt, finishHierarchyDrag, layers.circuit],
+  );
+
   const interaction = useCanvasInteraction({
     profile: loaded?.resolved.drawing.inputProfile,
     contentRect,
@@ -407,6 +493,22 @@ export function App() {
     onAddJunction,
     junctionTargets,
     onMoveJunction,
+    resolveHierarchyDropTarget,
+    validateHierarchyDrop: validateHierarchyTarget,
+    onHierarchyDrop: commitHierarchyMove,
+    onHierarchyDragFeedback: (feedback, ids) => {
+      if (!feedback) {
+        finishHierarchyDrag();
+        return;
+      }
+      setHierarchyDrag({
+        ids: [...ids],
+        targetModuleName: feedback.targetModuleName,
+        valid: feedback.valid,
+        message: feedback.message,
+      });
+      setHierarchyNotice(feedback.message);
+    },
   });
 
   useEffect(() => {
@@ -574,36 +676,40 @@ export function App() {
           label: 'diagram.css',
           text: cssText,
           language: 'css',
-          readOnly: projectWorkspace.isFolderBacked ? false : true,
+          readOnly: false,
         });
       }
 
       return docs;
     },
-    [layers, isV2, styleFilePath, cssText, projectWorkspace.isFolderBacked],
+    [layers, isV2, styleFilePath, cssText],
   );
 
   // CSS エディタを開いたときにファイル内容を読み込む
   useEffect(() => {
     if (editorMode !== 'css') return;
-    if (!isV2 || !styleFilePath || !projectWorkspace.isFolderBacked) return;
+    if (!isV2 || !styleFilePath) return;
 
     const load = async () => {
-      // Access the workspace from documentStore
-      const workspace = useDocumentStore.getState().workspace;
-      if (!workspace) {
+      const state = useDocumentStore.getState();
+      const overlayText = state.fileOverlay[styleFilePath];
+      if (overlayText !== undefined) {
+        setCssText(overlayText);
+        return;
+      }
+      if (!state.baseRead) {
         setCssText('');
         return;
       }
       try {
-        const text = await workspace.readText(styleFilePath);
+        const text = await state.baseRead(styleFilePath);
         setCssText(text);
       } catch {
         setCssText('');
       }
     };
     void load();
-  }, [editorMode, isV2, styleFilePath, projectWorkspace.isFolderBacked]);
+  }, [editorMode, isV2, styleFilePath]);
 
   // CSS エディタのコミット値をファイルオーバーレイから同期する (JsonEditor と同じパターン)
   // Undo/Redo 時にエディタを最新状態に保つ
@@ -817,13 +923,15 @@ export function App() {
           <Ribbon
             tool={interaction.tool}
             setTool={interaction.setTool}
+            zoomIn={interaction.zoomIn}
+            zoomOut={interaction.zoomOut}
             fitAll={interaction.fitAll}
             undo={undo}
             redo={redo}
             history={history}
             profile={loaded?.resolved.drawing.inputProfile}
             editorMode={editorMode}
-            toggleEditorMode={toggleEditorMode}
+            toggleEditorMode={openEditorMode}
             canShowCss={isV2 && styleFilePath !== undefined}
             showSidePanel={showSidePanel}
             toggleSidePanel={toggleShowSidePanel}
@@ -944,6 +1052,7 @@ export function App() {
                   <JsonEditorPanel
                     ref={jsonPanelRef}
                     documents={jsonDocuments}
+                    activeKind={editorMode === 'css' ? 'diagram-css' : 'circuit'}
                     onChange={applyJson}
                     onCursorEntity={editorMode === 'json' ? jumpFromJson : undefined}
                     cssParseErrors={editorMode === 'css' ? cssParseErrors : undefined}
@@ -999,6 +1108,16 @@ export function App() {
               onResizeSymbol={onResizeSymbol}
               diagram={diagram}
               selectAndReveal={selectAndReveal}
+              hierarchyDrag={hierarchyDrag}
+              onHierarchyDragStart={(ids) => {
+                setHierarchyDrag({ ids: [...ids] });
+                setHierarchyNotice(`Move ${ids.length} symbol${ids.length === 1 ? '' : 's'}: choose a Module Definition`);
+              }}
+              onHierarchyDragTarget={(ids, targetModuleName) => {
+                updateHierarchyDragTarget(ids, targetModuleName);
+              }}
+              onHierarchyDrop={commitHierarchyMove}
+              onHierarchyDragEnd={finishHierarchyDrag}
             />
             )}
           </div>
@@ -1010,6 +1129,7 @@ export function App() {
               selection={selection}
               refined={diagram.refined}
               stale={diagram.stale}
+              interactionNotice={hierarchyNotice}
             />
           )}
         </>

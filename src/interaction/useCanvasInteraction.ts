@@ -106,6 +106,33 @@ export interface InteractionOptions {
   junctionTargets?: readonly { moduleName: string; netName: string; junctionId: string; at: Point }[];
   /** Junction ドラッグ移動の確定値 (絶対座標)。 */
   onMoveJunction?: (moduleName: string, netName: string, junctionId: string, at: Point) => void;
+  /** Canvas外のHierarchy Tree行をclient座標から解決する。 */
+  resolveHierarchyDropTarget?: (clientX: number, clientY: number) => HierarchyDropTarget | undefined;
+  /** Definition所有変更としてDrop可能かをDocument Modelで検証する。 */
+  validateHierarchyDrop?: (
+    ids: readonly string[],
+    targetModuleName: string,
+  ) => { valid: boolean; message: string; ignore?: boolean };
+  /** MouseUp時に一度だけ階層移動Transactionを確定する。 */
+  onHierarchyDrop?: (
+    ids: readonly string[],
+    targetModuleName: string,
+    positions?: readonly { id: string; x: number; y: number }[],
+  ) => void;
+  /** Canvas→Treeの共有Highlight/Status表示。 */
+  onHierarchyDragFeedback?: (feedback: HierarchyDropFeedback | undefined, ids: readonly string[]) => void;
+}
+
+export interface HierarchyDropTarget {
+  targetModuleName: string;
+  label: string;
+  targetNodeId?: string;
+  rect?: Rect;
+}
+
+export interface HierarchyDropFeedback extends HierarchyDropTarget {
+  valid: boolean;
+  message: string;
 }
 
 export interface DragPreview {
@@ -132,6 +159,10 @@ export interface CanvasInteraction {
     onClickCapture: (e: React.MouseEvent) => void;
   };
   fitAll: () => void;
+  /** 現在のViewport中心を基準に1段階拡大する。Document/Undoは変更しない。 */
+  zoomIn: () => void;
+  /** 現在のViewport中心を基準に1段階縮小する。Document/Undoは変更しない。 */
+  zoomOut: () => void;
   /** 指定矩形が確実に見えるようにする。倍率は必要なときだけ緩める。 */
   revealRect: (rect: Rect) => void;
   setTool: (t: Tool) => void;
@@ -143,6 +174,8 @@ export interface CanvasInteraction {
   snapGuides: SnapGuides | undefined;
   /** ドラッグ移動中のシンボル位置プレビュー。視覚的フィードバック用 (ドキュメント変更なし)。 */
   dragPreview: DragPreview | undefined;
+  /** Canvas上のExpanded Module FrameへのDrop feedback。 */
+  hierarchyDropPreview: HierarchyDropFeedback | undefined;
   /** 選択中かつ単一選択のときだけ非 undefined。8 Handle の位置。 */
   resizeHandles: { id: HandleId; rect: Rect }[] | undefined;
   /** ツールバー表示用の倍率 (%)。Canvas 要素がまだ measure されていなければ undefined。 */
@@ -166,6 +199,7 @@ type DragState =
       /** 現在の確定した dx/dy (snap 適用済み)。finishDrag で使う。 */
       currentDx?: number;
       currentDy?: number;
+      hierarchyTarget?: HierarchyDropFeedback;
       /**
        * Ctrl/Shift+クリックで「既に選択済みの Symbol」を押した場合の対象 id。
        * pointerdown 時点では選択解除するか (トグル OFF) 未確定 (これから
@@ -191,6 +225,8 @@ type DragState =
       kind: 'marquee';
       pointerId: number;
       startModel: { x: number; y: number };
+      startClientX: number;
+      startClientY: number;
       rect: Rect;
       movedEnough: boolean;
     }
@@ -230,6 +266,10 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     onAddJunction,
     junctionTargets,
     onMoveJunction,
+    resolveHierarchyDropTarget,
+    validateHierarchyDrop,
+    onHierarchyDrop,
+    onHierarchyDragFeedback,
   } = options;
 
   const profile = useMemo(() => buildProfile(profileJson), [profileJson]);
@@ -246,6 +286,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
   const [marqueePreview, setMarqueePreview] = useState<Rect | undefined>(undefined);
   const [snapGuides, setSnapGuides] = useState<SnapGuides | undefined>(undefined);
   const [dragPreview, setDragPreview] = useState<DragPreview | undefined>(undefined);
+  const [hierarchyDropPreview, setHierarchyDropPreview] = useState<HierarchyDropFeedback | undefined>(undefined);
 
   /** ドラッグ中の状態。再描画を誘発したくないので ref に置く (state ではなく)。 */
   const drag = useRef<DragState | undefined>(undefined);
@@ -269,6 +310,9 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
   const fitAll = useCallback(() => {
     setViewport(fitTo(contentRect, viewSize()));
   }, [contentRect, viewSize]);
+
+  const zoomInStep = useCallback(() => setViewport((v) => zoomIn(v)), []);
+  const zoomOutStep = useCallback(() => setViewport((v) => zoomOut(v)), []);
 
   // 図が差し替わったら全体表示に戻す。
   // ただし初回マウント直後は Canvas 要素がまだ 0 サイズのことがあり、
@@ -365,11 +409,12 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
           setTool('zoom-area');
           return true;
         case 'tool.cancel':
-          // Esc は選択ツールへ戻し、選択も解除する。
-          // 進行中のドラッグがあれば Document/Undo を変更せずに打ち切る
+          // Tool操作中のEscは選択を維持したままSelectへ戻る。
+          // Select中のEscだけは従来どおり選択解除する。
+          // 進行中のドラッグはDocument/Undoを変更せずに打ち切る。
           cancelDrag();
+          if (tool === 'select') clearSelection();
           setTool('select');
-          clearSelection();
           return true;
         case 'edit.undo':
           undo();
@@ -382,7 +427,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     },
-    [clearSelection, contentRect, fitAll, redo, selectionRects, undo, viewSize],
+    [clearSelection, contentRect, fitAll, redo, selectionRects, tool, undo, viewSize],
   );
 
   /** ドラッグを確定させずに破棄する。Esc / 右クリック共通。Document/Undo は一切変更しない。 */
@@ -393,6 +438,8 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     setMarqueePreview(undefined);
     setSnapGuides(undefined);
     setDragPreview(undefined);
+    setHierarchyDropPreview(undefined);
+    onHierarchyDragFeedback?.(undefined, []);
     if (d) {
       try {
         elementRef.current?.releasePointerCapture(d.pointerId);
@@ -400,7 +447,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         // capture していなければ例外になるが無視してよい
       }
     }
-  }, []);
+  }, [onHierarchyDragFeedback]);
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -453,11 +500,36 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     // 後ろ (= 描画順で手前) を優先する
     for (let i = list.length - 1; i >= 0; i--) {
       const n = list[i]!;
+      // Synthetic Top ModuleはCanvas全体を覆うため、通常選択対象にすると
+      // Frame内の空白Dragをすべて奪ってMarqueeを開始できない。
+      // Top Module自体は階層移動/座標移動の対象外でもある。
+      if (n.id.startsWith('$module:')) continue;
       const r = n.rect;
       if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return n;
     }
     return undefined;
   }, []);
+
+  const hitTestModuleDropTarget = useCallback(
+    (p: { x: number; y: number }, movingIds: readonly string[]): HierarchyDropTarget | undefined => {
+      const candidates = flatRef.current
+        .filter((node) => {
+          if (movingIds.includes(node.id) || node.kind !== 'module-expanded' || !node.moduleName) return false;
+          const r = node.rect;
+          return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+        })
+        .sort((a, b) => b.depth - a.depth || a.rect.w * a.rect.h - b.rect.w * b.rect.h);
+      const node = candidates[0];
+      if (!node?.moduleName) return undefined;
+      return {
+        targetModuleName: node.moduleName,
+        label: `${node.instanceName} : ${node.moduleName}`,
+        targetNodeId: node.id,
+        rect: node.rect,
+      };
+    },
+    [],
+  );
 
   /**
    * net segment のヒットテスト (JCT-1)。すべての edgeSegment 全 segment のうち、
@@ -659,6 +731,8 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         kind: 'marquee',
         pointerId: e.pointerId,
         startModel: p,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
         rect: { x: p.x, y: p.y, w: 0, h: 0 },
         movedEnough: false,
       };
@@ -770,8 +844,21 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         const snapped = firstRect ? snapDelta(d.ids, firstRect, rawDx, rawDy) : { dx: rawDx, dy: rawDy, guides: {} };
         setSnapGuides(snapped.guides.x !== undefined || snapped.guides.y !== undefined ? snapped.guides : undefined);
 
-        // Update drag state with current offset for finishDrag
-        drag.current = { ...updated, currentDx: snapped.dx, currentDy: snapped.dy };
+        const externalTarget = resolveHierarchyDropTarget?.(e.clientX, e.clientY);
+        const canvasTarget = hitTestModuleDropTarget(p, d.ids);
+        const target = externalTarget ?? canvasTarget;
+        let hierarchyTarget: HierarchyDropFeedback | undefined;
+        if (target && validateHierarchyDrop) {
+          const validation = validateHierarchyDrop(d.ids, target.targetModuleName);
+          if (!validation.ignore) {
+            hierarchyTarget = { ...target, valid: validation.valid, message: validation.message };
+          }
+        }
+
+        // Update drag state with current offset/Drop target for finishDrag
+        drag.current = { ...updated, currentDx: snapped.dx, currentDy: snapped.dy, hierarchyTarget };
+        setHierarchyDropPreview(hierarchyTarget?.rect ? hierarchyTarget : undefined);
+        onHierarchyDragFeedback?.(hierarchyTarget, d.ids);
 
         // Update preview offsets for visual feedback during drag (no document mutation)
         const offsets = new Map<string, { dx: number; dy: number }>();
@@ -795,9 +882,12 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
       }
 
       if (d.kind === 'marquee') {
-        drag.current = { ...d, movedEnough: d.movedEnough || movedEnough };
+        const updated = { ...d, movedEnough: d.movedEnough || movedEnough };
         const bounds = elementRef.current?.getBoundingClientRect();
-        if (!bounds) return;
+        if (!bounds) {
+          drag.current = updated;
+          return;
+        }
         const p = clientToModel(viewport, bounds, e.clientX, e.clientY);
         const rect: Rect = {
           x: Math.min(d.startModel.x, p.x),
@@ -805,7 +895,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
           w: Math.abs(p.x - d.startModel.x),
           h: Math.abs(p.y - d.startModel.y),
         };
-        drag.current = { ...d, rect };
+        drag.current = { ...updated, rect };
         setMarqueePreview(rect);
       }
 
@@ -820,7 +910,16 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         drag.current = { ...d, movedEnough: d.movedEnough || movedEnough, currentAt };
       }
     },
-    [viewport, viewSize, snapDelta, onMoveSymbols, onResizeSymbol],
+    [
+      viewport,
+      viewSize,
+      snapDelta,
+      onResizeSymbol,
+      resolveHierarchyDropTarget,
+      hitTestModuleDropTarget,
+      validateHierarchyDrop,
+      onHierarchyDragFeedback,
+    ],
   );
 
   /** Zoom Area のドラッグを確定させる。ref の値を直接使い、state の取り残しに依存しない。 */
@@ -828,7 +927,6 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     (d: Extract<DragState, { kind: 'area' }>) => {
       if (d.rect.w > 2 && d.rect.h > 2) {
         setViewport(fitTo(d.rect, viewSize()));
-        setTool('select');
       }
       setAreaPreview(undefined);
     },
@@ -843,7 +941,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         onSelectionReplace([]);
         return;
       }
-      const hits = flatRef.current.filter((n) => rectsIntersect(n.rect, d.rect)).map((n) => n.id);
+      const hits = flatRef.current.filter((n) => rectContains(d.rect, n.rect)).map((n) => n.id);
       onSelectionReplace(hits);
     },
     [onSelectionReplace],
@@ -854,13 +952,26 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
       if (d.kind === 'area') {
         commitAreaDrag(d);
       } else if (d.kind === 'marquee') {
+        if (d.movedEnough) suppressClick.current = true;
         commitMarquee(d);
       } else if (d.kind === 'move') {
         if (d.movedEnough) {
           suppressClick.current = true;
-          // Commit the final position to document state only on pointerup
-          // Use the stored offset from the last pointermove
-          if (d.currentDx !== undefined && d.currentDy !== undefined) {
+          if (d.hierarchyTarget) {
+            if (d.hierarchyTarget.valid && onHierarchyDrop) {
+              const positions = d.hierarchyTarget.rect && d.currentDx !== undefined && d.currentDy !== undefined
+                ? d.ids
+                    .map((id) => {
+                      const start = d.startRects.get(id);
+                      return start ? { id, x: start.x + d.currentDx!, y: start.y + d.currentDy! } : undefined;
+                    })
+                    .filter((value): value is { id: string; x: number; y: number } => value !== undefined)
+                : undefined;
+              onHierarchyDrop(d.ids, d.hierarchyTarget.targetModuleName, positions);
+            }
+          // Commit the final position to document state only on pointerup.
+          // A valid hierarchy Drop takes precedence over ordinary XY move.
+          } else if (d.currentDx !== undefined && d.currentDy !== undefined) {
             const updates = d.ids
               .map((id) => {
                 const start = d.startRects.get(id);
@@ -878,6 +989,8 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         }
         setSnapGuides(undefined);
         setDragPreview(undefined);
+        setHierarchyDropPreview(undefined);
+        onHierarchyDragFeedback?.(undefined, []);
       } else if (d.kind === 'resize') {
         if (d.movedEnough) suppressClick.current = true;
         setSnapGuides(undefined);
@@ -888,7 +1001,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         }
       }
     },
-    [commitAreaDrag, commitMarquee, onMoveSymbols, onMoveJunction],
+    [commitAreaDrag, commitMarquee, onMoveSymbols, onMoveJunction, onHierarchyDrop, onHierarchyDragFeedback],
   );
 
   const onPointerUp = useCallback(
@@ -990,19 +1103,27 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     tool,
     handlers: { ref, onKeyDown, onWheel, onPointerDown, onPointerMove, onPointerUp, onContextMenu, onClickCapture },
     fitAll,
+    zoomIn: zoomInStep,
+    zoomOut: zoomOutStep,
     revealRect,
     setTool,
     areaPreview,
     marqueePreview,
     snapGuides,
     dragPreview,
+    hierarchyDropPreview,
     resizeHandles,
     zoomPercent,
   };
 }
 
-function rectsIntersect(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+function rectContains(container: Rect, item: Rect): boolean {
+  return (
+    item.x >= container.x &&
+    item.y >= container.y &&
+    item.x + item.w <= container.x + container.w &&
+    item.y + item.h <= container.y + container.h
+  );
 }
 
 /** Handle 位置の可視化用の小さな矩形 (中心が Handle 座標)。描画側でサイズを決める。 */
