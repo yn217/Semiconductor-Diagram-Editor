@@ -95,21 +95,20 @@ project.json ─┬─ circuit.json
 **既知の未達 (詳細は `SPEC_IMPLEMENTATION_GAP_REVIEW.md` / `GAP_CLOSURE_IMPLEMENTATION_SPEC.md` 参照):**
 
 - 描画・配線・選択・当たり判定が単一の Geometry を共有する移行 (PR-2、
-  `GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §5.5 の4項目) は部分的に完了。
+  `GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §5.5 の4項目) は完了。
   `SymbolDef.geometry()` と実座標化 (`symbolGeometryOf()`) は必須Golden6記号
-  (MUX/DFF系/2FF Synchronizer/ICG/Logic Cloud) について実装済みで、
+  (MUX/DFF系/2FF Synchronizer/ICG/Logic Cloud) と全論理ゲートについて実装済みで、
   `window.__CAD_DEBUG__.getScene()` と Debug Overlay は実形状
   (visualOutline/hitGeometry/selectionBounds) を返す
   ([`src/core/layout/renderScene.ts`](src/core/layout/renderScene.ts))。
-  §5.5の4禁止事項のうち3つは対応済み: 選択枠は `node.rect` 固定マージンでなく
-  `selectionBounds` を使う ([`src/render/DiagramView.tsx`](src/render/DiagramView.tsx))、
-  Router は `LayoutNode.ports` を直接読まず `symbolGeometryOf()` 経由
-  ([`src/core/routing/orthogonal.ts`](src/core/routing/orthogonal.ts))、Canvas の
-  リサイズ可否判定は `isResizableSymbolType()` に統一済み
-  ([`src/interaction/useCanvasInteraction.ts`](src/interaction/useCanvasInteraction.ts))。
-  未対応は `DiagramView` が `LayoutNode.instance.node` を直接描画している点のみ
-  (Renderer本体の描画経路そのものをSceneへ切り替える作業、視覚差分リスクが
-  大きいため未着手)。
+  §5.5の4禁止事項すべてに対応済み: 選択枠は `node.rect` 固定マージンでなく
+  `selectionBounds` を使う、Router は `LayoutNode.ports` を直接読まず
+  `symbolGeometryOf()` 経由 ([`src/core/routing/orthogonal.ts`](src/core/routing/orthogonal.ts))、
+  Canvas のリサイズ可否判定は `isResizableSymbolType()` に統一済み
+  ([`src/interaction/useCanvasInteraction.ts`](src/interaction/useCanvasInteraction.ts))、
+  `DiagramView` も `LayoutNode.instance.node` を直接描画せず
+  `symbolGeometryOf(node).renderNode` (同一オブジェクト参照、再計算なし) を読む
+  ([`src/render/DiagramView.tsx`](src/render/DiagramView.tsx))。
 - Module 境界ポート (self-port) が Router v2 の対象外のまま
   (`GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §7.1/RTE-1)。v2化を2回試みた
   (旧detourベースのpathfinding、および新しいA* Manhattanグリッド探索
