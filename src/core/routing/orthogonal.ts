@@ -230,6 +230,23 @@ function routeNet(
         ? [trunk.at, b.at]
         : routeBranchWithCandidates(trunk, b, trunkX, gap, frame, obstacles, paths, routingMode, ctx.settings.routingGrid);
 
+    if (ctx.settings.routing.avoidSymbols) {
+      const allowed = new Set(
+        [trunk.endpoint.endpoint?.instance, b.endpoint.endpoint?.instance].filter(
+          (name): name is string => typeof name === 'string',
+        ),
+      );
+      if (hasPathObstacleCollision(path, obstacles, allowed)) {
+        ctx.issues.warn({
+          scope: 'net',
+          code: 'degraded-route-symbol-obstacle',
+          message: `Route intersects an unrelated symbol; obstacle avoidance was relaxed for ${net.name}.`,
+          action: 'fallback',
+          entityId: net.name,
+        });
+      }
+    }
+
     // Priority 1: Use simplifyV2 for v2 paths to preserve keep-out-avoiding bends
     const simplifiedPath = routingMode === 'v2' ? simplifyV2(path, keepoutList) : simplify(path);
     paths.push(simplifiedPath);
@@ -782,13 +799,20 @@ function routeBranchWithCandidates(
   trunkX: number,
   gap: number,
   frame: LayoutNode,
-  _obstacles: ObstacleSet,
+  obstacles: ObstacleSet,
   existingPaths: Point[][],
   routingMode: 'v2' | 'v1' | 'mixed' = 'v1',
   routingGrid = 8,
 ): Point[] {
   const a = trunk.at;
   const b = branch.at;
+  const allowedSymbolNames = new Set(
+    [trunk.endpoint.endpoint?.instance, branch.endpoint.endpoint?.instance].filter(
+      (name): name is string => typeof name === 'string',
+    ),
+  );
+  const safe = (candidate: Point[]) =>
+    !hasPathObstacleCollision(candidate, obstacles, allowedSymbolNames) && !hasPathCollision(candidate, existingPaths);
 
   // Router v2 パス: lead-out 制約を適用
   if (routingMode === 'v2' && trunk.normal && trunk.minimumLead && branch.normal && branch.minimumLead) {
@@ -799,31 +823,67 @@ function routeBranchWithCandidates(
   // 候補1: 0折れ (直線)
   if (a.x === b.x || a.y === b.y) {
     const candidate = [a, b];
-    if (!hasPathCollision(candidate, existingPaths)) {
+    if (safe(candidate)) {
       return candidate;
     }
   }
 
   // 候補2: 1折れ (H-V と V-H)
   const path1 = tryOneBendPath(a, b, 'H', 'V');
-  if (path1 && !hasPathCollision(path1, existingPaths)) {
+  if (path1 && safe(path1)) {
     return path1;
   }
 
   const path2 = tryOneBendPath(a, b, 'V', 'H');
-  if (path2 && !hasPathCollision(path2, existingPaths)) {
+  if (path2 && safe(path2)) {
     return path2;
   }
 
   // 候補3: 2折れ (dogleg variants)
   for (const pattern of [['H', 'V', 'H'], ['V', 'H', 'V']] as const) {
     const path = tryThreeBendPath(a, b, pattern);
-    if (path && !hasPathCollision(path, existingPaths)) {
+    if (path && safe(path)) {
       return path;
     }
   }
 
-  // フォールバック: 従来の幹経由の手法
+  // Try direct doglegs around each unrelated symbol before falling back to
+  // grid search. This preserves compact routes for the common one-obstacle
+  // case while still honoring symbol keep-out geometry.
+  const unrelatedRects = obstacles.children
+    .filter(({ instanceName, rect }) => !allowedSymbolNames.has(instanceName) && !rectContainsPoint(rect, a) && !rectContainsPoint(rect, b))
+    .map(({ rect }) => rect);
+  for (const rect of unrelatedRects) {
+    const margin = 8;
+    for (const y of [rect.y - margin, rect.y + rect.h + margin]) {
+      const detour = [a, { x: a.x, y }, { x: b.x, y }, b];
+      if (safe(detour)) return detour;
+    }
+    for (const x of [rect.x - margin, rect.x + rect.w + margin]) {
+      const detour = [a, { x, y: a.y }, { x, y: b.y }, b];
+      if (safe(detour)) return detour;
+    }
+  }
+
+  const searchMargin = 40;
+  const searchBounds: Rect = {
+    x: Math.min(a.x, b.x) - searchMargin,
+    y: Math.min(a.y, b.y) - searchMargin,
+    w: Math.abs(b.x - a.x) + 2 * searchMargin,
+    h: Math.abs(b.y - a.y) + 2 * searchMargin,
+  };
+  const obstaclePath = findObstacleAwarePath(
+    a,
+    b,
+    obstacles.children
+      .filter(({ instanceName }) => !allowedSymbolNames.has(instanceName))
+      .map(({ rect: keepout }) => ({ bounds: keepout, keepout, corridors: [] })),
+    searchBounds,
+  );
+  if (obstaclePath && safe(obstaclePath)) return obstaclePath;
+
+  // No obstacle-safe route exists: preserve the historical fallback so the
+  // net remains visible; the caller may report this as a degraded route.
   return orthogonalPathFallback(trunk, branch, trunkX, gap, frame);
 }
 
@@ -1123,14 +1183,31 @@ function routeBranchV2(
  */
 interface ObstacleSet {
   symbolRects: Rect[];
+  children: Array<{ instanceName: string; rect: Rect }>;
 }
 
 function buildObstacleSet(frame: LayoutNode): ObstacleSet {
   const symbolRects: Rect[] = [];
+  const children: Array<{ instanceName: string; rect: Rect }> = [];
   for (const child of frame.children) {
     symbolRects.push(child.rect);
+    children.push({ instanceName: child.instanceName, rect: child.rect });
   }
-  return { symbolRects };
+  return { symbolRects, children };
+}
+
+function hasPathObstacleCollision(path: Point[], obstacles: ObstacleSet, allowedSymbolNames: ReadonlySet<string>): boolean {
+  for (const child of obstacles.children) {
+    if (allowedSymbolNames.has(child.instanceName) || rectContainsPoint(child.rect, path[0]!) || rectContainsPoint(child.rect, path[path.length - 1]!)) continue;
+    for (let i = 0; i < path.length - 1; i++) {
+      if (segmentIntersectsRect(path[i]!, path[i + 1]!, child.rect)) return true;
+    }
+  }
+  return false;
+}
+
+function rectContainsPoint(rect: Rect, point: Point): boolean {
+  return point.x >= rect.x - 0.01 && point.x <= rect.x + rect.w + 0.01 && point.y >= rect.y - 0.01 && point.y <= rect.y + rect.h + 0.01;
 }
 
 /**
