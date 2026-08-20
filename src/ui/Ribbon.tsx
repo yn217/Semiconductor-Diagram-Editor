@@ -384,15 +384,7 @@ export function Ribbon({
                     <span className="ribbon-btn__icon">□↔□</span>
                     <span className="ribbon-btn__label">サイズを揃える</span>
                   </button>
-                  <button
-                    type="button"
-                    className="ribbon-btn ribbon-btn--tiny ribbon-btn--more"
-                    disabled
-                    title="将来の拡張用（現在は未実装）"
-                  >
-                    <span className="ribbon-btn__icon">⋯</span>
-                    <span className="ribbon-btn__label">その他</span>
-                  </button>
+                  {/* GAP_CLOSURE §10.3: 実装の無いボタンは隠す。「その他」は未実装のため削除。 */}
                 </div>
               </div>
               <div className="ribbon-group__label">整列・均等配置</div>
@@ -423,26 +415,7 @@ export function Ribbon({
                     <span className="ribbon-btn__label">自動レイアウト</span>
                   </button>
                 </div>
-                <div className="ribbon-row ribbon-row--compact">
-                  <button
-                    type="button"
-                    className="ribbon-btn ribbon-btn--small"
-                    disabled
-                    title="グリッド表示切替（現在は未実装）"
-                  >
-                    <span className="ribbon-btn__icon">▦</span>
-                    <span className="ribbon-btn__label">グリッド</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ribbon-btn ribbon-btn--small"
-                    disabled
-                    title="スナップ機能（現在は未実装）"
-                  >
-                    <span className="ribbon-btn__icon">◎</span>
-                    <span className="ribbon-btn__label">スナップ</span>
-                  </button>
-                </div>
+                {/* GAP_CLOSURE §10.3: グリッド/スナップは未実装のため隠す (disabled 表示にしない) */}
               </div>
               <div className="ribbon-group__label">配線 / 表示補助</div>
             </div>
@@ -497,15 +470,8 @@ export function Ribbon({
                     <span className="ribbon-btn__icon">#</span>
                     <span className="ribbon-btn__label">CSS編集</span>
                   </button>
-                  <button
-                    type="button"
-                    className="ribbon-btn ribbon-btn--icon"
-                    disabled
-                    title="CSS設計（現在は未実装）"
-                  >
-                    <span className="ribbon-btn__icon">▣</span>
-                    <span className="ribbon-btn__label">CSS設計</span>
-                  </button>
+                  {/* GAP_CLOSURE §10.3: CSS設計は Style タブの構造化 editor へ統合予定で、
+                      別ボタンとしては未実装のため隠す */}
                   <button
                     type="button"
                     className="ribbon-btn ribbon-btn--icon"
@@ -526,15 +492,8 @@ export function Ribbon({
                     <span className="ribbon-btn__icon">💾</span>
                     <span className="ribbon-btn__label">保存</span>
                   </button>
-                  <button
-                    type="button"
-                    className="ribbon-btn ribbon-btn--small"
-                    disabled
-                    title="名前を付けて保存（現在は未実装）"
-                  >
-                    <span className="ribbon-btn__icon">▣</span>
-                    <span className="ribbon-btn__label">名前を付けて保存</span>
-                  </button>
+                  {/* GAP_CLOSURE §10.3: File System Access API / download fallback を
+                      実装するまで隠す */}
                   <button
                     type="button"
                     className="ribbon-btn ribbon-btn--small"
@@ -544,15 +503,7 @@ export function Ribbon({
                     <span className="ribbon-btn__icon">⤴</span>
                     <span className="ribbon-btn__label">エクスポート</span>
                   </button>
-                  <button
-                    type="button"
-                    className="ribbon-btn ribbon-btn--small"
-                    disabled
-                    title="印刷（現在は未実装）"
-                  >
-                    <span className="ribbon-btn__icon">🖨</span>
-                    <span className="ribbon-btn__label">印刷</span>
-                  </button>
+                  {/* GAP_CLOSURE §10.3: 印刷用 CSS と preview を実装するまで隠す */}
                 </div>
               </div>
               <div className="ribbon-group__label">ファイル</div>
