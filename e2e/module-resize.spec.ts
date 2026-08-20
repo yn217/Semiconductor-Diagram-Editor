@@ -51,48 +51,45 @@ test('Moduleのリサイズハンドルをドラッグすると枠が拡大し�
   //                 "type":"size","entities":["core-001"], "size":{...}, ...}]}}
   //   after undo:   {"format":"semiconductor-user-overrides","version":"1.0"}
   // "after undo" is BYTE-IDENTICAL to "before drag" — the size constraint is
-  // cleanly removed, no residue. traced pushHistory()'s mergeKey coalescing
+  // cleanly removed, no residue. Traced pushHistory()'s mergeKey coalescing
   // (src/state/history.ts) too: it correctly keeps the *first* entry's
   // `before` snapshot across all merged `onResizeSymbol()` calls in one drag
   // (`{ ...last, after: entry.after }`, never touching `last.before`). Both
   // checks agree: the document/history layer is not the bug.
   //
-  // RULED OUT (superseding the "reused ElkClient" hypothesis below): ELK
-  // itself. Compared `window.__CAD_DEBUG__.getLayout()` — the *synchronous,
-  // pre-ELK "naive base" layout* — between a fresh page load (t=100ms after
-  // load, before ELK's ~1s-later async refinement lands) and immediately
-  // post-undo (t=100ms after clicking Undo, same timing). The DISCREPANCY IS
-  // ALREADY PRESENT IN THIS NAIVE LAYOUT, before ELK ever runs:
-  //   fresh:      cpu_core naive rect {x:346.4, y:72,  w:363.0, h:324}
-  //   post-undo:  cpu_core naive rect {x:346.4, y:100, w:457.6, h:324}
-  // and — more tellingly — the three children's positions relative to *each
-  // other* differ, not just the module's own box:
-  //   fresh:      u_ff0 {577,164.8} u_mux0 {505,144} u_comb_logic {410.4,292}
-  //   post-undo:  u_ff0 {671.6,276.8} u_mux0 {599.6,256} u_comb_logic {410.4,172}
-  // u_ff0/u_mux0 shift by an identical (+94.6,+112), but u_comb_logic shifts
-  // by (0,−120) — the *opposite* vertical direction. Every child's own
-  // width/height stays exactly the same in both cases. This is not a uniform
-  // translation of the subtree (which a stale ELK hint could plausibly cause)
-  // — the internal arrangement genuinely differs, which happens in the
-  // synchronous `layoutDiagram()` path (`buildTree()`'s naive layered
-  // placement and/or `refitModules()`'s repacking), entirely before ELK is
-  // invoked. `layout.ts`'s own docs claim `buildTree()` "同じトポロジーなら
-  // 同じ座標を返す" (same topology → same coordinates) — this reproduction
-  // shows that guarantee doesn't hold across an edit/undo round-trip within
-  // the same session, even though the document input is provably
-  // byte-identical (see the getOverrides() diff above) and a fresh load of
-  // that identical input is stable. The concrete next step is bisecting
-  // `layoutDiagram()`'s synchronous call chain (`buildTree()` →
-  // `applyConstraints()` → `refitModules()`) for module-level mutable state
-  // that isn't reset between calls in the same page session — the codebase
-  // already has one confirmed precedent for this exact class of bug
-  // (`resetRoutingCoverage()` exists specifically because
-  // `src/core/routing/orthogonal.ts`'s routing-coverage counters are
-  // module-level `let` state that needs an explicit reset per
-  // `layoutDiagram()` call; whatever causes *this* bug may be a sibling case
-  // that's missing its own reset). Not yet found — `test.fail()` documents
-  // this as a known, currently-failing case rather than hiding it with a
-  // loosened assertion — remove this line once the restore is exact.
+  // Isolated with function-level instrumentation (temporarily added directly
+  // to placeChildren()/refitModules()/layoutModule() in src/core/layout/layout.ts,
+  // logging to a page-global array read back over Playwright — removed again
+  // after use, not committed): a single Undo click triggers `layoutDiagram()`/
+  // `layoutDiagramWithElk()` (build→placeChildren→origin-translate→refitModules,
+  // for both cpu_core and soc_top) *three times*, not once:
+  //   pass 1 and pass 2: byte-identical to each other, and match a correctly-
+  //     settled fresh load (cpu_core content-origin translate: dx=64,dy=72,
+  //     landing u_core at {346.4,72} before refitModules). These two passes
+  //     are almost certainly React StrictMode's dev-mode double-invocation of
+  //     the synchronous `base` useMemo in useDiagramLayout.ts — harmless,
+  //     since both give the same, correct answer.
+  //   pass 3: DIFFERENT — refitModules sees cpu_core's rect as {346.4,100}
+  //     (y off by +28 from pass 1/2), with children u_ff0/u_mux0/u_comb_logic
+  //     also all shifted from their pass-1/2 positions.
+  // Pass 3 is the async ELK-refined path (`layoutDiagramWithElk()`, fired from
+  // `useDiagramLayout`'s effect ~1s after `loaded` changes). This means the
+  // earlier "discrepancy is already present pre-ELK" read (from a black-box
+  // `getLayout()` snapshot at t=100ms post-undo) was a false read — 100ms
+  // was apparently *not* always fast enough to beat the async effect in every
+  // run, so that snapshot could already have been post-ELK. The
+  // function-level trace is the more reliable source: pass 1/2 (pre-ELK,
+  // naive `buildTree()`+`placeChildren()`) are provably correct and
+  // deterministic; the divergence is specifically in pass 3, the path that
+  // re-runs `finalize()` (`applyConstraints()`→`refitModules()`→reroute) on
+  // top of ELK's already-repositioned children rather than on the naive
+  // layered-placement positions. `refitModules()`'s repacking
+  // (`boundingBox(node.children)` then a uniform translate + module resize,
+  // src/core/layout/layout.ts) computed against ELK's coordinates for cpu_core's
+  // children is the most likely place for the actual bug to live — not yet
+  // isolated further than that. `test.fail()` documents this as a known,
+  // currently-failing case rather than hiding it with a loosened assertion —
+  // remove this line once the restore is exact.
   test.fail();
 
   await openSampleProject(page);
