@@ -13,6 +13,7 @@
 import type { LayoutNode, RenderScene, SymbolGeometry, Size } from '../core/layout/types';
 import type { ConnectionPin } from '../core/symbols/types';
 import type { Viewport } from '../interaction/viewport';
+import type { RoutingCoverage } from '../core/routing/orthogonal';
 
 /**
  * Debug API for inspecting diagram geometry, layout, and rendering state.
@@ -100,6 +101,22 @@ export interface CADDebug {
    * the base SymbolGeometry and port coordinates are not modified during drag.
    */
   getDragPreview(): { offsets: Record<string, { dx: number; dy: number }> } | null;
+
+  /**
+   * Get the Router v2 coverage tally from the most recent layout pass
+   * (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §7.5, RTE-3/VQ-4).
+   *
+   * `totalBranches` is every routed net branch across the whole diagram;
+   * `v2Branches`/`v1Branches`/`mixedBranches` partition it by
+   * routingModeFor()'s classification. v2RoutedBranches / v2EligibleBranches
+   * (per spec) is `v2Branches / (v2Branches + mixedBranches)` — mixed
+   * branches are v2-eligible on one end but didn't route as v2-v2.
+   *
+   * Source of Truth: src/core/routing/orthogonal.ts's module-level counters,
+   * reset once per layoutDiagram()/layoutDiagramWithElk() call — not
+   * independently recomputed here.
+   */
+  getRoutingCoverage(): RoutingCoverage;
 }
 
 declare global {

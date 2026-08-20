@@ -43,6 +43,39 @@ interface Terminal {
 const routingDiagnosticsCache = new Map<string, Map<number, RoutingDiagnostics>>();
 
 /**
+ * Router v2 の適用率 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §7.5/RTE-3)。
+ *
+ * 「Router v2 を作っただけでは Complete ではない。Production 回路の大多数が
+ * 実際に Router v2 を通っていることを確認する」(VQ-4) の計測部分だけを担う —
+ * 挙動は一切変えず、routingModeFor() が既に出している判定を集計するだけ。
+ * lane 分離や段階的制約緩和 (RTE-2) はまだ実装しておらず、このカウンタも
+ * それらを測っていない (v2RoutedBranches はあくまで routingMode==='v2' の枝数)。
+ */
+export interface RoutingCoverage {
+  totalBranches: number;
+  v2Branches: number;
+  v1Branches: number;
+  mixedBranches: number;
+}
+
+let routingCoverage: RoutingCoverage = { totalBranches: 0, v2Branches: 0, v1Branches: 0, mixedBranches: 0 };
+
+/** 直近の routeNets() 呼び出しで集計した Router v2 適用率を返す。 */
+export function getRoutingCoverage(): RoutingCoverage {
+  return { ...routingCoverage };
+}
+
+/**
+ * 集計をリセットする。`routeNets()` は expanded module ごとに複数回呼ばれるため
+ * (再帰的に子 Module の中身も配線する)、1回の layoutDiagram() 呼び出し全体で
+ * 累積させる必要がある — ここでのリセットは module 単位ではなく、
+ * layoutDiagram() の入口で1回だけ呼ぶ。
+ */
+export function resetRoutingCoverage(): void {
+  routingCoverage = { totalBranches: 0, v2Branches: 0, v1Branches: 0, mixedBranches: 0 };
+}
+
+/**
  * 指定 Net のルーティング診断を取得する。
  * @param netName Net 名
  * @param branchIndex 枝の番号（複数枝がある場合）
@@ -135,6 +168,11 @@ function routeNet(
   for (let branchIndex = 0; branchIndex < branches.length; branchIndex++) {
     const b = branches[branchIndex]!;
     const routingMode = routingModeFor(trunk, b);
+
+    routingCoverage.totalBranches++;
+    if (routingMode === 'v2') routingCoverage.v2Branches++;
+    else if (routingMode === 'v1') routingCoverage.v1Branches++;
+    else routingCoverage.mixedBranches++;
 
     // mixed mode の場合、診断ログを1回だけ記録（§2.3、§2.4）
     if (routingMode === 'mixed' && !mixedModeDiagnosticEmitted) {

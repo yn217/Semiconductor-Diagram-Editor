@@ -18,7 +18,7 @@ import type { SymbolStyle, PortAnchor } from '../symbols/types';
 import { computeConnectionPinGeometry } from '../symbols/geometry';
 import { assertRoutingV2PortComplete } from '../symbols/types';
 import { FILL_CATEGORY } from '../style/compile';
-import { routeNets } from '../routing/orthogonal';
+import { routeNets, resetRoutingCoverage } from '../routing/orthogonal';
 import type { ElkNode } from 'elkjs/lib/elk-api';
 import { applyElkLayout } from './elkAdapter';
 import { applyConstraints, applyLayoutNetWaypoints, applyRouteViaConstraints, type OverlapWaiver } from './constraints';
@@ -69,6 +69,11 @@ export function layoutDiagram(
   options: LayoutOptions = {},
   finalizeOptions?: FinalizeOptions,
 ): DiagramLayout | undefined {
+  // RTE-3 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §7.5): Router v2 適用率の集計を
+  // 1回の layoutDiagram() 呼び出し単位でリセットする。routeNets() は expanded
+  // module ごとに再帰的に複数回呼ばれるため、ここでまとめて1回だけ行う。
+  resetRoutingCoverage();
+
   const built = buildTree(model, drawing, issues, options);
   if (!built) return undefined;
 
@@ -91,6 +96,8 @@ export async function layoutDiagramWithElk(
   elk: { layout(graph: ElkNode): Promise<ElkNode> },
   options: LayoutOptions = {},
 ): Promise<DiagramLayout | undefined> {
+  resetRoutingCoverage();
+
   const built = buildTree(model, drawing, issues, options);
   if (!built) return undefined;
 

@@ -42,6 +42,7 @@ import type { SchemaName } from '../core/schema/validate';
 import type { CircuitJson, DrawingJson } from '../core/model/types';
 import { useDiagramLayout } from './useDiagramLayout';
 import { buildRenderScene } from '../core/layout/renderScene';
+import { getRoutingCoverage } from '../core/routing/orthogonal';
 import { DebugOverlay } from '../render/DebugOverlay';
 import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
 import '../types/debug';
@@ -426,6 +427,7 @@ export function App() {
         for (const [id, delta] of interaction.dragPreview.offsets) offsets[id] = delta;
         return { offsets };
       },
+      getRoutingCoverage,
     };
   });
 

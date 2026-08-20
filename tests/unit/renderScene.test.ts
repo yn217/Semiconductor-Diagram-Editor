@@ -20,6 +20,7 @@ import { flatten, type DiagramLayout } from '../../src/core/layout/types';
 import { registerBuiltinSymbols } from '../../src/core/symbols/defs';
 import { createPortProvider } from '../../src/core/symbols/registry';
 import { DEFAULT_SYMBOL_STYLE } from '../../src/core/symbols/style';
+import { getRoutingCoverage } from '../../src/core/routing/orthogonal';
 import type { DrawingJson } from '../../src/core/model/types';
 
 registerBuiltinSymbols();
@@ -374,5 +375,28 @@ describe('symbolGeometryOf', () => {
       const geom = symbolGeometryOf(node);
       expect(geom.fixedSize, `${node.id} (${node.symbol.type})`).toBe(node.symbol.type !== 'module');
     }
+  });
+});
+
+// GAP_CLOSURE_IMPLEMENTATION_SPEC.md §7.5 (RTE-3): Router v2 適用率の集計が
+// 実際の layoutDiagram() パスで正しく積み上がることを確かめる。
+describe('getRoutingCoverage (RTE-3)', () => {
+  it('layoutDiagram() 1回ごとに集計がリセットされ、branch数の合計が一致する', async () => {
+    await buildLayout();
+    const first = getRoutingCoverage();
+    expect(first.totalBranches).toBeGreaterThan(0);
+    expect(first.totalBranches).toBe(first.v2Branches + first.v1Branches + first.mixedBranches);
+
+    // 2回目の呼び出しでも「前回の続きに積み上がる」のではなく、同じ値へ戻る
+    // (蓄積ではなく、直近1回のレイアウトを表すことの確認)。
+    await buildLayout();
+    const second = getRoutingCoverage();
+    expect(second).toEqual(first);
+  });
+
+  it('soc_top サンプルは v2 移行済み Symbol (MUX/DFF 等) を含み、v2Branches > 0', async () => {
+    await buildLayout();
+    const coverage = getRoutingCoverage();
+    expect(coverage.v2Branches).toBeGreaterThan(0);
   });
 });
