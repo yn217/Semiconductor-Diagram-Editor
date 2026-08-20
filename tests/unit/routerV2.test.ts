@@ -847,6 +847,12 @@ describe('Router v2 fan-out: one v2 MUX -> two v2 DFFs on one net', () => {
 });
 
 describe('Router v2 custom symbol interoperability', () => {
+  const segmentIntersectsRect = (a: { x: number; y: number }, b: { x: number; y: number }, rect: { x: number; y: number; w: number; h: number }) => {
+    if (a.x === b.x) return a.x > rect.x && a.x < rect.x + rect.w && Math.max(Math.min(a.y, b.y), rect.y) < Math.min(Math.max(a.y, b.y), rect.y + rect.h);
+    if (a.y === b.y) return a.y > rect.y && a.y < rect.y + rect.h && Math.max(Math.min(a.x, b.x), rect.x) < Math.min(Math.max(a.x, b.x), rect.x + rect.w);
+    return false;
+  };
+
   it('routes custom-to-built-in connections as v2 rather than mixed mode', async () => {
     const { IssueCollector } = await import('../../src/core/issues/issues');
     const { buildSemanticModel } = await import('../../src/core/model/semantic');
@@ -879,10 +885,17 @@ describe('Router v2 custom symbol interoperability', () => {
     const layout = layoutDiagram(model, {} as import('../../src/core/model/types').DrawingJson, issues)!;
     const custom = layout.root.children.find((node) => node.instanceName === 'u_custom');
     const destination = layout.root.children.find((node) => node.instanceName === 'u_ff');
+    const obstacle = layout.root.children.find((node) => node.instanceName === 'u_obstacle');
     expect(custom?.instance?.routingGeometryVersion).toBe(2);
     expect(destination?.instance?.routingGeometryVersion).toBe(2);
     const edge = layout.root.edges.find((item) => item.net.name === 'custom_to_ff');
     expect(edge?.paths.length).toBe(1);
     expect(edge?.paths[0]?.[0]).toEqual(custom?.ports.get('OUT')?.outer);
+    expect(obstacle).toBeDefined();
+    for (const path of edge?.paths ?? []) {
+      for (let index = 1; index < path.length; index += 1) {
+        expect(segmentIntersectsRect(path[index - 1]!, path[index]!, obstacle!.rect)).toBe(false);
+      }
+    }
   });
 });
