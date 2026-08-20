@@ -87,6 +87,7 @@ export function useDiagramLayout(
     // (R6_INTERACTION_SEPARATION_DESIGN.md §2.2、Sonnet レビューで発見)。
     // ref は effect 側でのみリセットする (このメモ内では読むだけ)。
     const layout = layoutDiagram(loaded.model, loaded.resolved.drawing, issues, options, {
+      skipModuleRefit: positionalEditRef?.current ?? false,
       preserveChildPositions: positionalEditRef?.current ?? false,
     });
 

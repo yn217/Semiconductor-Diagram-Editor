@@ -5,7 +5,7 @@
  * 今回は「ホーム」タブのみが実装済みで、他のタブは空/プレースホルダ。
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { InputProfileJson } from '../core/model/types';
 import { buildProfile, type CommandName } from '../interaction/bindings';
 import type { Tool } from '../interaction/useCanvasInteraction';
@@ -23,6 +23,7 @@ import type { InsertSymbolSpec } from '../interaction/symbolInsert';
 import { INSERT_PALETTE } from './insertPalette';
 import { SymbolPreview } from './SymbolPreview';
 import { allDefs } from '../core/symbols/registry';
+import { Popover } from './Popover';
 
 export function Ribbon({
   tool,
@@ -58,6 +59,13 @@ export function Ribbon({
   onAutoLayout,
   onReroute,
   onInsertSymbol,
+  viewPrefs,
+  onToggleView,
+  guides,
+  onAddHorizontalGuide,
+  onAddVerticalGuide,
+  onDeleteGuide,
+  onDeleteAllGuides,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -98,6 +106,13 @@ export function Ribbon({
   onAutoLayout?: () => void;
   /** Insert Ribbon: 現在のModuleへ新規Symbolを追加する。 */
   onInsertSymbol?: (spec: InsertSymbolSpec) => void;
+  viewPrefs: { showGrid: boolean; snapToGrid: boolean; showGuides: boolean; snapToGuides: boolean; showRulers: boolean };
+  onToggleView: (key: 'showGrid' | 'snapToGrid' | 'showGuides' | 'snapToGuides' | 'showRulers') => void;
+  guides: readonly { id: string; orientation: 'horizontal' | 'vertical'; position: number }[];
+  onAddHorizontalGuide: () => void;
+  onAddVerticalGuide: () => void;
+  onDeleteGuide: (id: string) => void;
+  onDeleteAllGuides: () => void;
 }) {
   const [activeTab, setActiveTab] = useState('ホーム');
 
@@ -190,7 +205,7 @@ export function Ribbon({
          * 表示/スタイル/AI は Style structured editor・AI draft-preview-commit UI が
          * 無いためまだ隠す。
          */}
-        {['ホーム', '挿入', '検証'].map((tab) => (
+        {['ホーム', '表示', '挿入', '検証'].map((tab) => (
           <button
             key={tab}
             className={`ribbon-tab ${activeTab === tab ? 'ribbon-tab--active' : ''}`}
@@ -247,6 +262,26 @@ export function Ribbon({
                   >
                     <span className="ribbon-btn__icon">－</span>
                     <span className="ribbon-btn__label">縮小</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ribbon-btn ribbon-btn--icon ${tool === 'range-select' ? 'ribbon-btn--active' : ''}`}
+                    onClick={() => setTool('range-select')}
+                    title="範囲選択"
+                    aria-label="範囲選択"
+                  >
+                    <span className="ribbon-btn__icon">▧</span>
+                    <span className="ribbon-btn__label">範囲選択</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ribbon-btn ribbon-btn--icon ${tool === 'connect' ? 'ribbon-btn--active' : ''}`}
+                    onClick={() => setTool('connect')}
+                    title="PortからPortへ接続"
+                    aria-label="接続"
+                  >
+                    <span className="ribbon-btn__icon">⌁</span>
+                    <span className="ribbon-btn__label">接続</span>
                   </button>
                   <button
                     type="button"
@@ -565,6 +600,16 @@ export function Ribbon({
               </div>
             </div>
           </div>
+        ) : activeTab === '表示' ? (
+          <DisplayRibbon
+            viewPrefs={viewPrefs}
+            onToggleView={onToggleView}
+            guides={guides}
+            onAddHorizontalGuide={onAddHorizontalGuide}
+            onAddVerticalGuide={onAddVerticalGuide}
+            onDeleteGuide={onDeleteGuide}
+            onDeleteAllGuides={onDeleteAllGuides}
+          />
         ) : activeTab === '挿入' ? (
           <InsertRibbon onInsertSymbol={onInsertSymbol} />
         ) : activeTab === '検証' ? (
@@ -580,6 +625,46 @@ export function Ribbon({
       </div>
     </div>
   );
+}
+
+function DisplayRibbon({
+  viewPrefs,
+  onToggleView,
+  guides,
+  onAddHorizontalGuide,
+  onAddVerticalGuide,
+  onDeleteGuide,
+  onDeleteAllGuides,
+}: {
+  viewPrefs: { showGrid: boolean; snapToGrid: boolean; showGuides: boolean; snapToGuides: boolean; showRulers: boolean };
+  onToggleView: (key: 'showGrid' | 'snapToGrid' | 'showGuides' | 'snapToGuides' | 'showRulers') => void;
+  guides: readonly { id: string; orientation: 'horizontal' | 'vertical'; position: number }[];
+  onAddHorizontalGuide: () => void;
+  onAddVerticalGuide: () => void;
+  onDeleteGuide: (id: string) => void;
+  onDeleteAllGuides: () => void;
+}) {
+  const toggle = (key: keyof typeof viewPrefs, label: string) => (
+    <button type="button" className={`ribbon-btn ribbon-btn--small ${viewPrefs[key] ? 'ribbon-btn--active' : ''}`} onClick={() => onToggleView(key)}>
+      <span className="ribbon-btn__label">{label}</span>
+    </button>
+  );
+  return <div className="ribbon ribbon--home">
+    <div className="ribbon-group"><div className="ribbon-group__rows"><div className="ribbon-row">
+      {toggle('showGrid', 'グリッド表示')}
+      {toggle('snapToGrid', 'グリッドSnap')}
+      {toggle('showGuides', 'ガイド表示')}
+      {toggle('snapToGuides', 'ガイドSnap')}
+      {toggle('showRulers', 'ルーラー')}
+    </div></div></div>
+    <div className="ribbon-group"><div className="ribbon-group__rows"><div className="ribbon-row">
+      <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onAddHorizontalGuide}><span className="ribbon-btn__label">＋水平ガイド</span></button>
+      <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onAddVerticalGuide}><span className="ribbon-btn__label">＋垂直ガイド</span></button>
+      <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onDeleteAllGuides} disabled={guides.length === 0}><span className="ribbon-btn__label">ガイド全削除</span></button>
+    </div><div className="ribbon-row ribbon-row--compact">
+      {guides.map((guide) => <button key={guide.id} type="button" className="ribbon-btn ribbon-btn--tiny" onClick={() => onDeleteGuide(guide.id)} title="ガイドを削除">{guide.orientation === 'vertical' ? 'V' : 'H'} {Math.round(guide.position)}</button>)}
+    </div></div></div>
+  </div>;
 }
 
 /**
@@ -683,6 +768,7 @@ function InsertRibbon({
 }) {
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherQuery, setOtherQuery] = useState('');
+  const otherButtonRef = useRef<HTMLButtonElement>(null);
 
   const otherResults = useMemo(() => {
     if (!otherOpen) return [];
@@ -722,6 +808,7 @@ function InsertRibbon({
         <div className="ribbon-group__rows">
           <div className="ribbon-row">
             <button
+              ref={otherButtonRef}
               type="button"
               className="ribbon-btn ribbon-btn--tiny"
               onClick={() => setOtherOpen((v) => !v)}
@@ -734,8 +821,13 @@ function InsertRibbon({
         </div>
         <div className="ribbon-group__label">検索</div>
 
-        {otherOpen && (
-          <div className="ribbon-insert-popover">
+        <Popover
+          open={otherOpen}
+          anchorRef={otherButtonRef}
+          onClose={() => setOtherOpen(false)}
+          className="ribbon-insert-popover"
+          ariaLabel="Symbolを検索して挿入"
+        >
             <input
               type="search"
               autoFocus
@@ -771,8 +863,7 @@ function InsertRibbon({
                 ))
               )}
             </div>
-          </div>
-        )}
+        </Popover>
       </div>
     </div>
   );

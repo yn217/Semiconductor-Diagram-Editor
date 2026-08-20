@@ -26,6 +26,7 @@ import {
 } from '../../src/interaction/bindings';
 import {
   clientToModel,
+  directionalZoom,
   fitTo,
   panBy,
   unionRects,
@@ -271,6 +272,17 @@ describe('viewBox 操作', () => {
     ];
     expect(unionRects(rects)).toEqual({ x: 0, y: 0, w: 100, h: 50 });
     expect(unionRects([])).toBeUndefined();
+  });
+
+  it('Directional Zoom Area は左→右を拡大、右→左を矩形サイズに応じて縮小する', () => {
+    const current: Viewport = { x: 0, y: 0, w: 1000, h: 800 };
+    const rect = { x: 250, y: 200, w: 500, h: 400 };
+    const zoomInViewport = directionalZoom(current, rect, { w: 1000, h: 800 }, 'in');
+    const zoomOutViewport = directionalZoom(current, rect, { w: 1000, h: 800 }, 'out');
+    expect(zoomInViewport.w).toBeLessThan(current.w);
+    expect(zoomOutViewport.w).toBeCloseTo(2000, 0);
+    expect(zoomOutViewport.x + zoomOutViewport.w / 2).toBeCloseTo(rect.x + rect.w / 2, 5);
+    expect(zoomOutViewport.y + zoomOutViewport.h / 2).toBeCloseTo(rect.y + rect.h / 2, 5);
   });
 
   it('画面座標をモデル座標へ変換できる', () => {

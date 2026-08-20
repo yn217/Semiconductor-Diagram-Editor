@@ -5,7 +5,7 @@
  * これにより「アンカーが枠外に出る」「重なる」といった不具合を一箇所で防げる。
  */
 
-import type { Direction, PortRole, Rect, Side } from '../model/types';
+import type { Direction, Point, PortRole, Rect, Side } from '../model/types';
 import type { PortAnchor, PortNormal, ConnectionPin } from './types';
 import { DEFAULT_ROUTING_POLICY } from '../routing/policy';
 
@@ -188,6 +188,68 @@ export function cloudOutlinePoints(w: number, h: number, offsetX = 0): { x: numb
     { x: x(r), y: h },
     { x: x(0), y: h / 2 },
   ];
+}
+
+/** 2次ベジェ曲線を steps 個の線分に分割した折れ線点列に近似する (端点を両方含む)。 */
+function sampleQuadraticBezier(p0: Point, control: Point, p1: Point, steps: number): Point[] {
+  const points: Point[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const mt = 1 - t;
+    points.push({
+      x: mt * mt * p0.x + 2 * mt * t * control.x + t * t * p1.x,
+      y: mt * mt * p0.y + 2 * mt * t * control.y + t * t * p1.y,
+    });
+  }
+  return points;
+}
+
+/**
+ * `andShapePath()` (AND/NAND の本体、左辺直線+右半円) を近似する polygon。
+ * 半円を samples 個の線分で近似する — hitGeometry/visualOutline の用途では
+ * 曲線を厳密にパースする必要が無く、point-in-polygon で足りる (§5.2、cloudOutlinePoints
+ * と同じ考え方)。
+ */
+export function andOutlinePoints(w: number, h: number, offsetX = 0, samples = 8): Point[] {
+  const r = h / 2;
+  const flat = Math.max(0, w - r);
+  const cx = flat;
+  const cy = r;
+  const x = (v: number) => v + offsetX;
+
+  const points: Point[] = [{ x: x(0), y: 0 }, { x: x(flat), y: 0 }];
+  for (let i = 1; i < samples; i++) {
+    const t = -Math.PI / 2 + (Math.PI * i) / samples;
+    points.push({ x: x(cx + r * Math.cos(t)), y: cy + r * Math.sin(t) });
+  }
+  points.push({ x: x(flat), y: h }, { x: x(0), y: h });
+  return points;
+}
+
+/**
+ * `orShapePath()` (OR/NOR/XOR/XNOR の本体、左辺が凹み右へ尖る) を近似する polygon。
+ * 3本の2次ベジェ区間をそれぞれ `stepsPerSegment` 個の線分でサンプリングする。
+ */
+export function orOutlinePoints(w: number, h: number, offsetX = 0, stepsPerSegment = 5): Point[] {
+  const notch = w * 0.22;
+  const mid = h / 2;
+  const x = (v: number) => v + offsetX;
+
+  const seg1 = sampleQuadraticBezier({ x: x(0), y: 0 }, { x: x(notch), y: mid }, { x: x(0), y: h }, stepsPerSegment);
+  const seg2 = sampleQuadraticBezier(
+    { x: x(0), y: h },
+    { x: x(w * 0.62), y: h },
+    { x: x(w), y: mid },
+    stepsPerSegment,
+  );
+  const seg3 = sampleQuadraticBezier(
+    { x: x(w), y: mid },
+    { x: x(w * 0.62), y: 0 },
+    { x: x(0), y: 0 },
+    stepsPerSegment,
+  );
+  // 各区間の終点は次区間の始点と重複するので、繋ぐときに落とす
+  return [...seg1, ...seg2.slice(1), ...seg3.slice(1, -1)];
 }
 
 function round(n: number): number {

@@ -294,9 +294,21 @@ export interface DrawingJson {
   canvas?: {
     grid?: number;
     snap?: boolean;
+    placementGrid?: number;
+    routingGrid?: number;
     background?: string;
     [k: string]: unknown;
   };
+  /** 表示設定。論理回路・Routing Gridとは独立したUI状態。 */
+  view?: {
+    showGrid?: boolean;
+    snapToGrid?: boolean;
+    showGuides?: boolean;
+    snapToGuides?: boolean;
+    showRulers?: boolean;
+    [k: string]: unknown;
+  };
+  guides?: GuideJson[];
   module?: {
     contentPadding?: EdgeMeasures;
     labels?: { showModuleName?: boolean; showInstanceName?: boolean; [k: string]: unknown };
@@ -372,6 +384,12 @@ export interface DrawingJson {
   /** Net 名をキーにした layout.json 由来の手動 Waypoint 上書き (load.ts が layout.json から集約する)。 */
   layoutNetOverrides?: Record<string, { x: number; y: number }[]>;
   [k: string]: unknown;
+}
+
+export interface GuideJson {
+  id: string;
+  orientation: 'horizontal' | 'vertical';
+  position: number;
 }
 
 type Severity = 'error' | 'warning' | 'info';

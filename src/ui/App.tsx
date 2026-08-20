@@ -18,7 +18,7 @@ import { resolveSymbolStyle } from '../core/symbols/style';
 import { useCanvasInteraction, type HierarchyDropTarget } from '../interaction/useCanvasInteraction';
 import { isTextEntryTarget } from '../interaction/bindings';
 import { positionConstraint, sizeConstraint, upsertConstraint } from '../interaction/symbolEdits';
-import type { DetailLevel, Rect } from '../core/model/types';
+import type { DetailLevel, GuideJson, Rect } from '../core/model/types';
 import { parseStylesheet } from '../core/style/parser';
 import type { StyleUpdateOp } from '../core/document/styleMutation';
 import { locateAllInSource, type SourceRange } from '../core/io/sourceLocate';
@@ -48,6 +48,8 @@ import { DebugOverlay } from '../render/DebugOverlay';
 import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
 import { addJunctionMutator, moveJunctionMutator } from '../interaction/junctionEdit';
 import { moveSymbolsToModule, validateHierarchyMove } from '../interaction/hierarchyMove';
+import { connectPortsMutator, validateConnection, type ConnectionPort } from '../interaction/connection';
+import { addGuide, moveGuide, removeGuide } from '../interaction/guides';
 import '../types/debug';
 
 registerBuiltinSymbols();
@@ -64,6 +66,7 @@ const EMPTY_FLAT: readonly LayoutNode[] = [];
 export function App() {
   const [route, setRoute] = useState<Route>(currentRoute);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  const [connectionSource, setConnectionSource] = useState<ConnectionPort | undefined>();
   const [hierarchyDrag, setHierarchyDrag] = useState<{
     ids: readonly string[];
     targetModuleName?: string;
@@ -153,6 +156,8 @@ export function App() {
   const [cssText, setCssText] = useState<string | undefined>(undefined);
   /** CSS エディタのパースエラー。 */
   const [cssParseErrors, setCssParseErrors] = useState<{ line: number; message: string }[]>([]);
+  const [viewPrefs, setViewPrefs] = useState({ showGrid: true, snapToGrid: true, showGuides: true, snapToGuides: true, showRulers: false });
+  const [guides, setGuides] = useState<GuideJson[]>([]);
   /** CSS エディタのローカル編集フラグ。ユーザーの入力後、次のコミット値変更を無視するために使う (JsonEditor と同じパターン)。 */
   const localCssRef = useRef(false);;
 
@@ -167,6 +172,7 @@ export function App() {
   const editCircuit = useDocumentStore((s) => s.editCircuit);
   const editCircuitAt = useDocumentStore((s) => s.editCircuitAt);
   const editDrawing = useDocumentStore((s) => s.editDrawing);
+  const updateGuidesAt = useDocumentStore((s) => s.updateGuidesAt);
   const edit = useDocumentStore((s) => s.edit);
   const updateLayoutAt = useDocumentStore((s) => s.updateLayoutAt);
   const updateStyleAt = useDocumentStore((s) => s.updateStyleAt);
@@ -236,6 +242,37 @@ export function App() {
    */
   const positionalEditRef = useRef(false);
   const diagram = useDiagramLayout(loaded, layoutOptions, positionalEditRef);
+
+  useEffect(() => {
+    const drawing = loaded?.resolved.drawing;
+    if (!drawing) return;
+    setViewPrefs({
+      showGrid: drawing.view?.showGrid !== false,
+      snapToGrid: drawing.view?.snapToGrid ?? drawing.canvas?.snap !== false,
+      showGuides: drawing.view?.showGuides !== false,
+      snapToGuides: drawing.view?.snapToGuides !== false,
+      showRulers: drawing.view?.showRulers === true,
+    });
+    setGuides(Array.isArray(drawing.guides) ? drawing.guides : []);
+  }, [loaded]);
+
+  const updateViewPref = useCallback((key: keyof typeof viewPrefs) => {
+    setViewPrefs((current) => ({ ...current, [key]: !current[key] }));
+  }, []);
+
+  const updateGuides = useCallback((label: string, next: GuideJson[]) => {
+    setGuides(next);
+    if (isV2) void updateGuidesAt(label, next);
+    else editDrawing(label, (drawing) => ({ ...drawing, guides: next }));
+  }, [editDrawing, isV2, updateGuidesAt]);
+
+  const addHorizontalGuide = useCallback(() => updateGuides('水平ガイド追加', addGuide(guides, 'horizontal', (diagram?.layout?.size.h ?? 200) / 2)), [diagram?.layout?.size.h, guides, updateGuides]);
+  const addVerticalGuide = useCallback(() => updateGuides('垂直ガイド追加', addGuide(guides, 'vertical', (diagram?.layout?.size.w ?? 200) / 2)), [diagram?.layout?.size.w, guides, updateGuides]);
+  const deleteAllGuides = useCallback(() => updateGuides('ガイドをすべて削除', []), [updateGuides]);
+  const deleteGuide = useCallback((id: string) => updateGuides('ガイド削除', removeGuide(guides, id)), [guides, updateGuides]);
+  const movePersistentGuide = useCallback((id: string, position: number) => updateGuides('ガイド移動', moveGuide(guides, id, position)), [guides, updateGuides]);
+
+  const canvasSettings = useMemo(() => diagram ? { ...diagram.settings, view: viewPrefs, guides } : undefined, [diagram, guides, viewPrefs]);
 
   const effectiveRoot = resolvedLayoutRootModule ?? loaded?.model.topModule ?? '';
 
@@ -485,6 +522,7 @@ export function App() {
     redo,
     clearSelection,
     flat,
+    marqueeTargets: diagram?.layout?.root.children,
     selection,
     onSelectionReplace,
     onMoveSymbols,
@@ -493,6 +531,18 @@ export function App() {
     onAddJunction,
     junctionTargets,
     onMoveJunction,
+    onMoveGuide: movePersistentGuide,
+    onMarqueeFeedback: (feedback) => {
+      if (!feedback) {
+        setHierarchyNotice(undefined);
+        return;
+      }
+      setHierarchyNotice(`${feedback.mode === 'window' ? 'Window' : 'Crossing'} Select: ${feedback.count} symbols`);
+    },
+    placementGrid: diagram?.settings.placementGrid,
+    snapToGrid: viewPrefs.snapToGrid,
+    guides,
+    snapToGuides: viewPrefs.snapToGuides,
     resolveHierarchyDropTarget,
     validateHierarchyDrop: validateHierarchyTarget,
     onHierarchyDrop: commitHierarchyMove,
@@ -510,6 +560,27 @@ export function App() {
       setHierarchyNotice(feedback.message);
     },
   });
+
+  const onPortClick = useCallback((port: ConnectionPort) => {
+    if (interaction.tool !== 'connect') return;
+    if (!connectionSource) {
+      setConnectionSource(port);
+      setHierarchyNotice(`接続元: ${port.endpoint}`);
+      return;
+    }
+    const result = validateConnection(connectionSource, port);
+    if (!result.ok) {
+      setHierarchyNotice(`接続不可: ${result.reason}`);
+      return;
+    }
+    editCircuit(`接続: ${connectionSource.endpoint} → ${port.endpoint}`, connectPortsMutator(connectionSource, port));
+    setConnectionSource(undefined);
+    setHierarchyNotice(`接続完了: ${connectionSource.endpoint} → ${port.endpoint}`);
+  }, [connectionSource, editCircuit, interaction.tool]);
+
+  useEffect(() => {
+    if (interaction.tool !== 'connect') setConnectionSource(undefined);
+  }, [interaction.tool]);
 
   useEffect(() => {
     const onHash = () => setRoute(currentRoute());
@@ -939,6 +1010,13 @@ export function App() {
             toggleSourceNav={() => setSourceNavEnabled((v) => !v)}
             onExportSvg={exportDiagram}
             onSaveCircuit={saveCircuit}
+            viewPrefs={viewPrefs}
+            onToggleView={updateViewPref}
+            guides={guides}
+            onAddHorizontalGuide={addHorizontalGuide}
+            onAddVerticalGuide={addVerticalGuide}
+            onDeleteGuide={deleteGuide}
+            onDeleteAllGuides={deleteAllGuides}
             zoomPercent={interaction.zoomPercent}
             onOpenProjectFolder={onOpenProjectFolder}
             onSaveProjectFolder={onSaveProjectFolder}
@@ -1003,13 +1081,14 @@ export function App() {
               {!loading && loaded && !diagram?.layout && (
                 <p className="app__note">図を描画できるドキュメントが無い。</p>
               )}
-              {diagram?.layout && (
-                <Canvas
+              {diagram?.layout && canvasSettings && (
+                  <Canvas
                   layout={diagram.layout}
-                  settings={diagram.settings}
+                  settings={canvasSettings}
                   interaction={interaction}
                   selection={selection}
-                  onSelect={select}
+                    onSelect={select}
+                    onPortClick={onPortClick}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}
                 </Canvas>

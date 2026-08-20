@@ -158,6 +158,8 @@ async function loadProjectV2(
   let layoutModulePresentationOut: Record<string, string> | undefined;
   let layoutConstraints = styleConstraints;
   let netOverrides: Record<string, { x: number; y: number }[]> | undefined;
+  let viewSettings: DrawingJson['view'];
+  let guides: DrawingJson['guides'];
 
   if (project.layout) {
     const layout = await readJson<LayoutJson>(join(base, project.layout), 'layout', read, issues);
@@ -167,6 +169,8 @@ async function loadProjectV2(
       layoutModulePresentationOut = layoutModulePresentation(layout);
       const waypoints = layoutNetWaypoints(layout);
       if (waypoints.size > 0) netOverrides = Object.fromEntries(waypoints);
+      viewSettings = layout.view as DrawingJson['view'];
+      guides = layout.guides;
     }
   }
 
@@ -183,6 +187,8 @@ async function loadProjectV2(
     ...drawingDefaults,
     layoutConstraints,
     ...(netOverrides ? { layoutNetOverrides: netOverrides } : {}),
+    ...(viewSettings ? { view: viewSettings } : {}),
+    ...(guides ? { guides } : {}),
   };
 
   const userOverrides: UserOverridesJson[] = [];

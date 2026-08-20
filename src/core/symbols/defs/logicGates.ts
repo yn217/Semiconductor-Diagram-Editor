@@ -11,15 +11,27 @@
 
 import { circle, g, path, rect, text, r2, fitFontSize } from '../svg';
 import {
+  andOutlinePoints,
   andShapePath,
   distributeOnSide,
   minimumBox,
   notShapePath,
+  orOutlinePoints,
   orShapePath,
   xorArcPath,
   type PortSpec,
 } from '../geometry';
-import { num, widthProp, type PortAnchor, type SvgNode, type SymbolDef, type SymbolProps, type SymbolStyle } from '../types';
+import {
+  num,
+  widthProp,
+  type PortAnchor,
+  type RenderContext,
+  type SvgNode,
+  type SymbolDef,
+  type SymbolLocalGeometry,
+  type SymbolProps,
+  type SymbolStyle,
+} from '../types';
 
 /** 入出力の引き出し線の長さ。ポートは常に外形の辺上に載る。 */
 const LEAD = 8;
@@ -166,6 +178,53 @@ function render(
   return g(undefined, children);
 }
 
+/**
+ * 論理ゲートの実形状 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.2、第二段階)。
+ *
+ * render() と同じ bodyX/bodyW/bodyH の式で本体を求め、family ごとに
+ * 実際に塗る形 (and=直線+半円近似polygon、or=3本の2次ベジェ近似polygon、
+ * triangle=notShapePathそのものがpolygonなのでそのまま) を返す。
+ * 否定ゲートはバブルも別 shape (circle) として追加する。
+ * `style.logicStandard === 'ieee-rectangular'` のときは renderRectangular() と
+ * 同じ単純な矩形本体になる (IEEE Distinctive Shape を使わないため)。
+ */
+function geometry(kind: GateKind, _props: SymbolProps, style: SymbolStyle, ctx: RenderContext): SymbolLocalGeometry {
+  const shape = SHAPES[kind];
+  const { w, h } = ctx.size;
+  const bodyX = LEAD;
+  const bubbleSpace = shape.negated ? BUBBLE * 2 : 0;
+  const bodyW = w - LEAD * 2 - bubbleSpace;
+  const bodyH = h;
+
+  if (style.logicStandard === 'ieee-rectangular') {
+    const rectShapes: SymbolLocalGeometry['visualOutline'] = [
+      { kind: 'rect', rect: { x: bodyX, y: 0, w: bodyW, h } },
+    ];
+    if (shape.negated) {
+      rectShapes.push({ kind: 'circle', center: { x: bodyX + bodyW + BUBBLE, y: h / 2 }, radius: BUBBLE });
+    }
+    return { visualOutline: rectShapes, hitGeometry: rectShapes };
+  }
+
+  const bodyPoints =
+    shape.family === 'and'
+      ? andOutlinePoints(bodyW, bodyH, bodyX)
+      : shape.family === 'or'
+        ? orOutlinePoints(bodyW, bodyH, bodyX)
+        : [
+            { x: bodyX, y: 0 },
+            { x: bodyX + bodyW, y: bodyH / 2 },
+            { x: bodyX, y: bodyH },
+          ];
+
+  const shapes: SymbolLocalGeometry['visualOutline'] = [{ kind: 'polygon', points: bodyPoints }];
+  if (shape.negated) {
+    shapes.push({ kind: 'circle', center: { x: bodyX + bodyW + BUBBLE, y: h / 2 }, radius: BUBBLE });
+  }
+
+  return { visualOutline: shapes, hitGeometry: shapes };
+}
+
 /** 形ごとに文字を置ける実効幅が違う。三角形と OR は先細りする分を差し引く。 */
 function usableTextWidth(family: GateShape['family'], bodyW: number): number {
   switch (family) {
@@ -249,6 +308,7 @@ function gateDef(kind: GateKind): SymbolDef {
       style.logicStandard === 'ieee-rectangular'
         ? renderRectangular(kind, style, ctx)
         : render(kind, props, style, ctx),
+    geometry: (props, style, ctx) => geometry(kind, props, style, ctx),
   };
 }
 

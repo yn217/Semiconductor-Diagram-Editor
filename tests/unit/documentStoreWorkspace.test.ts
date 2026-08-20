@@ -161,6 +161,24 @@ describe('documentStore: v2 ProjectWorkspace persistence (Production, 実 fs)', 
     expect(store().loaded?.model.modules.get('pipeline_stage')?.symbols.map((symbol) => symbol.id)).toEqual(['ff-002']);
   });
 
+  it('複数Guideをlayout.jsonへ保存し、再読込後も位置を復元する', async () => {
+    const ws = createNodeWorkspace(dir);
+    await store().openWorkspace(ws, 'project.json');
+    await store().updateGuidesAt('ガイド追加', [
+      { id: 'guide-v-1', orientation: 'vertical', position: 320 },
+      { id: 'guide-h-1', orientation: 'horizontal', position: 240 },
+    ]);
+    expect(store().loaded?.resolved.drawing.guides).toHaveLength(2);
+
+    const result = await store().saveToDirectory();
+    expect(result.ok).toBe(true);
+    const onDisk = JSON.parse(await readFile(path.join(dir, 'layout/layout.json'), 'utf-8'));
+    expect(onDisk.guides).toHaveLength(2);
+
+    await store().openWorkspace(ws, 'project.json');
+    expect(store().loaded?.resolved.drawing.guides?.map((guide) => guide.id)).toEqual(['guide-v-1', 'guide-h-1']);
+  });
+
   it('S2: updateLayoutAt → saveToDirectory → layout.json に反映され、drawing.layoutConstraints (v1 destination) には書かれない', async () => {
     const ws = createNodeWorkspace(dir);
     await store().openWorkspace(ws, 'project.json');

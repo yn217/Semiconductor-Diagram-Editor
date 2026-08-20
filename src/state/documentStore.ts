@@ -30,6 +30,7 @@ import { parseTolerant } from '../core/schema/tolerantParse';
 import type {
   CircuitJson,
   DrawingJson,
+  GuideJson,
   ProjectJson,
   UserOverridesJson,
 } from '../core/model/types';
@@ -210,6 +211,8 @@ export interface DocumentState {
 
   /** drawing-defaults レイヤの編集 (JSON エディタ)。 */
   editDrawing: (label: string, mutate: (current: DrawingJson) => DrawingJson) => void;
+  /** v2ではlayout.jsonへ、v1ではdrawing defaultsへガイド定義を保存する。 */
+  updateGuidesAt: (label: string, guides: readonly GuideJson[]) => Promise<void>;
 
   /**
    * v2 project の diagram.css (末尾 stylesheet) を Style Inspector / MCP と共通の
@@ -463,6 +466,32 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       loaded: rebuild(nextLayers, transient, portProvider),
       history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay) }),
       lastAction: label,
+    });
+  },
+
+  updateGuidesAt: async (label, guides) => {
+    const state = get();
+    if (!state.isV2 || !state.layoutFilePath || !state.baseRead || !state.projectPath) {
+      state.editDrawing(label, (drawing) => ({ ...drawing, guides: [...guides] }));
+      return;
+    }
+    const read = overlayReader(state.baseRead, state.fileOverlay);
+    const text = await read(state.layoutFilePath).catch(() => '{}');
+    const parsed = parseTolerant<Record<string, unknown>>(text);
+    const base = parsed.ok ? parsed.value : {};
+    const nextOverlay = {
+      ...state.fileOverlay,
+      [state.layoutFilePath]: `${JSON.stringify({ ...base, guides: [...guides] }, null, 2)}\n`,
+    };
+    await rebuildFromOverlay(get, set, {
+      label,
+      nextOverlay,
+      layers: state.layers,
+      transient: state.transient,
+      portProvider: state.portProvider,
+      history: state.history,
+      projectPath: state.projectPath,
+      baseRead: state.baseRead,
     });
   },
 

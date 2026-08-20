@@ -13,6 +13,7 @@ import type { LayoutSettings } from '../core/layout/settings';
 import type { Rect } from '../core/model/types';
 import { DiagramView } from '../render/DiagramView';
 import type { CanvasInteraction } from '../interaction/useCanvasInteraction';
+import type { ConnectionPort } from '../interaction/connection';
 
 export interface CanvasProps {
   layout: DiagramLayout;
@@ -21,6 +22,7 @@ export interface CanvasProps {
   selection?: ReadonlySet<string>;
   onSelect?: (id: string, additive: boolean, alt: boolean) => void;
   children?: ReactElement | ReactElement[];
+  onPortClick?: (port: ConnectionPort) => void;
 }
 
 export function Canvas({
@@ -30,6 +32,7 @@ export function Canvas({
   selection,
   onSelect,
   children,
+  onPortClick,
 }: CanvasProps) {
   const {
     viewport: v,
@@ -37,8 +40,10 @@ export function Canvas({
     tool,
     areaPreview,
     marqueePreview,
+    marqueeSelectionMode,
     snapGuides,
     dragPreview,
+    areaZoomMode,
     resizeHandles,
     hierarchyDropPreview,
   } = interaction;
@@ -69,17 +74,41 @@ export function Canvas({
         fill={settings.background}
       />
 
-      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} />
+      {settings.view.showGrid && <VisualGrid spacing={settings.grid} viewport={v} />}
+      {settings.view.showGuides && <PersistentGuides guides={settings.guides} viewport={v} />}
+
+      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} />
 
       {snapGuides && <SnapGuideLines guides={snapGuides} viewport={v} />}
       {resizeHandles && <ResizeHandles handles={resizeHandles} viewport={v} />}
-      {areaPreview && <AreaPreview rect={areaPreview} />}
-      {marqueePreview && <MarqueePreview rect={marqueePreview} />}
+      {areaPreview && <AreaPreview rect={areaPreview} mode={areaZoomMode} />}
+      {marqueePreview && <MarqueePreview rect={marqueePreview} mode={marqueeSelectionMode} />}
       {hierarchyDropPreview?.rect && <HierarchyDropPreview feedback={hierarchyDropPreview} />}
 
       {children}
     </svg>
   );
+}
+
+function VisualGrid({ spacing, viewport }: { spacing: number; viewport: { x: number; y: number; w: number; h: number } }) {
+  const startX = Math.floor(viewport.x / spacing) * spacing;
+  const startY = Math.floor(viewport.y / spacing) * spacing;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let x = startX; x <= viewport.x + viewport.w; x += spacing) xs.push(x);
+  for (let y = startY; y <= viewport.y + viewport.h; y += spacing) ys.push(y);
+  return <g className="canvas__visual-grid" pointerEvents="none">
+    {xs.map((x) => <line key={`x-${x}`} x1={x} y1={viewport.y} x2={x} y2={viewport.y + viewport.h} vectorEffect="non-scaling-stroke" />)}
+    {ys.map((y) => <line key={`y-${y}`} x1={viewport.x} y1={y} x2={viewport.x + viewport.w} y2={y} vectorEffect="non-scaling-stroke" />)}
+  </g>;
+}
+
+function PersistentGuides({ guides, viewport }: { guides: readonly import('../core/model/types').GuideJson[]; viewport: { x: number; y: number; w: number; h: number } }) {
+  return <g className="canvas__persistent-guides" pointerEvents="none">
+    {guides.map((guide) => guide.orientation === 'vertical'
+      ? <line key={guide.id} x1={guide.position} y1={viewport.y} x2={guide.position} y2={viewport.y + viewport.h} vectorEffect="non-scaling-stroke" />
+      : <line key={guide.id} x1={viewport.x} y1={guide.position} x2={viewport.x + viewport.w} y2={guide.position} vectorEffect="non-scaling-stroke" />)}
+  </g>;
 }
 
 function HierarchyDropPreview({ feedback }: { feedback: NonNullable<CanvasInteraction['hierarchyDropPreview']> }) {
@@ -99,31 +128,19 @@ function HierarchyDropPreview({ feedback }: { feedback: NonNullable<CanvasIntera
 }
 
 /** Zoom Area のドラッグ中プレビュー。 */
-function AreaPreview({ rect }: { rect: Rect }) {
-  return (
-    <rect
-      className="canvas__area-preview"
-      x={rect.x}
-      y={rect.y}
-      width={rect.w}
-      height={rect.h}
-      vectorEffect="non-scaling-stroke"
-    />
-  );
+function AreaPreview({ rect, mode }: { rect: Rect; mode: 'in' | 'out' | undefined }) {
+  return <g className={`canvas__area-preview canvas__area-preview--${mode ?? 'in'}`}>
+    <rect x={rect.x} y={rect.y} width={rect.w} height={rect.h} vectorEffect="non-scaling-stroke" />
+    {rect.w > 12 && rect.h > 12 && <text x={rect.x + 8} y={rect.y + 18}>{mode === 'out' ? 'Zoom Out −' : 'Zoom In +'}</text>}
+  </g>;
 }
 
 /** 範囲選択 (空白ドラッグ) の途中経過。 */
-function MarqueePreview({ rect }: { rect: Rect }) {
-  return (
-    <rect
-      className="canvas__marquee-preview"
-      x={rect.x}
-      y={rect.y}
-      width={rect.w}
-      height={rect.h}
-      vectorEffect="non-scaling-stroke"
-    />
-  );
+function MarqueePreview({ rect, mode }: { rect: Rect; mode: 'window' | 'crossing' | undefined }) {
+  return <g className={`canvas__marquee-preview canvas__marquee-preview--${mode ?? 'window'}`}>
+    <rect x={rect.x} y={rect.y} width={rect.w} height={rect.h} vectorEffect="non-scaling-stroke" />
+    {rect.w > 16 && rect.h > 16 && <text x={rect.x + 8} y={rect.y + 18}>{mode === 'crossing' ? 'Crossing Select' : 'Window Select'}</text>}
+  </g>;
 }
 
 const HANDLE_SIZE = 8;

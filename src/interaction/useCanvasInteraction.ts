@@ -21,7 +21,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { InputProfileJson, Point, Rect } from '../core/model/types';
+import type { GuideJson, InputProfileJson, Point, Rect } from '../core/model/types';
+import { snapRectToGuides } from './guides';
 import type { LayoutNode } from '../core/layout/types';
 import { isResizableSymbolType } from '../core/symbols/capability';
 import {
@@ -39,10 +40,11 @@ import {
   zoomBy,
   zoomIn,
   zoomOut,
+  directionalZoom,
   type Viewport,
 } from './viewport';
 
-export type Tool = 'select' | 'hand' | 'zoom-area';
+export type Tool = 'select' | 'hand' | 'range-select' | 'connect' | 'zoom-area';
 
 export type HandleId = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
@@ -86,6 +88,8 @@ export interface InteractionOptions {
   clearSelection: () => void;
   /** ヒットテスト対象。選択/ドラッグ移動/リサイズ/範囲選択すべてがこれを見る。 */
   flat: readonly LayoutNode[];
+  /** 範囲選択の対象。省略時はflatからSymbolだけを抽出する。 */
+  marqueeTargets?: readonly LayoutNode[];
   selection: ReadonlySet<string>;
   /** 範囲選択・空白クリックで選択を置き換える。 */
   onSelectionReplace: (ids: string[]) => void;
@@ -106,6 +110,12 @@ export interface InteractionOptions {
   junctionTargets?: readonly { moduleName: string; netName: string; junctionId: string; at: Point }[];
   /** Junction ドラッグ移動の確定値 (絶対座標)。 */
   onMoveJunction?: (moduleName: string, netName: string, junctionId: string, at: Point) => void;
+  onMoveGuide?: (id: string, position: number) => void;
+  onMarqueeFeedback?: (feedback: { mode: 'window' | 'crossing'; count: number } | undefined) => void;
+  placementGrid?: number;
+  snapToGrid?: boolean;
+  guides?: readonly GuideJson[];
+  snapToGuides?: boolean;
   /** Canvas外のHierarchy Tree行をclient座標から解決する。 */
   resolveHierarchyDropTarget?: (clientX: number, clientY: number) => HierarchyDropTarget | undefined;
   /** Definition所有変更としてDrop可能かをDocument Modelで検証する。 */
@@ -168,8 +178,11 @@ export interface CanvasInteraction {
   setTool: (t: Tool) => void;
   /** Zoom Area の途中経過。矩形プレビューの描画に使う。 */
   areaPreview: Rect | undefined;
+  /** Zoom Area ドラッグ中の方向。プレビュー表示用。 */
+  areaZoomMode: 'in' | 'out' | undefined;
   /** 範囲選択の途中経過。 */
   marqueePreview: Rect | undefined;
+  marqueeSelectionMode: 'window' | 'crossing' | undefined;
   /** ドラッグ移動/リサイズ中の Snap Guide。 */
   snapGuides: SnapGuides | undefined;
   /** ドラッグ移動中のシンボル位置プレビュー。視覚的フィードバック用 (ドキュメント変更なし)。 */
@@ -186,7 +199,7 @@ const SCROLL_STEP = 60;
 
 type DragState =
   | { kind: 'pan'; lastX: number; lastY: number; pointerId: number }
-  | { kind: 'area'; startX: number; startY: number; pointerId: number; rect: Rect }
+  | { kind: 'area'; startX: number; startY: number; startClientX: number; startClientY: number; pointerId: number; rect: Rect; direction: 'in' | 'out' }
   | {
       kind: 'move';
       pointerId: number;
@@ -229,6 +242,18 @@ type DragState =
       startClientY: number;
       rect: Rect;
       movedEnough: boolean;
+      selectionMode: 'window' | 'crossing';
+      selectionOperation: 'replace' | 'add' | 'toggle';
+    }
+  | {
+      kind: 'guideMove';
+      pointerId: number;
+      guideId: string;
+      orientation: GuideJson['orientation'];
+      startClientX: number;
+      startClientY: number;
+      movedEnough: boolean;
+      currentPosition?: number;
     }
   | {
       /**
@@ -258,6 +283,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     redo,
     clearSelection,
     flat,
+    marqueeTargets,
     selection,
     onSelectionReplace,
     onMoveSymbols,
@@ -266,6 +292,12 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     onAddJunction,
     junctionTargets,
     onMoveJunction,
+    onMoveGuide,
+    onMarqueeFeedback,
+    placementGrid = 10,
+    snapToGrid = false,
+    guides = [],
+    snapToGuides = false,
     resolveHierarchyDropTarget,
     validateHierarchyDrop,
     onHierarchyDrop,
@@ -283,7 +315,9 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
   }));
   const [tool, setTool] = useState<Tool>('select');
   const [areaPreview, setAreaPreview] = useState<Rect | undefined>(undefined);
+  const [areaZoomMode, setAreaZoomMode] = useState<'in' | 'out' | undefined>(undefined);
   const [marqueePreview, setMarqueePreview] = useState<Rect | undefined>(undefined);
+  const [marqueeSelectionMode, setMarqueeSelectionMode] = useState<'window' | 'crossing' | undefined>(undefined);
   const [snapGuides, setSnapGuides] = useState<SnapGuides | undefined>(undefined);
   const [dragPreview, setDragPreview] = useState<DragPreview | undefined>(undefined);
   const [hierarchyDropPreview, setHierarchyDropPreview] = useState<HierarchyDropFeedback | undefined>(undefined);
@@ -435,6 +469,8 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     const d = drag.current;
     drag.current = undefined;
     setAreaPreview(undefined);
+    setMarqueeSelectionMode(undefined);
+    setAreaZoomMode(undefined);
     setMarqueePreview(undefined);
     setSnapGuides(undefined);
     setDragPreview(undefined);
@@ -631,14 +667,15 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         if (!bounds) return;
         const p = clientToModel(viewport, bounds, e.clientX, e.clientY);
         const rect: Rect = { x: p.x, y: p.y, w: 0, h: 0 };
-        drag.current = { kind: 'area', startX: p.x, startY: p.y, pointerId: e.pointerId, rect };
+        drag.current = { kind: 'area', startX: p.x, startY: p.y, startClientX: e.clientX, startClientY: e.clientY, pointerId: e.pointerId, rect, direction: 'in' };
         setAreaPreview(rect);
+        setAreaZoomMode('in');
         (e.currentTarget as Element).setPointerCapture(e.pointerId);
         e.preventDefault();
         return;
       }
 
-      if (tool !== 'select' || e.button !== 0) return;
+      if ((tool !== 'select' && tool !== 'range-select') || e.button !== 0) return;
 
       const bounds = elementRef.current?.getBoundingClientRect();
       if (!bounds) return;
@@ -690,6 +727,17 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         }
       }
 
+      const guideHit = guides.find((guide) => Math.abs((guide.orientation === 'vertical' ? p.x : p.y) - guide.position) <= pxToModelLength(8));
+      if (guideHit && onMoveGuide) {
+        drag.current = {
+          kind: 'guideMove', pointerId: e.pointerId, guideId: guideHit.id, orientation: guideHit.orientation,
+          startClientX: e.clientX, startClientY: e.clientY, movedEnough: false, currentPosition: guideHit.position,
+        };
+        (e.currentTarget as Element).setPointerCapture(e.pointerId);
+        e.preventDefault();
+        return;
+      }
+
       const hit = hitTestNode(p);
       if (hit) {
         const additive = e.shiftKey || e.ctrlKey || e.metaKey;
@@ -735,11 +783,15 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         startClientY: e.clientY,
         rect: { x: p.x, y: p.y, w: 0, h: 0 },
         movedEnough: false,
+        selectionMode: 'window',
+        selectionOperation: e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'add' : 'replace',
       };
       setMarqueePreview(undefined);
+      setMarqueeSelectionMode('window');
+      onMarqueeFeedback?.({ mode: 'window', count: 0 });
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
     },
-    [profile, tool, viewport, hitTestHandle, hitTestNode, hitTestJunction, onSelectionReplace, onMoveJunction],
+    [profile, tool, viewport, hitTestHandle, hitTestNode, hitTestJunction, onSelectionReplace, onMoveJunction, onMarqueeFeedback],
   );
 
   /** 他ノードの辺・中心線への吸着。dx/dy を調整済みの値で返す。 */
@@ -780,13 +832,24 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         }
       }
 
-      return {
-        dx: dx + (bestDx ?? 0),
-        dy: dy + (bestDy ?? 0),
-        guides: { x: guideX, y: guideY },
-      };
+      let resultDx = dx + (bestDx ?? 0);
+      let resultDy = dy + (bestDy ?? 0);
+      let guideSnapX: number | undefined;
+      let guideSnapY: number | undefined;
+      if (snapToGuides) {
+        const guideResult = snapRectToGuides(rect, dx, dy, guides, tol);
+        resultDx = guideResult.x !== undefined ? guideResult.dx : resultDx;
+        resultDy = guideResult.y !== undefined ? guideResult.dy : resultDy;
+        guideSnapX = guideResult.x;
+        guideSnapY = guideResult.y;
+      }
+      if (snapToGrid && placementGrid > 0) {
+        if (guideSnapX === undefined) resultDx = Math.round((rect.x + resultDx) / placementGrid) * placementGrid - rect.x;
+        if (guideSnapY === undefined) resultDy = Math.round((rect.y + resultDy) / placementGrid) * placementGrid - rect.y;
+      }
+      return { dx: resultDx, dy: resultDy, guides: { x: guideSnapX ?? guideX, y: guideSnapY ?? guideY } };
     },
-    [pxToModelLength],
+    [guides, placementGrid, pxToModelLength, snapToGrid, snapToGuides],
   );
 
   const onPointerMove = useCallback(
@@ -811,8 +874,10 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
           w: Math.abs(p.x - d.startX),
           h: Math.abs(p.y - d.startY),
         };
-        drag.current = { ...d, rect };
+        const direction = e.clientX - d.startClientX >= 0 ? 'in' : 'out';
+        drag.current = { ...d, rect, direction };
         setAreaPreview(rect);
+        setAreaZoomMode(direction);
         return;
       }
 
@@ -895,8 +960,13 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
           w: Math.abs(p.x - d.startModel.x),
           h: Math.abs(p.y - d.startModel.y),
         };
-        drag.current = { ...updated, rect };
+        const selectionMode = e.clientX - d.startClientX >= 0 ? 'window' : 'crossing';
+        drag.current = { ...updated, rect, selectionMode };
         setMarqueePreview(rect);
+        setMarqueeSelectionMode(selectionMode);
+        const targets = marqueeTargets ?? flatRef.current.filter((node) => node.kind === undefined || node.kind === 'symbol');
+        const count = targets.filter((node) => selectionMode === 'window' ? rectContains(rect, node.rect) : rectsIntersect(rect, node.rect)).length;
+        onMarqueeFeedback?.({ mode: selectionMode, count });
       }
 
       if (d.kind === 'junctionMove') {
@@ -909,12 +979,22 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         const currentAt = bounds ? clientToModel(viewport, bounds, e.clientX, e.clientY) : d.currentAt;
         drag.current = { ...d, movedEnough: d.movedEnough || movedEnough, currentAt };
       }
+      if (d.kind === 'guideMove') {
+        const bounds = elementRef.current?.getBoundingClientRect();
+        if (!bounds) return;
+        const p = clientToModel(viewport, bounds, e.clientX, e.clientY);
+        drag.current = { ...d, movedEnough: d.movedEnough || movedEnough, currentPosition: d.orientation === 'vertical' ? p.x : p.y };
+      }
     },
     [
       viewport,
       viewSize,
       snapDelta,
       onResizeSymbol,
+      guides,
+      onMoveGuide,
+      marqueeTargets,
+      onMarqueeFeedback,
       resolveHierarchyDropTarget,
       hitTestModuleDropTarget,
       validateHierarchyDrop,
@@ -926,25 +1006,36 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
   const commitAreaDrag = useCallback(
     (d: Extract<DragState, { kind: 'area' }>) => {
       if (d.rect.w > 2 && d.rect.h > 2) {
-        setViewport(fitTo(d.rect, viewSize()));
+        setViewport(directionalZoom(viewport, d.rect, viewSize(), d.direction));
       }
       setAreaPreview(undefined);
+      setAreaZoomMode(undefined);
     },
-    [viewSize],
+    [viewSize, viewport],
   );
 
   const commitMarquee = useCallback(
     (d: Extract<DragState, { kind: 'marquee' }>) => {
       setMarqueePreview(undefined);
+      setMarqueeSelectionMode(undefined);
       if (!d.movedEnough) {
         // 実質クリックだった。空白クリックとして選択解除する
         onSelectionReplace([]);
+        onMarqueeFeedback?.(undefined);
         return;
       }
-      const hits = flatRef.current.filter((n) => rectContains(d.rect, n.rect)).map((n) => n.id);
-      onSelectionReplace(hits);
+      const targets = marqueeTargets ?? flatRef.current.filter((node) => node.kind === undefined || node.kind === 'symbol');
+      const hits = targets
+        .filter((node) => d.selectionMode === 'window' ? rectContains(d.rect, node.rect) : rectsIntersect(d.rect, node.rect))
+        .map((node) => node.id);
+      const current = new Set(selectionRef.current);
+      if (d.selectionOperation === 'add') hits.forEach((id) => current.add(id));
+      else if (d.selectionOperation === 'toggle') hits.forEach((id) => current.has(id) ? current.delete(id) : current.add(id));
+      else onSelectionReplace(hits);
+      if (d.selectionOperation !== 'replace') onSelectionReplace([...current]);
+      onMarqueeFeedback?.(undefined);
     },
-    [onSelectionReplace],
+    [marqueeTargets, onMarqueeFeedback, onSelectionReplace],
   );
 
   const finishDrag = useCallback(
@@ -999,9 +1090,14 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
           suppressClick.current = true;
           if (d.currentAt) onMoveJunction?.(d.moduleName, d.netName, d.junctionId, d.currentAt);
         }
+      } else if (d.kind === 'guideMove') {
+        if (d.movedEnough && d.currentPosition !== undefined) {
+          suppressClick.current = true;
+          onMoveGuide?.(d.guideId, d.currentPosition);
+        }
       }
     },
-    [commitAreaDrag, commitMarquee, onMoveSymbols, onMoveJunction, onHierarchyDrop, onHierarchyDragFeedback],
+    [commitAreaDrag, commitMarquee, onMoveSymbols, onMoveJunction, onMoveGuide, onHierarchyDrop, onHierarchyDragFeedback],
   );
 
   const onPointerUp = useCallback(
@@ -1108,9 +1204,11 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     revealRect,
     setTool,
     areaPreview,
+    marqueeSelectionMode,
     marqueePreview,
     snapGuides,
     dragPreview,
+    areaZoomMode,
     hierarchyDropPreview,
     resizeHandles,
     zoomPercent,
@@ -1124,6 +1222,10 @@ function rectContains(container: Rect, item: Rect): boolean {
     item.x + item.w <= container.x + container.w &&
     item.y + item.h <= container.y + container.h
   );
+}
+
+function rectsIntersect(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
 /** Handle 位置の可視化用の小さな矩形 (中心が Handle 座標)。描画側でサイズを決める。 */

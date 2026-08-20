@@ -11,7 +11,9 @@ export const BUILTIN_DRAWING_DEFAULTS: DrawingJson = {
   format: 'semiconductor-drawing-settings',
   version: '1.0',
 
-  canvas: { grid: 10, snap: true, background: '#FFFFFF' },
+  canvas: { grid: 10, snap: true, placementGrid: 10, routingGrid: 5, background: '#FFFFFF' },
+  view: { showGrid: true, snapToGrid: true, showGuides: true, snapToGuides: true, showRulers: false },
+  guides: [],
 
   module: {
     // 仕様書 §5.1: 内側余白は Header 下から計測するため top が厚い

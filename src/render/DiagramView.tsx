@@ -12,6 +12,7 @@ import { frameStyleFor, type LayoutSettings } from '../core/layout/settings';
 import { visibilityOf } from '../core/layout/settings';
 import { SvgTree } from './SvgTree';
 import type { DragPreview } from '../interaction/useCanvasInteraction';
+import type { ConnectionPort } from '../interaction/connection';
 
 export interface DiagramViewProps {
   layout: DiagramLayout;
@@ -21,9 +22,10 @@ export interface DiagramViewProps {
   dragPreview?: DragPreview;
   /** `alt` は Alt+クリックによる「JSON へ移動」ジェスチャーを示す。 */
   onSelect?: (id: string, additive: boolean, alt: boolean) => void;
+  onPortClick?: (port: ConnectionPort) => void;
 }
 
-export function DiagramView({ layout, settings, selection, dragPreview, onSelect }: DiagramViewProps) {
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick }: DiagramViewProps) {
   return (
     <g className="diagram">
       <NodeView
@@ -32,6 +34,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         selection={selection}
         dragPreview={dragPreview}
         onSelect={onSelect}
+        onPortClick={onPortClick}
       />
     </g>
   );
@@ -45,12 +48,14 @@ function NodeView({
   selection,
   dragPreview,
   onSelect,
+  onPortClick,
 }: {
   node: LayoutNode;
   settings: LayoutSettings;
   selection?: ReadonlySet<string>;
   dragPreview?: DragPreview;
   onSelect?: (id: string, additive: boolean, alt: boolean) => void;
+  onPortClick?: (port: ConnectionPort) => void;
 }): ReactElement {
   const selected = selection?.has(node.id) ?? false;
   const dragOffset = dragPreview?.offsets.get(node.id);
@@ -72,7 +77,7 @@ function NodeView({
         transform={transform}
         onClick={handle}
       >
-        <ModuleFrame node={node} settings={settings} selected={selected} />
+        <ModuleFrame node={node} settings={settings} selected={selected} onPortClick={onPortClick} />
 
         {/* 内部配線は子ノードの下に敷く */}
         <g className="node__edges" transform={`translate(${-node.rect.x} ${-node.rect.y})`}>
@@ -90,6 +95,7 @@ function NodeView({
               selection={selection}
               dragPreview={dragPreview}
               onSelect={onSelect}
+              onPortClick={onPortClick}
             />
           ))}
         </g>
@@ -108,6 +114,7 @@ function NodeView({
       onClick={handle}
     >
       {node.instance && <SvgTree node={node.instance.node} />}
+      <PortHitAreas node={node} onPortClick={onPortClick} />
 
       {selected && (
         <rect
@@ -140,6 +147,17 @@ function InstanceLabel({ node, settings }: { node: LayoutNode; settings: LayoutS
   );
 }
 
+function PortHitAreas({ node, onPortClick }: { node: LayoutNode; onPortClick?: (port: ConnectionPort) => void }) {
+  if (!onPortClick) return null;
+  return <g className="port-hit-areas">{[...node.ports.values()].map((placement) => {
+    const point = placement.outer;
+    const endpoint = node.instance ? `${node.instanceName}.${placement.port.name}` : `$self.${placement.port.name}`;
+    return <rect key={placement.port.name} className="port__hit-area" x={point.x - node.rect.x - 8} y={point.y - node.rect.y - 8} width={16} height={16}
+      onPointerDown={(event) => { event.stopPropagation(); onPortClick({ endpoint, moduleName: node.moduleName ?? '', direction: placement.port.direction, width: placement.port.width }); }}
+      onClick={(event) => event.stopPropagation()} />;
+  })}</g>;
+}
+
 // ---------------------------------------------------------------- Module 枠
 
 /**
@@ -150,10 +168,12 @@ function ModuleFrame({
   node,
   settings,
   selected,
+  onPortClick,
 }: {
   node: LayoutNode;
   settings: LayoutSettings;
   selected: boolean;
+  onPortClick?: (port: ConnectionPort) => void;
 }) {
   const style = frameStyleFor(settings, node.depth);
   const { w, h } = node.rect;
@@ -190,6 +210,7 @@ function ModuleFrame({
       {[...node.ports.values()].map((p) => (
         <PortMarker key={p.port.name} placement={p} node={node} settings={settings} />
       ))}
+      <PortHitAreas node={node} onPortClick={onPortClick} />
     </g>
   );
 }

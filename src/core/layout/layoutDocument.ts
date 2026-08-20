@@ -9,7 +9,7 @@
  * これを @constraint 由来の制約より後ろ (=強い) に置くことで満たす。
  */
 
-import type { ConstraintJson, Point } from '../model/types';
+import type { ConstraintJson, GuideJson, Point } from '../model/types';
 
 export interface LayoutMeasure2D {
   x: number;
@@ -52,6 +52,9 @@ export interface LayoutJson {
   junctions?: Record<string, LayoutJunctionEntry>;
   nets?: Record<string, LayoutNetEntry>;
   extensions?: Record<string, unknown>;
+  /** GUI表示補助。回路論理とは分離してlayout.jsonへ保存する。 */
+  view?: Record<string, unknown>;
+  guides?: GuideJson[];
 }
 
 /** layout.json 由来の制約が使う priority。@constraint (通常 0 前後) より必ず強くする。 */

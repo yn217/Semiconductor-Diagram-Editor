@@ -20,6 +20,7 @@ import type { JunctionPlacement, LayoutEdge, LayoutNode } from '../layout/types'
 import type { ModuleModel, NetModel, ResolvedEndpoint } from '../model/semantic';
 import type { JunctionJson, Point, Rect } from '../model/types';
 import { computeRoutingKeepout } from '../symbols/geometry';
+import { routeOnRoutingGrid } from './routingGrid';
 
 /** 端点の実座標と、その端点が線を出す向き。 */
 interface Terminal {
@@ -221,7 +222,7 @@ function routeNet(
     const path =
       ctx.settings.routing.style === 'direct'
         ? [trunk.at, b.at]
-        : routeBranchWithCandidates(trunk, b, trunkX, gap, frame, obstacles, paths, routingMode);
+        : routeBranchWithCandidates(trunk, b, trunkX, gap, frame, obstacles, paths, routingMode, ctx.settings.routingGrid);
 
     // Priority 1: Use simplifyV2 for v2 paths to preserve keep-out-avoiding bends
     const simplifiedPath = routingMode === 'v2' ? simplifyV2(path, keepoutList) : simplify(path);
@@ -775,13 +776,14 @@ function routeBranchWithCandidates(
   _obstacles: ObstacleSet,
   existingPaths: Point[][],
   routingMode: 'v2' | 'v1' | 'mixed' = 'v1',
+  routingGrid = 8,
 ): Point[] {
   const a = trunk.at;
   const b = branch.at;
 
   // Router v2 パス: lead-out 制約を適用
   if (routingMode === 'v2' && trunk.normal && trunk.minimumLead && branch.normal && branch.minimumLead) {
-    return routeBranchV2(trunk, branch, trunkX, gap, frame, existingPaths);
+    return routeBranchV2(trunk, branch, trunkX, gap, frame, existingPaths, routingGrid);
   }
 
   // Router v1/mixed パス: 従来通り（制約なし）
@@ -1001,6 +1003,7 @@ function routeBranchV2(
   _gap: number,
   frame: LayoutNode,
   existingPaths: Point[][],
+  routingGrid: number,
 ): Point[] {
   const trunkLeadEnd = computeLeadOutEndpoint(trunk.at, trunk.normal!, trunk.minimumLead!);
   const branchLeadEnd = computeLeadOutEndpoint(branch.at, branch.normal!, branch.minimumLead!);
@@ -1080,7 +1083,13 @@ function routeBranchV2(
       h: Math.abs(branch.at.y - trunk.at.y) + 2 * searchMargin,
     };
 
-    const bfsPath = findObstacleAwarePath(trunkLeadEnd, branchLeadEnd, keepoutList, searchBounds);
+    const bfsPath = routeOnRoutingGrid(
+      trunkLeadEnd,
+      branchLeadEnd,
+      keepoutList.map((item) => ({ keepout: item.keepout, corridors: item.corridors })),
+      searchBounds,
+      { spacing: routingGrid },
+    );
     if (bfsPath) {
       const fullPath = [trunk.at, ...bfsPath, branch.at];
       const bfsScore = computeRouteScore(fullPath, keepoutList, existingPaths, bfsPath.length - 2);

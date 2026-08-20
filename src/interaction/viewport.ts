@@ -44,6 +44,23 @@ export function zoomOut(v: Viewport, anchor?: Point): Viewport {
   return zoomBy(v, 1 / ZOOM_STEP, anchor);
 }
 
+/**
+ * Zoom Area の方向付き拡大縮小。
+ * 画面上の X 方向が左→右なら矩形をFit、右→左なら矩形の大きさに応じて
+ * 逆倍率を適用する。Y方向は矩形の高さだけを決める。
+ */
+export function directionalZoom(
+  v: Viewport,
+  rect: Rect,
+  viewSize: Size,
+  direction: 'in' | 'out',
+): Viewport {
+  const center = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+  if (direction === 'in') return fitTo(rect, viewSize);
+  const fitScale = Math.max(1, Math.min(v.w / Math.max(rect.w, 1), v.h / Math.max(rect.h, 1)));
+  return zoomBy(v, 1 / fitScale, center);
+}
+
 export function panBy(v: Viewport, dx: number, dy: number): Viewport {
   return { ...v, x: v.x + dx, y: v.y + dy };
 }

@@ -5,7 +5,7 @@
  * px も 1:1、% は与えられた基準値に対する割合として解く。
  */
 
-import type { DrawingJson, EdgeMeasures, Measure, SignalVisibility } from '../model/types';
+import type { DrawingJson, EdgeMeasures, GuideJson, Measure, SignalVisibility } from '../model/types';
 
 export interface Edges {
   top: number;
@@ -23,6 +23,10 @@ export interface ModuleFrameStyle {
 export interface LayoutSettings {
   grid: number;
   snap: boolean;
+  placementGrid: number;
+  routingGrid: number;
+  view: { showGrid: boolean; snapToGrid: boolean; showGuides: boolean; snapToGuides: boolean; showRulers: boolean };
+  guides: GuideJson[];
   background: string;
 
   /** Module の内側余白。Header 下から測る (§5.1, §7.3)。 */
@@ -66,6 +70,18 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
   return {
     grid: pickNumber(d.canvas?.grid, 10),
     snap: d.canvas?.snap !== false,
+    placementGrid: pickNumber(d.canvas?.placementGrid, pickNumber(d.canvas?.grid, 10)),
+    routingGrid: pickNumber(d.canvas?.routingGrid, 5),
+    view: {
+      showGrid: d.view?.showGrid !== false,
+      snapToGrid: d.view?.snapToGrid ?? d.canvas?.snap !== false,
+      showGuides: d.view?.showGuides !== false,
+      snapToGuides: d.view?.snapToGuides !== false,
+      showRulers: d.view?.showRulers === true,
+    },
+    guides: Array.isArray(d.guides)
+      ? d.guides.filter((guide): guide is GuideJson => !!guide && (guide.orientation === 'horizontal' || guide.orientation === 'vertical') && typeof guide.id === 'string' && Number.isFinite(guide.position))
+      : [],
     background: pickString(d.canvas?.background, '#FFFFFF'),
 
     contentPadding: resolveEdges(module.contentPadding, DEFAULT_PADDING),

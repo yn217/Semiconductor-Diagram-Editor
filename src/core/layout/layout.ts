@@ -159,6 +159,8 @@ export function toDiagram(root: LayoutNode): DiagramLayout {
  * (R6_INTERACTION_SEPARATION_DESIGN.md §2.2 参照 — refitModules() が真因)。
  */
 export interface FinalizeOptions {
+  /** 通常の図形移動/リサイズではModule枠を再計算しない。 */
+  skipModuleRefit?: boolean;
   preserveChildPositions?: boolean;
 }
 
@@ -185,7 +187,9 @@ export function finalize(
 
   // 制約で子が動いた結果、枠に収まらなくなることがある。
   // 仕様書 §7.3 の overflow 設定に従って枠を測り直す
-  refitModules(root, settings, issues, finalizeOptions?.preserveChildPositions ?? false);
+  if (!finalizeOptions?.skipModuleRefit) {
+    refitModules(root, settings, issues, finalizeOptions?.preserveChildPositions ?? false);
+  }
 
   // Net の経由点 (route-via) は配線を引き直す前に反映する
   applyRouteViaConstraints(model.modules, allConstraints, issues);

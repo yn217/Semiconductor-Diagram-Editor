@@ -85,6 +85,31 @@ test('GUI improvements: marquee selects fully-contained objects', async ({ page 
   await expect(page.getByRole('button', { name: '左揃え' })).toBeEnabled();
 });
 
+test('GUI improvements: explicit Window/Crossing range selection persists', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('既存サンプルを開く').click();
+  await page.getByRole('button', { name: /標準サンプル/ }).click();
+  const canvas = page.locator('svg.canvas');
+  const root = page.locator('g.node--module').first();
+  const box = await root.boundingBox();
+  expect(box).not.toBeNull();
+
+  await page.getByRole('button', { name: '範囲選択' }).click();
+  await page.mouse.move(box!.x + 5, box!.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width * 0.7, box!.y + box!.height * 0.7, { steps: 8 });
+  await expect(canvas.locator('.canvas__marquee-preview--window')).toBeVisible();
+  await page.mouse.up();
+  await expect(canvas).toHaveClass(/canvas--range-select/);
+
+  await page.mouse.move(box!.x + box!.width - 5, box!.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width * 0.3, box!.y + box!.height * 0.3, { steps: 8 });
+  await expect(canvas.locator('.canvas__marquee-preview--crossing')).toBeVisible();
+  await page.mouse.up();
+  await expect(canvas).toHaveClass(/canvas--range-select/);
+});
+
 test('GUI improvements: Canvas/Tree hierarchy DnD and invalid cycle feedback', async ({ page }) => {
   await openFeaturedSample(page, /階層とModule表示/);
 
