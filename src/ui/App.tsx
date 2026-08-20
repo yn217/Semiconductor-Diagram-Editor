@@ -45,6 +45,7 @@ import { buildRenderScene } from '../core/layout/renderScene';
 import { getRoutingCoverage } from '../core/routing/orthogonal';
 import { DebugOverlay } from '../render/DebugOverlay';
 import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
+import { addJunctionMutator } from '../interaction/junctionEdit';
 import '../types/debug';
 
 registerBuiltinSymbols();
@@ -278,6 +279,39 @@ export function App() {
   );
 
   /**
+   * net segment の右クリックで手動 Junction を追加する (JCT-1 の第一歩、
+   * GAP_CLOSURE_IMPLEMENTATION_SPEC.md §13.1)。ダブルクリックではなく右クリックに
+   * しているのは、setPointerCapture の retarget で子要素の native dblclick が
+   * 届かないため (このセッションで既に直した選択トグルのバグと同じ原因) —
+   * hit-test は useCanvasInteraction 側で完結させ、moduleName は実際にその net が
+   * 属する Module (effectiveRoot ではない。階層内部の net でも正しく効く)。
+   */
+  const onAddJunction = useCallback(
+    (moduleName: string, netName: string, segment: number, t: number) => {
+      editCircuit(`Junction 追加: ${netName}`, addJunctionMutator(moduleName, netName, segment, t));
+    },
+    [editCircuit],
+  );
+
+  /**
+   * useCanvasInteraction の右クリック hit-test 用に、表示中の net segment を
+   * (moduleName, netName, 最初の branch の polyline) の形でフラット化する。
+   * segment-relative Junction の解決 (routing/orthogonal.ts の junctionPoint())
+   * が各 net の最初の branch (paths[0]) しか見ないため、ここもそれだけを対象にする。
+   */
+  const edgeSegments = useMemo(
+    () =>
+      flat.flatMap((node) =>
+        node.moduleName && node.edges.length > 0
+          ? node.edges
+              .filter((edge) => edge.paths[0] && edge.paths[0].length >= 2)
+              .map((edge) => ({ moduleName: node.moduleName!, netName: edge.net.name, path: edge.paths[0]! }))
+          : [],
+      ),
+    [flat],
+  );
+
+  /**
    * v2 project は `layout.json` (Common Layout Mutation 経由) へ書く。v1 project は
    * 従来どおり `drawing.layoutConstraints` (override レイヤ) へ書く。
    * v2 で `drawing.layoutConstraints` に新規書き込みをするのは禁止 (Phase 11 §11.2/§11.C
@@ -335,6 +369,8 @@ export function App() {
     onSelectionReplace,
     onMoveSymbols,
     onResizeSymbol,
+    edgeSegments,
+    onAddJunction,
   });
 
   useEffect(() => {

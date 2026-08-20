@@ -21,7 +21,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { InputProfileJson, Rect } from '../core/model/types';
+import type { InputProfileJson, Point, Rect } from '../core/model/types';
 import type { LayoutNode } from '../core/layout/types';
 import { isResizableSymbolType } from '../core/symbols/capability';
 import {
@@ -93,6 +93,15 @@ export interface InteractionOptions {
   onMoveSymbols: (updates: readonly { id: string; x: number; y: number }[]) => void;
   /** リサイズの確定値 (絶対矩形)。 */
   onResizeSymbol: (id: string, rect: Rect) => void;
+  /**
+   * net segment 単位のヒットテスト対象 (JCT-1、GAP_CLOSURE_IMPLEMENTATION_SPEC.md
+   * §13.1)。segment-relative Junction の解決 (routing/orthogonal.ts の
+   * junctionPoint()) が各 net の最初の branch しか見ないため、ここも
+   * path (= LayoutEdge.paths[0]) 1本だけを対象にする。
+   */
+  edgeSegments?: readonly { moduleName: string; netName: string; path: readonly Point[] }[];
+  /** 右クリックで net segment 上に手動 Junction を追加する (§13.1)。 */
+  onAddJunction?: (moduleName: string, netName: string, segment: number, t: number) => void;
 }
 
 export interface DragPreview {
@@ -195,6 +204,8 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     onSelectionReplace,
     onMoveSymbols,
     onResizeSymbol,
+    edgeSegments,
+    onAddJunction,
   } = options;
 
   const profile = useMemo(() => buildProfile(profileJson), [profileJson]);
@@ -221,6 +232,8 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
   flatRef.current = flat;
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
+  const edgeSegmentsRef = useRef(edgeSegments);
+  edgeSegmentsRef.current = edgeSegments;
 
   const viewSize = useCallback(() => {
     const b = elementRef.current?.getBoundingClientRect();
@@ -419,6 +432,44 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     }
     return undefined;
   }, []);
+
+  /**
+   * net segment のヒットテスト (JCT-1)。すべての edgeSegment 全 segment のうち、
+   * `p` から許容距離 (画面 8px 相当) 以内で最も近いものを返す。
+   * 一致するものが無ければ undefined (=「単なる crossing」扱いで何もしない、
+   * §13.1 の「単なる crossing から Junction を自動生成しない」と同じ精神)。
+   */
+  const hitTestEdgeSegment = useCallback(
+    (
+      p: { x: number; y: number },
+    ): { moduleName: string; netName: string; segment: number; t: number } | undefined => {
+      const list = edgeSegmentsRef.current;
+      if (!list || list.length === 0) return undefined;
+      const tol = pxToModelLength(8);
+      let best:
+        | { moduleName: string; netName: string; segment: number; t: number; distSq: number }
+        | undefined;
+
+      for (const { moduleName, netName, path } of list) {
+        for (let i = 0; i < path.length - 1; i++) {
+          const a = path[i]!;
+          const b = path[i + 1]!;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const lenSq = dx * dx + dy * dy;
+          const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+          const projX = a.x + dx * t;
+          const projY = a.y + dy * t;
+          const distSq = (p.x - projX) ** 2 + (p.y - projY) ** 2;
+          if (!best || distSq < best.distSq) best = { moduleName, netName, segment: i, t, distSq };
+        }
+      }
+
+      if (!best || Math.sqrt(best.distSq) > tol) return undefined;
+      return { moduleName: best.moduleName, netName: best.netName, segment: best.segment, t: best.t };
+    },
+    [pxToModelLength],
+  );
 
   const hitTestHandle = useCallback(
     (rect: Rect, p: { x: number; y: number }): HandleId | undefined => {
@@ -782,9 +833,27 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         e.preventDefault();
         cancelDrag();
         setTool('select');
+        return;
+      }
+
+      // JCT-1 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §13.1): net segment を右クリック
+      // すると、その位置へ手動 Junction を追加する。ダブルクリックではなく右クリック
+      // にしたのは、子要素の native dblclick が setPointerCapture の retarget で
+      // 届かない (このファイル冒頭のコメント、および P0 selection の教訓と同じ理由) ため —
+      // 選択と同じく、hit-test は interaction 層 (ここ) で完結させる。
+      if (tool === 'select' && onAddJunction) {
+        const bounds = elementRef.current?.getBoundingClientRect();
+        if (bounds) {
+          const p = clientToModel(viewport, bounds, e.clientX, e.clientY);
+          const hit = hitTestEdgeSegment(p);
+          if (hit) {
+            e.preventDefault();
+            onAddJunction(hit.moduleName, hit.netName, hit.segment, hit.t);
+          }
+        }
       }
     },
-    [cancelDrag, tool],
+    [cancelDrag, tool, onAddJunction, viewport, hitTestEdgeSegment],
   );
 
   // setPointerCapture の retarget に頼り切らず、window レベルでも
