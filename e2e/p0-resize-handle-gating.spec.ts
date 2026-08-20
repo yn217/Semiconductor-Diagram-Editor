@@ -16,7 +16,14 @@ test('fixed symbols show 0 resize handles; Module shows handles', async ({ page 
   const handleCountFixed = await page.locator('.node__handle').count();
 
   // Module (cpu_core) — should show resize handles.
-  const moduleNode = page.locator('g.node--module').first();
+  // `g.node--module` matches both the outer "soc_top" top-level module and the
+  // nested "cpu_core" module inside it (soc_top's subtree text also contains
+  // "cpu_core", so a `.filter({ hasText })` alone doesn't disambiguate either).
+  // `.last()` reliably picks the innermost (later in DOM order) module — the
+  // actual cpu_core frame this test means to click, verified against a live
+  // render (soc_top's own frame padding is outside cpu_core's rect, so
+  // `.first()` + a small offset click misses every node and clears selection).
+  const moduleNode = page.locator('g.node--module').last();
   const moduleBox = await moduleNode.boundingBox();
   if (!moduleBox) throw new Error('no bbox for module');
   await page.mouse.click(moduleBox.x + 10, moduleBox.y + 10);
