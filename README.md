@@ -70,15 +70,40 @@ project.json ─┬─ circuit.json
 
 ## 進捗
 
-| | マイルストーン | 状態 |
-|---|---|---|
-| M1 | 雛形 + Schema/Parser/Merge | 完了 |
-| M2 | パラメトリック Symbol ライブラリ | 完了 |
-| M3 | Module/Port/Net/Junction 描画 | 完了 |
-| M4 | Selection/Pan/Zoom/Undo | 完了 |
-| M5 | Constraint/Auto Layout | 完了 |
-| M6 | 階層ナビゲーション/expanded frame | 完了 |
-| M7 | JSON エディタ round trip | 完了 |
-| M8 | Best Effort / Problems パネル | 完了 |
-| M9 | CDC Check | 完了 |
-| M10 | Concept 図/配列/prefix network | 完了 |
+「完了」を単一の状態で語らない (`GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §16.1)。
+3つの状態を分けて記録する:
+
+- **Implemented** … 対象コードが main branch に存在する。
+- **Verified** … `npm run test` がクリーン環境で成功する (件数はここへ手入力せず、
+  `npm run test` の実行結果を都度参照する — 件数は変わり続けるため)。
+- **Visually Approved** … 人が Golden または代表画面を承認した。視覚要素を
+  持たない内部処理 (MCP write transaction 等) では N/A とする。
+
+| | マイルストーン | Implemented | Verified | Visually Approved |
+|---|---|---|---|---|
+| M1 | 雛形 + Schema/Parser/Merge | ✅ | ✅ | N/A |
+| M2 | パラメトリック Symbol ライブラリ | ✅ | ✅ | 未承認 (Golden は MUX/DFF の2件のみ。§下記) |
+| M3 | Module/Port/Net/Junction 描画 | ✅ | ✅ | 未承認 |
+| M4 | Selection/Pan/Zoom/Undo | ✅ | ✅ | 未承認 (再配線は Undo 対象外 — 既知のギャップ) |
+| M5 | Constraint/Auto Layout | ✅ | ✅ | 未承認 |
+| M6 | 階層ナビゲーション/expanded frame | ✅ | ✅ | 未承認 |
+| M7 | JSON エディタ round trip | ✅ | ✅ | N/A |
+| M8 | Best Effort / Problems パネル | ✅ | ✅ | N/A |
+| M9 | CDC Check | ✅ | ✅ | N/A |
+| M10 | Concept 図/配列/prefix network | ✅ | ✅ | 未承認 |
+
+**既知の未達 (詳細は `SPEC_IMPLEMENTATION_GAP_REVIEW.md` / `GAP_CLOSURE_IMPLEMENTATION_SPEC.md` 参照):**
+
+- 描画・配線・選択・当たり判定が単一の Geometry を共有していない
+  (`DiagramView` は `LayoutNode` を直接描画し、`RenderScene` は主に debug 用途)。
+- Module 境界ポートが Router v2 の対象外 (代表回路の v2-v2 経路が少数)。
+- 固定サイズ Symbol のリサイズ制約は Canvas/Inspector/Ribbon/MCP 全経路で統一済み
+  ([`src/core/symbols/capability.ts`](src/core/symbols/capability.ts)) だが、これは
+  レイアウトの Geometry 一元化そのものではない。
+- Ribbon は ホーム/挿入 のみが実装済み。配置/表示/検証/スタイル/AI は実装まで非表示にしてある
+  (プレースホルダーとしては出さない方針— 詳細は `src/ui/Ribbon.tsx` のコメント参照)。
+- 起動時に v1 サンプルを自動で開く (Welcome 画面/新規 v2 project 作成フローは未実装)。
+- 必須6記号 (MUX/DFF/DFFE/2FF Synchronizer/ICG/Logic Cloud) の Golden 承認は
+  MUX/DFF の2件のみで、承認 workflow (manifest + human approval) も未整備。
+- Playwright E2E はブラウザー未導入のクリーン環境では実行できない
+  (`npx playwright install chromium` が必要)。

@@ -1,5 +1,13 @@
 # R8+A8 Final Production Acceptance Report
 
+> **2026-08-20 追記 (DOC-1):** 本書が参照する `docs/10_ACCEPTANCE_TESTS.md` は
+> 現在のリポジトリに存在しない (Codexレビュー `SPEC_IMPLEMENTATION_GAP_REVIEW.md`
+> §9 で指摘済み)。以降の受入れ判定は
+> [`docs/ACCEPTANCE_CHECKLIST.md`](docs/ACCEPTANCE_CHECKLIST.md) /
+> [`docs/MCP_WRITE_ACCEPTANCE_CHECKLIST.md`](docs/MCP_WRITE_ACCEPTANCE_CHECKLIST.md) /
+> [`GAP_CLOSURE_IMPLEMENTATION_SPEC.md`](GAP_CLOSURE_IMPLEMENTATION_SPEC.md) を参照する。
+> 本書自体は対象コミット時点の記録として残す (書き換えない)。
+
 `docs/10_ACCEPTANCE_TESTS.md`の全項目に対する、実測に基づく最終判定。
 「Unit TestだけでCompleteにしない」という同doc末尾の指示に従い、各項目は
 実際にコードを実行した結果（テスト・E2E・実ブラウザ・診断スクリプト）を
