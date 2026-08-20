@@ -367,6 +367,52 @@ describe('ICG (仕様書 §6.6)', () => {
     expect(gclk.direction).toBe('output');
     expect(gclk.role).toBe('clock');
   });
+
+  // GAP_CLOSURE_IMPLEMENTATION_SPEC.md §9: compact/standard/detailed が同じ
+  // 描画にならないことと、モード間で意味契約 (port name/direction/role/width) が
+  // 変わらないことを確かめる。
+  describe('3表示モード (GAP_CLOSURE §9)', () => {
+    it('省略時は standard で描画される', () => {
+      const svg = renderToString(def(), {});
+      expect(svg).toContain('>Latch<');
+      expect(svg).not.toContain('>OR<');
+    });
+
+    it('compact は Latch/AND の内部構造を持たない (detailed/standard と区別できる)', () => {
+      const svg = renderToString(def(), { displayMode: 'compact', testEnable: true });
+      expect(svg).not.toContain('>Latch<');
+      expect(svg).not.toContain('>AND<');
+      expect(svg).not.toContain('>OR<');
+      // TESTEN は略記 "TE" になる (port 名自体は変わらない)
+      expect(svg).toContain('>TE<');
+      expect(svg).not.toContain('>TESTEN<');
+    });
+
+    it('standard は Latch と AND を持つが OR は持たない (compact/detailed と区別できる)', () => {
+      const svg = renderToString(def(), { displayMode: 'standard', testEnable: true });
+      expect(svg).toContain('>Latch<');
+      expect(svg).toContain('>AND<');
+      expect(svg).not.toContain('>OR<');
+      expect(svg).toContain('>TESTEN<');
+    });
+
+    it('detailed は OR/Latch/AND をすべて持つ (standard と区別できる)', () => {
+      const svg = renderToString(def(), { displayMode: 'detailed', testEnable: true });
+      expect(svg).toContain('>OR<');
+      expect(svg).toContain('>Latch<');
+      expect(svg).toContain('>AND<');
+    });
+
+    it('モードが変わっても port の name/direction/role/width は同じ', () => {
+      const shape = (ports: ReturnType<SymbolDef['ports']>) =>
+        ports.map((p) => ({ name: p.name, direction: p.direction, role: p.role, width: p.width }));
+      const compact = shape(def().ports({ displayMode: 'compact' }, style));
+      const standard = shape(def().ports({ displayMode: 'standard' }, style));
+      const detailed = shape(def().ports({ displayMode: 'detailed' }, style));
+      expect(compact).toEqual(standard);
+      expect(standard).toEqual(detailed);
+    });
+  });
 });
 
 // ---------------------------------------------------------------- §6.7 CDC

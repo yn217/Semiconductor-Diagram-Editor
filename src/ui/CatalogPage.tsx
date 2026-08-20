@@ -74,8 +74,10 @@ const VARIATIONS: Record<string, Variation[]> = {
     { label: 'detailed', props: { presentation: 'detailed' } },
   ],
   'clock/icg': [
-    { label: 'TESTEN あり', props: { testEnable: true } },
-    { label: 'TESTEN なし', props: { testEnable: false } },
+    { label: 'compact', props: { displayMode: 'compact', testEnable: true } },
+    { label: 'standard (既定)', props: { displayMode: 'standard', testEnable: true } },
+    { label: 'detailed', props: { displayMode: 'detailed', testEnable: true } },
+    { label: 'standard, TESTENなし', props: { displayMode: 'standard', testEnable: false } },
   ],
   'legend/default': [
     {

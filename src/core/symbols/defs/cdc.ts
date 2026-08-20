@@ -499,19 +499,19 @@ function computeICGMetrics(props: SymbolProps, style: SymbolStyle): ICGMetrics {
   const testEnable = hasTestEnable(props);
   const fontSize = style.internalLabel.max;
 
-  if (mode === 'compact' || mode === 'standard') {
-    // VQ-2: シンプル表示。外枠 + ポート名ラベル + 中央の "ICG" のみを描く
-    // (内部へ横線を引かない — Portとの接続は外枠のanchorで表現する)。
+  if (mode === 'compact') {
+    // 仕様 §9.2: 外枠 + ICG名 + EN/CLK/GCLK + (任意) TESTEN の略記 "TE" のみ。
+    // 大規模 block 図向けに情報量を最小にする。
     const enW = estimateTextWidth('EN', fontSize);
-    const teW = estimateTextWidth('TESTEN', fontSize);
+    const teW = estimateTextWidth('TE', fontSize);
     const clkW = estimateTextWidth('CLK', fontSize);
     const leftW = Math.max(enW, testEnable ? teW : 0, clkW);
     const gclkW = estimateTextWidth('GCLK', fontSize);
     const icgW = estimateTextWidth('ICG', fontSize + 2);
 
-    const w = Math.max(110, leftW + 16 + icgW + 24 + gclkW + 16);
+    const w = Math.max(100, leftW + 16 + icgW + 24 + gclkW + 16);
     const inputCount = testEnable ? 3 : 2;
-    const h = Math.max(60, (inputCount + 1) * 20);
+    const h = Math.max(56, (inputCount + 1) * 18);
 
     return {
       w,
@@ -524,6 +524,38 @@ function computeICGMetrics(props: SymbolProps, style: SymbolStyle): ICGMetrics {
         : { en: h * 0.3, clk: h * 0.72, gclk: h / 2 },
       mode,
     };
+  }
+
+  if (mode === 'standard') {
+    // 仕様 §9.2: OR の内部入力構造は省略するが、「EN を保持する Latch」と
+    // 「CLK との AND」は視覚的に区別できる2つの形として描く (compact との差)。
+    // detailed と違い、Low-active bubble や配線の引き回しまでは描かない。
+    const latchW = 40;
+    const latchH = 36;
+    const andW = 30;
+    const andH = 36;
+
+    const enW = estimateTextWidth('EN', fontSize);
+    const teW = estimateTextWidth('TESTEN', fontSize);
+    const clkW = estimateTextWidth('CLK', fontSize);
+    const leadIn = Math.max(enW, testEnable ? teW : 0, clkW) + 14;
+
+    const gclkW = estimateTextWidth('GCLK', fontSize);
+    const leadOut = Math.max(gclkW + 10, 24);
+
+    const w = ICG_LEFT_MARGIN + leadIn + latchW + 18 + andW + leadOut + ICG_RIGHT_MARGIN;
+    const inputCount = testEnable ? 3 : 2;
+    const blockH = Math.max(latchH, andH);
+    const h = Math.max(blockH + 30, (inputCount + 1) * 22);
+
+    const latch = { x: ICG_LEFT_MARGIN + leadIn, y: (h - latchH) / 2, w: latchW, h: latchH };
+    const and = { x: latch.x + latchW + 18, y: (h - andH) / 2, w: andW, h: andH };
+
+    const portY = testEnable
+      ? { en: h * 0.22, testen: h * 0.42, clk: h * 0.78, gclk: h / 2 }
+      : { en: h * 0.28, clk: h * 0.72, gclk: h / 2 };
+
+    return { w, h, fontSize, leadIn, latch, and, leadOutStart: and.x + andW, portY, mode };
   }
 
   // Detailed: original full implementation with OR/Latch/AND structure
@@ -621,9 +653,30 @@ function icgRender(
   const te = ctx.ports.find((p) => p.name === 'TESTEN');
   const gclk = ctx.ports.find((p) => p.name === 'GCLK')!;
 
-  if (mode === 'compact' || mode === 'standard') {
-    // VQ-2: 内部へ長い横線 (stub) を引かない。ラベルはポートアンカーのすぐ
-    // 内側に置くだけにして、接続そのものは外枠の anchor で表現する。
+  if (mode === 'compact') {
+    // VQ-2 / 仕様 §9.2: 内部へ長い横線 (stub) を引かない。ラベルはポート
+    // アンカーのすぐ内側に置くだけ。TESTEN は "TE" と略記する (意味上の
+    // port 名は TESTEN のまま — icgPorts() 側は変えない)。
+    children.push(text(6, en.at.y, 'EN', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
+    if (te) {
+      children.push(text(6, te.at.y, 'TE', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
+    }
+    children.push(text(6, clk.at.y, 'CLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
+    children.push(text(w - 6, gclk.at.y, 'GCLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'end' }));
+
+    children.push(
+      text(w / 2, h / 2, 'ICG', {
+        size: Math.max(style.internalLabel.min, tiny + 1),
+        family: style.fontFamily,
+        fill: style.stroke,
+      }),
+    );
+  } else if (mode === 'standard') {
+    // 仕様 §9.2: Latch (EN 保持) と AND (CLK ゲート) を視覚的に区別できる
+    // 2つの形として描く。OR や低レベル制御バブル、詳細配線は detailed 専用。
+    const { latch, and } = m;
+    if (!latch || !and) return g(undefined, children);
+
     children.push(text(6, en.at.y, 'EN', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
     if (te) {
       children.push(text(6, te.at.y, 'TESTEN', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
@@ -631,12 +684,48 @@ function icgRender(
     children.push(text(6, clk.at.y, 'CLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'start' }));
     children.push(text(w - 6, gclk.at.y, 'GCLK', { size: tiny, family: style.fontFamily, fill: style.stroke, anchor: 'end' }));
 
-    // 中央ラベル
+    // EN/TESTEN → Latch
+    children.push(path(`M0 ${r2(en.at.y)} H${r2(latch.x)}`, wire));
+    if (te) children.push(path(`M0 ${r2(te.at.y)} V${r2(en.at.y)}`, wire));
+
+    children.push(rect(latch.x, latch.y, latch.w, latch.h, { ...stroke, fill: '#ffe296' }));
     children.push(
-      text(w / 2, h / 2, 'ICG', {
-        size: Math.max(style.internalLabel.min, tiny + 1),
+      text(latch.x + latch.w / 2, latch.y + latch.h / 2, 'Latch', {
+        size: Math.max(style.internalLabel.min, tiny - 1),
         family: style.fontFamily,
         fill: style.stroke,
+      }),
+    );
+
+    // Latch → AND (上側入力)、CLK → AND (下側入力)
+    children.push(path(`M${r2(latch.x + latch.w)} ${r2(latch.y + latch.h / 2)} H${r2(and.x)}`, wire));
+    children.push(path(`M${r2(and.x - 6)} ${r2(clk.at.y)} H${r2(and.x)}`, wire));
+    children.push(path(`M0 ${r2(clk.at.y)} H${r2(and.x - 6)}`, wire));
+
+    children.push(
+      path(andShapePath(and.w, and.h), {
+        ...stroke,
+        fill: style.fills.logic,
+        transform: `translate(${r2(and.x)} ${r2(and.y)})`,
+      }),
+    );
+    children.push(
+      text(and.x + and.w * 0.4, and.y + and.h / 2, 'AND', {
+        size: Math.max(style.internalLabel.min, tiny - 1),
+        family: style.fontFamily,
+        fill: style.stroke,
+      }),
+    );
+
+    const andRight = and.x + and.w;
+    children.push(path(`M${r2(andRight)} ${r2(and.y + and.h / 2)} H${r2(w)}`, wire));
+
+    children.push(
+      text(w / 2, h - 6, 'ICG', {
+        size: Math.max(style.internalLabel.min, tiny - 1),
+        family: style.fontFamily,
+        fill: style.stroke,
+        opacity: 0.6,
       }),
     );
   } else {
