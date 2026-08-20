@@ -122,6 +122,21 @@ project.json ─┬─ circuit.json
 - 固定サイズ Symbol のリサイズ制約は Canvas/Inspector/Ribbon/MCP 全経路で統一済み
   ([`src/core/symbols/capability.ts`](src/core/symbols/capability.ts)) だが、これは
   レイアウトの Geometry 一元化そのものではない。
+- PR-10 (統一履歴と再配線Undo、`GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §12) は未着手。
+  原因を具体的に特定済み: `runReroute()` ([`src/ui/useDiagramLayout.ts`](src/ui/useDiagramLayout.ts))
+  は `setRefined()` でReactのローカルstateを直接書き換えるだけで、
+  document store ([`src/state/documentStore.ts`](src/state/documentStore.ts)、
+  [`src/state/history.ts`](src/state/history.ts)) の Undo 履歴を一切経由しない
+  — 再配線はUndoできず、他の編集で `loaded` が変わると ELK effect に
+  黙って上書きされて消える。正しく直すには document store の
+  `undo()`/`redo()`/`pushHistory()` (drag/resize/JSON編集など全編集経路が
+  共有するコア関数) を、Router を再実行せずに `DiagramLayout` スナップショットを
+  復元できるよう拡張する必要があり、Zustand store (document layer) と
+  React hook のローカルstate (layout layer) をまたぐ設計変更になる。
+  安全に縮小できる範囲を検討したが、共有コア関数に触れない実装は見つからな
+  かった — 全編集経路のUndo/Redoを壊すリスクと引き換えにするほどの
+  価値ではないと判断し、実装せず原因の特定までに留めた
+  (このセッションでRTE-1を2回試して退行を確認しrevertしたのと同じ判断基準)。
 - Ribbon は ホーム/表示/挿入/検証 (Router v2適用率・branch数の表示) が実装済み。
   配置/スタイル/AI は実装まで非表示にしてある
   (プレースホルダーとしては出さない方針— 詳細は `src/ui/Ribbon.tsx` のコメント参照)。
