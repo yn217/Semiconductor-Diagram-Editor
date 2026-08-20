@@ -78,8 +78,11 @@ describe('SymbolDef.geometry() (PR-1 必須Golden対象)', () => {
     expect(isFullBoundsRectFallback(instance!.localGeometry!.visualOutline, instance!.natural)).toBe(false);
   });
 
-  it('geometry() 未実装の記号 (例: AND gate) は localGeometry を持たない (GeometryEngine 側で bounds フォールバック)', () => {
-    const instance = instantiate({ type: 'logic', variant: 'and', properties: {} }, DEFAULT_SYMBOL_STYLE);
+  // AND/OR/NOT等の論理ゲートはこのコミット後にgeometry()を実装したため、
+  // 「未実装の例」としてはmemory/arithmetic/structural等、まだgeometry()が
+  // 無い記号を使う (GAP_CLOSURE §5.2の第二段階、Catalog全記号への拡張は未完了)。
+  it('geometry() 未実装の記号 (例: memory) は localGeometry を持たない (GeometryEngine 側で bounds フォールバック)', () => {
+    const instance = instantiate({ type: 'memory', variant: 'default', properties: {} }, DEFAULT_SYMBOL_STYLE);
     if (instance) {
       expect(instance.localGeometry).toBeUndefined();
     }
