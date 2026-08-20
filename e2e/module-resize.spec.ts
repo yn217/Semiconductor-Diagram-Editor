@@ -57,23 +57,42 @@ test('Moduleのリサイズハンドルをドラッグすると枠が拡大し�
   // (`{ ...last, after: entry.after }`, never touching `last.before`). Both
   // checks agree: the document/history layer is not the bug.
   //
-  // This narrows the cause to the layout engine itself: given byte-identical
-  // input (confirmed above) and a deterministic ELK (confirmed above), the
-  // *same session* still renders a different result post-undo than the
-  // original render did. The most likely explanation is that `useDiagramLayout`
-  // reuses one `ElkClient` instance for the component's whole lifetime
-  // (`elkRef.current ??= await createElkClient()`) rather than creating a
-  // fresh one per layout call — if ELK.js's layered/stability heuristics use
-  // any internal state carried across `.layout()` calls on the same client
-  // (e.g. treating the previous call's node positions as placement hints),
-  // then the resize's intermediate layout could bias the "restored" layout
-  // even though its *input* JSON is identical to the pristine original. A
-  // fresh page load naturally gets a fresh ElkClient, which is consistent
-  // with fresh-load determinism holding while same-session round-trips don't.
-  // Not proven — would need to compare ELK's raw output for a fresh client
-  // vs. a reused one given identical input, which isn't done here. `test.fail()`
-  // documents this as a known, currently-failing case rather than hiding it
-  // with a loosened assertion — remove this line once the restore is exact.
+  // RULED OUT (superseding the "reused ElkClient" hypothesis below): ELK
+  // itself. Compared `window.__CAD_DEBUG__.getLayout()` — the *synchronous,
+  // pre-ELK "naive base" layout* — between a fresh page load (t=100ms after
+  // load, before ELK's ~1s-later async refinement lands) and immediately
+  // post-undo (t=100ms after clicking Undo, same timing). The DISCREPANCY IS
+  // ALREADY PRESENT IN THIS NAIVE LAYOUT, before ELK ever runs:
+  //   fresh:      cpu_core naive rect {x:346.4, y:72,  w:363.0, h:324}
+  //   post-undo:  cpu_core naive rect {x:346.4, y:100, w:457.6, h:324}
+  // and — more tellingly — the three children's positions relative to *each
+  // other* differ, not just the module's own box:
+  //   fresh:      u_ff0 {577,164.8} u_mux0 {505,144} u_comb_logic {410.4,292}
+  //   post-undo:  u_ff0 {671.6,276.8} u_mux0 {599.6,256} u_comb_logic {410.4,172}
+  // u_ff0/u_mux0 shift by an identical (+94.6,+112), but u_comb_logic shifts
+  // by (0,−120) — the *opposite* vertical direction. Every child's own
+  // width/height stays exactly the same in both cases. This is not a uniform
+  // translation of the subtree (which a stale ELK hint could plausibly cause)
+  // — the internal arrangement genuinely differs, which happens in the
+  // synchronous `layoutDiagram()` path (`buildTree()`'s naive layered
+  // placement and/or `refitModules()`'s repacking), entirely before ELK is
+  // invoked. `layout.ts`'s own docs claim `buildTree()` "同じトポロジーなら
+  // 同じ座標を返す" (same topology → same coordinates) — this reproduction
+  // shows that guarantee doesn't hold across an edit/undo round-trip within
+  // the same session, even though the document input is provably
+  // byte-identical (see the getOverrides() diff above) and a fresh load of
+  // that identical input is stable. The concrete next step is bisecting
+  // `layoutDiagram()`'s synchronous call chain (`buildTree()` →
+  // `applyConstraints()` → `refitModules()`) for module-level mutable state
+  // that isn't reset between calls in the same page session — the codebase
+  // already has one confirmed precedent for this exact class of bug
+  // (`resetRoutingCoverage()` exists specifically because
+  // `src/core/routing/orthogonal.ts`'s routing-coverage counters are
+  // module-level `let` state that needs an explicit reset per
+  // `layoutDiagram()` call; whatever causes *this* bug may be a sibling case
+  // that's missing its own reset). Not yet found — `test.fail()` documents
+  // this as a known, currently-failing case rather than hiding it with a
+  // loosened assertion — remove this line once the restore is exact.
   test.fail();
 
   await openSampleProject(page);
