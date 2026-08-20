@@ -11,6 +11,7 @@
  */
 
 import type { ReactElement } from 'react';
+import type { GeometryShape, Rect } from '../core/model/types';
 import type { RenderScene } from '../core/layout/types';
 
 export interface DebugOverlayProps {
@@ -19,14 +20,111 @@ export interface DebugOverlayProps {
 
 const ARROW_LEN = 16;
 
+/**
+ * GeometryShape[] を1色で描く (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.6:
+ * 「debug overlayがvisualOutline、hitGeometry、selectionBoundsを別色で表示する」)。
+ *
+ * PR-1時点では未実装の記号 (geometry() 未実装) は bounds と同じ単一 'rect' が
+ * 入るので、その場合はほぼ視覚的な外接矩形と重なって見える — これは移行期間の
+ * 措置がそのまま見えているだけで、overlay 側の不具合ではない (§5.2)。
+ */
+function renderShapes(shapes: readonly GeometryShape[], keyPrefix: string, color: string): ReactElement[] {
+  return shapes.map((shape, i) => {
+    const key = `${keyPrefix}-${i}`;
+    switch (shape.kind) {
+      case 'rect':
+        return (
+          <rect
+            key={key}
+            x={shape.rect.x}
+            y={shape.rect.y}
+            width={shape.rect.w}
+            height={shape.rect.h}
+            rx={shape.radius}
+            fill="none"
+            stroke={color}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+            opacity={0.85}
+          />
+        );
+      case 'circle':
+        return (
+          <circle
+            key={key}
+            cx={shape.center.x}
+            cy={shape.center.y}
+            r={shape.radius}
+            fill="none"
+            stroke={color}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+            opacity={0.85}
+          />
+        );
+      case 'polygon':
+        return (
+          <polygon
+            key={key}
+            points={shape.points.map((p) => `${p.x},${p.y}`).join(' ')}
+            fill="none"
+            stroke={color}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+            opacity={0.85}
+          />
+        );
+      case 'path':
+        return (
+          <path
+            key={key}
+            d={shape.d}
+            fill="none"
+            stroke={color}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+            opacity={0.85}
+          />
+        );
+    }
+  });
+}
+
+function renderSelectionBounds(bounds: Rect, key: string): ReactElement {
+  return (
+    <rect
+      key={key}
+      x={bounds.x}
+      y={bounds.y}
+      width={bounds.w}
+      height={bounds.h}
+      fill="none"
+      stroke="#9c36b5"
+      strokeWidth={1}
+      strokeDasharray="2 2"
+      vectorEffect="non-scaling-stroke"
+      opacity={0.85}
+    />
+  );
+}
+
 export function DebugOverlay({ scene }: DebugOverlayProps): ReactElement | null {
   if (!scene) return null;
+  if (scene.symbols.length === 0) return null;
 
   const v2Symbols = scene.symbols.filter((s) => s.routingGeometryVersion === 2);
-  if (v2Symbols.length === 0) return null;
 
   return (
     <g className="debug-overlay" pointerEvents="none">
+      {scene.symbols.map((sym) => (
+        <g key={`geom-${sym.id}`} className="debug-overlay__geometry">
+          {/* GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.6: visualOutline (緑) / hitGeometry (橙) /
+              selectionBounds (紫破線) を別色で重ねて表示する。 */}
+          {sym.visualOutline && renderShapes(sym.visualOutline, `outline-${sym.id}`, '#2f9e44')}
+          {sym.hitGeometry && renderShapes(sym.hitGeometry, `hit-${sym.id}`, '#f08c00')}
+          {sym.selectionBounds && renderSelectionBounds(sym.selectionBounds, `sel-${sym.id}`)}
+        </g>
+      ))}
       {v2Symbols.map((sym) => (
         <g key={sym.id} className="debug-overlay__symbol">
           {sym.routingKeepout && (
