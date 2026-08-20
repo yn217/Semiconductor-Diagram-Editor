@@ -16,7 +16,8 @@
 
 import type { LayoutContext } from '../layout/layout';
 import { visibilityOf } from '../layout/settings';
-import type { JunctionPlacement, LayoutEdge, LayoutNode } from '../layout/types';
+import type { JunctionPlacement, LayoutEdge, LayoutNode, SymbolGeometry } from '../layout/types';
+import { symbolGeometryOf } from '../layout/renderScene';
 import type { ModuleModel, NetModel, ResolvedEndpoint } from '../model/semantic';
 import type { JunctionJson, Point, Rect } from '../model/types';
 import { computeRoutingKeepout } from '../symbols/geometry';
@@ -126,14 +127,19 @@ export function routeNets(
   module: ModuleModel,
   frame: LayoutNode,
 ): LayoutEdge[] {
-  const byInstance = new Map(frame.children.map((c) => [c.instanceName, c]));
+  // GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.5 移行完了条件「Routerが
+  // LayoutNode.ports から端子制約を再構築する処理」を禁止する項目に対応する。
+  // symbolGeometryOf() (PR-1 の GeometryEngine、Renderer/Debug Overlay と
+  // 同じ関数) を唯一の情報源にし、frame の子ノードぶんだけこのモジュールの
+  // 配線パス全体で1回だけ計算する (子ノードごとに複数回呼ばれるのを避ける)。
+  const geometryByInstance = new Map(frame.children.map((c) => [c.instanceName, symbolGeometryOf(c)]));
   const out: LayoutEdge[] = [];
 
   for (const net of module.nets) {
     const edge = ctx.issues.isolate(
       'routes',
       { scope: 'net', entityId: net.name, moduleName: module.name },
-      () => routeNet(ctx, net, frame, byInstance),
+      () => routeNet(ctx, net, frame, geometryByInstance),
     );
     if (edge) out.push(edge);
   }
@@ -145,13 +151,13 @@ function routeNet(
   ctx: LayoutContext,
   net: NetModel,
   frame: LayoutNode,
-  byInstance: ReadonlyMap<string, LayoutNode>,
+  geometryByInstance: ReadonlyMap<string, SymbolGeometry>,
 ): LayoutEdge | undefined {
   if (!net.enabled) return undefined;
 
   const terminals: Terminal[] = [];
   for (const e of net.endpoints) {
-    const t = terminalOf(e, frame, byInstance);
+    const t = terminalOf(e, frame, geometryByInstance);
     if (t) terminals.push(t);
   }
 
@@ -265,7 +271,7 @@ function routeNet(
 function terminalOf(
   e: ResolvedEndpoint,
   frame: LayoutNode,
-  byInstance: ReadonlyMap<string, LayoutNode>,
+  geometryByInstance: ReadonlyMap<string, SymbolGeometry>,
 ): Terminal | undefined {
   if (e.target.kind === 'self-port') {
     const p = frame.ports.get(e.target.port.name);
@@ -281,29 +287,32 @@ function terminalOf(
     };
   }
 
-  const node = byInstance.get(e.endpoint.instance);
-  if (!node) return undefined;
+  // GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.5 移行完了条件「Routerが
+  // LayoutNode.ports から端子制約を再構築する処理」を禁止する項目に対応する。
+  // symbolGeometryOf() (renderScene.ts、Renderer/Debug Overlay と同じ関数) が
+  // 唯一の情報源。bounds/ports/routingGeometryVersion はすべてここから読む。
+  const geom = geometryByInstance.get(e.endpoint.instance);
+  if (!geom) return undefined;
 
-  const placement = node.ports.get(e.endpoint.port);
+  const placement = geom.ports.find((p) => p.name === e.endpoint.port);
   if (!placement) {
     // Port 一覧が未確定な Symbol。中心へ寄せてでも線は繋いでおく
     return {
-      at: { x: node.rect.x + node.rect.w / 2, y: node.rect.y + node.rect.h / 2 },
+      at: { x: geom.bounds.x + geom.bounds.w / 2, y: geom.bounds.y + geom.bounds.h / 2 },
       heading: 'right',
       isSource: false,
       endpoint: e,
       // 不完全な placement の場合は v1 扱い（安全弁）
-      routingGeometryVersion: node.instance?.routingGeometryVersion ?? 1,
+      routingGeometryVersion: geom.routingGeometryVersion,
     };
   }
 
-  const routingGeometryVersion = node.instance?.routingGeometryVersion ?? 1;
   return {
-    at: placement.outer,
+    at: placement.at,
     heading: outwardHeading(placement.side),
-    isSource: placement.port.direction === 'output',
+    isSource: placement.direction === 'output',
     endpoint: e,
-    routingGeometryVersion,
+    routingGeometryVersion: geom.routingGeometryVersion,
     // v2 symbol のみ normal/minimumLead を保持
     normal: placement.normal,
     minimumLead: placement.minimumLead,
