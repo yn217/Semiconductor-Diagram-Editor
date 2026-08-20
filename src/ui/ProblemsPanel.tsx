@@ -10,6 +10,7 @@
 import { useMemo, useState } from 'react';
 
 import type { Issue, IssueAction, IssueCollector, IssueScope, Severity } from '../core/issues/issues';
+import type { LintDiagnostic } from '../core/quality/schematicLint';
 
 const ACTION_LABEL: Record<IssueAction, string> = {
   skip: 'スキップ',
@@ -42,11 +43,12 @@ export interface ProblemsPanelProps {
   /** 行クリック時、対象 Module の階層をまず開く (指示A フェーズ8)。 */
   onDrillDown?: (moduleName: string) => void;
   selection?: ReadonlySet<string>;
+  qualityDiagnostics?: readonly LintDiagnostic[];
 }
 
 type Filter = 'all' | Severity;
 
-export function ProblemsPanel({ issues, onSelectEntity, onDrillDown, selection }: ProblemsPanelProps) {
+export function ProblemsPanel({ issues, onSelectEntity, onDrillDown, selection, qualityDiagnostics = [] }: ProblemsPanelProps) {
   const [filter, setFilter] = useState<Filter>('all');
 
   const all = useMemo(() => [...issues.all()].sort(bySeverity), [issues]);
@@ -135,6 +137,18 @@ export function ProblemsPanel({ issues, onSelectEntity, onDrillDown, selection }
             })}
           </tbody>
         </table>
+      )}
+      {qualityDiagnostics.length > 0 && (
+        <section className="problems__quality" aria-label="Schematic quality diagnostics">
+          <h3>図面品質Lint</h3>
+          <ul>
+            {qualityDiagnostics.map((diagnostic, index) => (
+              <li key={`${diagnostic.ruleId}-${diagnostic.targetId ?? ''}-${index}`} className={`problems__quality--${diagnostic.severity.toLowerCase()}${diagnostic.targetId && onSelectEntity ? ' is-clickable' : ''}`} onClick={() => diagnostic.targetId && onSelectEntity?.(diagnostic.targetId)}>
+                <code>{diagnostic.ruleId}</code> {diagnostic.message}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </section>
   );

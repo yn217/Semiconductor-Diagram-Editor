@@ -423,7 +423,7 @@ describe('Router v2 Priority 2: RouteScore Lexicographic Comparison', () => {
     expect(compareRouteScore(scoreB, scoreA)).toBeGreaterThan(0);
   });
 
-  it('compareRouteScore prefers fewer bends over fewer crossings when obstacles/violations/risk are equal', async () => {
+  it('compareRouteScore prefers fewer crossings over fewer bends when obstacles/violations/risk are equal', async () => {
     const { compareRouteScore } = await import('../../src/core/routing/orthogonal');
 
     const scoreA = {
@@ -446,9 +446,8 @@ describe('Router v2 Priority 2: RouteScore Lexicographic Comparison', () => {
       totalLength: 500,
     };
 
-    // bendCount is compared before crossingCount, so A (fewer bends) wins
-    // even though it has more crossings.
-    expect(compareRouteScore(scoreA, scoreB)).toBeLessThan(0);
+    // crossingCount is compared before bendCount, so B wins.
+    expect(compareRouteScore(scoreA, scoreB)).toBeGreaterThan(0);
   });
 
   it('compareRouteScore falls through to totalLength only when everything else ties', async () => {

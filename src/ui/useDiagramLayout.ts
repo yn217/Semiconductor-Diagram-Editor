@@ -20,6 +20,7 @@ import type { DiagramLayout } from '../core/layout/types';
 import { createElkClient, type ElkClient } from '../core/layout/elkClient';
 import { runCdcCheck, type CdcResult } from '../core/checks/cdc';
 import type { LoadedProject } from '../core/document/load';
+import { lintDiagramLayout, type LintDiagnostic } from '../core/quality/schematicLint';
 
 /** run* コールバックを除いた内部表現。base/refined の state はこの形で持つ。 */
 interface CoreDiagramResult {
@@ -36,6 +37,7 @@ interface CoreDiagramResult {
   stale: boolean;
   /** CDC 検査の結果 (仕様書 §9)。 */
   cdc: CdcResult;
+  qualityDiagnostics: LintDiagnostic[];
 }
 
 export interface DiagramResult extends CoreDiagramResult {
@@ -50,6 +52,25 @@ export interface DiagramResult extends CoreDiagramResult {
    * (docs/10_ACCEPTANCE_TESTS.md §F)。
    */
   runReroute: () => void;
+  /**
+   * GAP_CLOSURE_IMPLEMENTATION_SPEC.md §12 (PR-10) の限定実装: reroute 1回ぶんの
+   * Undo。document store の Undo履歴 (drag/resize/JSON編集などが共有するコア機構、
+   * src/state/history.ts) には触れない — reroute はそもそも document を変更しない
+   * ("layout-only") ため、そちらへ統合するには Router を再実行させずに
+   * DiagramLayout スナップショットを復元できる仕組みへコア機構自体を拡張する
+   * 必要があり、全編集経路のUndo/Redoに対するリスクが大きいと判断し見送った。
+   * 代わりに、このhook内だけで完結する「直前のrerouteを1回だけ戻す」機能を
+   * 追加する — reroute→Undoの基本ケースを実際に動くようにする最小限の一歩。
+   * 複数回のreroute履歴やRedoはスコープ外 (未実装)。
+   */
+  rerouteUndo: {
+    /** 戻せる reroute があるか。無ければ Undo ボタン側は通常の document Undo を使う。 */
+    available: boolean;
+    /** いつ reroute が行われたか (document history の対応する時刻と比較するため)。 */
+    at: number | undefined;
+    /** 直前の reroute を取り消し、その場で再配線せずスナップショットをそのまま戻す。 */
+    undo: () => void;
+  };
 }
 
 export function useDiagramLayout(
@@ -96,7 +117,7 @@ export function useDiagramLayout(
 
     if (layout) {
       lastValidLayout.current = layout;
-      return { layout, settings, issues, refined: false, stale: false, cdc } satisfies CoreDiagramResult;
+      return { layout, settings, issues, refined: false, stale: false, cdc, qualityDiagnostics: lintDiagramLayout(layout, { grid: settings.routingGrid, minSymbolSpacing: 16 }) } satisfies CoreDiagramResult;
     }
 
     // 図を出せなかった。設定が許すなら直前の図を残す
@@ -115,6 +136,7 @@ export function useDiagramLayout(
         refined: false,
         stale: true,
         cdc,
+        qualityDiagnostics: lintDiagramLayout(lastValidLayout.current, { grid: settings.routingGrid, minSymbolSpacing: 16 }),
       } satisfies CoreDiagramResult;
     }
 
@@ -125,6 +147,7 @@ export function useDiagramLayout(
       refined: false,
       stale: false,
       cdc,
+      qualityDiagnostics: [],
     } satisfies CoreDiagramResult;
     // options は内容比較したいので key 経由で依存させる
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,6 +156,7 @@ export function useDiagramLayout(
   const [refined, setRefined] = useState<CoreDiagramResult | undefined>(undefined);
   const elkRef = useRef<ElkClient | undefined>(undefined);
   const generation = useRef(0);
+  const rerouteSnapshot = useRef<{ before: CoreDiagramResult; at: number } | undefined>(undefined);
 
   useEffect(() => {
     return () => {
@@ -140,6 +164,14 @@ export function useDiagramLayout(
       elkRef.current = undefined;
     };
   }, []);
+
+  // rerouteUndo は「直前の reroute だけを、間に他の編集を挟まず戻す」場合にだけ
+  // 意味を持つ。`loaded` (document store 側の編集) が変わったら無効化する —
+  // そうしないと、無関係な新しい編集の後に古い reroute-before スナップショットで
+  // 上書きしてしまう。
+  useEffect(() => {
+    rerouteSnapshot.current = undefined;
+  }, [loaded]);
 
   useEffect(() => {
     if (!loaded || !base?.layout) {
@@ -179,7 +211,7 @@ export function useDiagramLayout(
 
         if (cancelled || mine !== generation.current || !layout) return;
         lastValidLayout.current = layout;
-        setRefined({ layout, settings: base.settings, issues, refined: true, stale: false, cdc });
+        setRefined({ layout, settings: base.settings, issues, refined: true, stale: false, cdc, qualityDiagnostics: lintDiagramLayout(layout, { grid: base.settings.routingGrid, minSymbolSpacing: 16 }) });
       } catch {
         // 素朴な配置のまま使う。ここで図を消さないのが要点
       }
@@ -214,7 +246,7 @@ export function useDiagramLayout(
         );
         if (mine !== generation.current || !layout) return;
         lastValidLayout.current = layout;
-        setRefined({ layout, settings: base.settings, issues, refined: true, stale: false, cdc });
+        setRefined({ layout, settings: base.settings, issues, refined: true, stale: false, cdc, qualityDiagnostics: lintDiagramLayout(layout, { grid: base.settings.routingGrid, minSymbolSpacing: 16 }) });
       } catch {
         // 失敗しても現状の表示を維持する (§8 best-effort)
       }
@@ -241,12 +273,32 @@ export function useDiagramLayout(
       loaded.resolved.drawing,
       issues,
     );
+    // Undo用に「引き直す前」のCoreDiagramResultをまるごと保存する
+    // (layout/issues/cdcすべて — Undoは新たに何も計算せず、そのまま戻す)。
+    rerouteSnapshot.current = { before: current, at: Date.now() };
     lastValidLayout.current = layout;
-    setRefined({ ...current, layout, issues, cdc });
+    setRefined({ ...current, layout, issues, cdc, qualityDiagnostics: lintDiagramLayout(layout, { grid: current.settings.routingGrid, minSymbolSpacing: 16 }) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, base, refined]);
 
+  const undoReroute = useCallback(() => {
+    const snapshot = rerouteSnapshot.current;
+    if (!snapshot) return;
+    rerouteSnapshot.current = undefined;
+    lastValidLayout.current = snapshot.before.layout ?? lastValidLayout.current;
+    setRefined(snapshot.before);
+  }, []);
+
   const result = refined ?? base;
   if (!result) return undefined;
-  return { ...result, runAutoLayout, runReroute };
+  return {
+    ...result,
+    runAutoLayout,
+    runReroute,
+    rerouteUndo: {
+      available: rerouteSnapshot.current !== undefined,
+      at: rerouteSnapshot.current?.at,
+      undo: undoReroute,
+    },
+  };
 }

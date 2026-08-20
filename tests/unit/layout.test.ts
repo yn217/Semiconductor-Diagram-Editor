@@ -36,11 +36,39 @@ async function build(drawingPatch?: Partial<DrawingJson>) {
   return { loaded, layout: layout!, issues, settings: resolveLayoutSettings(drawing) };
 }
 
+async function buildProject(projectPath: string) {
+  const loaded = await loadProject(projectPath, read, { portProvider: createPortProvider(DEFAULT_SYMBOL_STYLE) });
+  const issues = new IssueCollector();
+  return { loaded, layout: layoutDiagram(loaded.model, loaded.resolved.drawing, issues)!, issues };
+}
+
 function findNode(root: LayoutNode, instanceName: string): LayoutNode | undefined {
   return flatten(root).find((n) => n.instanceName === instanceName);
 }
 
 describe('配置の基本', () => {
+  it('同一入力から同一配置を生成し、Module Portを境界へ置く', async () => {
+    const first = await build();
+    const second = await build();
+    expect(first.layout?.flat.map((n) => [n.id, n.rect])).toEqual(second.layout?.flat.map((n) => [n.id, n.rect]));
+    for (const node of first.layout?.flat ?? []) {
+      for (const placement of node.ports.values()) {
+        const onVertical = Math.abs(placement.outer.x - node.rect.x) < 0.01 || Math.abs(placement.outer.x - (node.rect.x + node.rect.w)) < 0.01;
+        const onHorizontal = Math.abs(placement.outer.y - node.rect.y) < 0.01 || Math.abs(placement.outer.y - (node.rect.y + node.rect.h)) < 0.01;
+        expect(onVertical || onHorizontal, `${node.id}.${placement.port.name}`).toBe(true);
+      }
+    }
+  });
+
+  it('clock gating is placed before the memory it drives', async () => {
+    const { layout } = await buildProject('examples/feature-showcase/memory-clock.project.json');
+    const icg = layout.flat.find((node) => node.instanceName === 'u_icg_test');
+    const memory = layout.flat.find((node) => node.instanceName === 'u_sram1p');
+    expect(icg).toBeDefined();
+    expect(memory).toBeDefined();
+    expect(icg!.rect.x).toBeLessThan(memory!.rect.x);
+  });
+
   it('examples を配置してもエラーが出ない', async () => {
     const { layout, issues } = await build();
     expect(layout).toBeDefined();

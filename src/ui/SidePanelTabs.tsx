@@ -163,6 +163,7 @@ export function SidePanelTabs({
         {activeTab === 'problems' && diagram && (
           <ProblemsPanel
             issues={diagram.issues}
+            qualityDiagnostics={diagram.qualityDiagnostics}
             selection={selection}
             onSelectEntity={selectAndReveal}
             onDrillDown={(moduleName) => {

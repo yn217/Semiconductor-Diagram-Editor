@@ -357,7 +357,7 @@ function routingModeFor(trunk: Terminal, branch: Terminal): 'v2' | 'v1' | 'mixed
  * Priority 2: Lexicographic RouteScore for v2 candidate selection
  *
  * Candidates are scored and compared lexicographically (left-to-right).
- * Lower scores are better. Fields are ordered by priority (most important first).
+ * Lower scores are better. Crossing avoidance takes precedence over bend and length reduction.
  */
 export interface RouteScore {
   invalidObstacleCount: number;   // count of keep-out-violating segments
@@ -387,14 +387,14 @@ export function compareRouteScore(a: RouteScore, b: RouteScore): number {
   if (a.falseConnectionRisk !== b.falseConnectionRisk) {
     return a.falseConnectionRisk - b.falseConnectionRisk;
   }
-  if (a.bendCount !== b.bendCount) {
-    return a.bendCount - b.bendCount;
+  if (a.crossingCount !== b.crossingCount) {
+    return a.crossingCount - b.crossingCount;
   }
   if (a.overlapLength !== b.overlapLength) {
     return a.overlapLength - b.overlapLength;
   }
-  if (a.crossingCount !== b.crossingCount) {
-    return a.crossingCount - b.crossingCount;
+  if (a.bendCount !== b.bendCount) {
+    return a.bendCount - b.bendCount;
   }
   return a.totalLength - b.totalLength;
 }

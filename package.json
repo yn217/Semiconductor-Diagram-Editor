@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:e2e:install": "playwright install chromium",
     "test:e2e": "playwright test",
+    "schematic:lint": "vite-node scripts/schematic-lint.ts",
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
