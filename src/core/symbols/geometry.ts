@@ -7,6 +7,7 @@
 
 import type { Direction, PortRole, Rect, Side } from '../model/types';
 import type { PortAnchor, PortNormal, ConnectionPin } from './types';
+import { DEFAULT_ROUTING_POLICY } from '../routing/policy';
 
 export interface PortSpec {
   name: string;
@@ -182,15 +183,17 @@ const SIDE_TO_NORMAL: Record<'left' | 'right' | 'top' | 'bottom', PortNormal> = 
  * @param style シンボルスタイル（将来の role 別デフォルト用、R2では未使用）
  * @returns normal（出射方向の単位ベクトル）と minimumLead（ポート出射距離）
  *
- * normal は anchor.side から機械的に決定し、minimumLead は R2 では固定値 14px。
+ * normal は anchor.side から機械的に決定し、minimumLead は RoutingPolicy
+ * (routing/policy.ts) の minimumLead.default から読む — role別 (clock/reset)
+ * の値は宣言済みだが、現状は default と同じ値なので実質まだ一律 14px
+ * (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §7.2、routing/policy.ts のコメント参照)。
  */
 export function computeConnectionPinGeometry(
   anchor: PortAnchor,
 ): { normal: PortNormal; minimumLead: number } {
   const side = anchor.side as 'left' | 'right' | 'top' | 'bottom';
   const normal = SIDE_TO_NORMAL[side] ?? { x: 0, y: 0 };
-  // R2では固定定数。role別デフォルトはR3以降（設計doc §3 参照）
-  const minimumLead = 14;
+  const minimumLead = DEFAULT_ROUTING_POLICY.minimumLead.default;
   return { normal, minimumLead };
 }
 
@@ -199,7 +202,7 @@ export function computeConnectionPinGeometry(
  *
  * @param bounds シンボルの矩形（0,0,w,h の形式）
  * @param ports 完全なConnectionPin配列（anchor.at は絶対座標）
- * @param margin 拡張マージン（既定 4px）
+ * @param margin 拡張マージン（既定は RoutingPolicy.symbolClearance）
  * @returns keepout（展開された矩形）と corridors（ポートごとのリード出口領域）
  *
  * keepout = bounds を全周 margin で拡張した矩形。
@@ -209,7 +212,7 @@ export function computeConnectionPinGeometry(
 export function computeRoutingKeepout(
   bounds: Rect,
   ports: ReadonlyArray<ConnectionPin>,
-  margin: number = 4,
+  margin: number = DEFAULT_ROUTING_POLICY.symbolClearance,
 ): { keepout: Rect; corridors: Rect[] } {
   // keepout = bounds を全周 margin で拡張
   const keepout: Rect = {
