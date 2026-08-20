@@ -178,7 +178,14 @@ export function Ribbon({
     <div className="ribbon-wrapper">
       {/* Ribbon tabs */}
       <div className="ribbon-tabs">
-        {['ホーム', '挿入', '配置', '表示', '検証', 'スタイル', 'AI'].map((tab) => (
+        {/*
+         * GAP_CLOSURE_IMPLEMENTATION_SPEC.md §10.3: 実装が無いタブは disabled 表示では
+         * なく、タブ自体を非表示にする ("配置" の主要機能は実際にはホームの
+         * 整列・均等配置グループへ既に実装済みなので、空の重複タブとしては出さない)。
+         * 表示/検証/スタイル/AI は Router diagnostics・Style structured editor・
+         * AI draft-preview-commit UI が無いためまだ隠す。
+         */}
+        {['ホーム', '挿入'].map((tab) => (
           <button
             key={tab}
             className={`ribbon-tab ${activeTab === tab ? 'ribbon-tab--active' : ''}`}
