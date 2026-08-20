@@ -39,30 +39,41 @@ test('Moduleのリサイズハンドルをドラッグすると枠が拡大し�
   // and it does change the geometry), so this is a wrong-restore bug, not a
   // missing feature.
   //
-  // Ruled out: ELK non-determinism. 3 consecutive fresh page loads of the
-  // same project produced byte-identical cpu_core bboxes every time — ELK
-  // itself is deterministic for this input, so the discrepancy is not "ELK
-  // randomly lays out differently each run."
+  // Ruled out: ELK non-determinism across fresh loads. 3 consecutive fresh
+  // page loads of the same project produced byte-identical cpu_core bboxes
+  // every time.
   //
-  // Still traced but not yet proven: pushHistory()'s mergeKey coalescing
-  // (src/state/history.ts) is NOT the cause — it correctly keeps the *first*
-  // entry's `before` snapshot across all merged `onResizeSymbol()` calls in
-  // one drag (`{ ...last, after: entry.after }`, never touching
-  // `last.before`), so the history entry's `before` genuinely is the true
-  // pre-drag `EditableLayers` snapshot. Leading hypothesis: `undo()`
-  // (documentStore.ts) doesn't set the R6 `positionalEditRef` one-shot flag
-  // the way `onResizeSymbol`/`onMoveSymbols` do, so post-undo relayout takes
-  // the *normal* (non positional-only) path through `useDiagramLayout` —
-  // re-running `refitModules()` constraint repacking against the restored
-  // `layers.overrides`. If that repacking (deterministic ELK notwithstanding)
-  // doesn't reproduce pixel-identical output for the reverted input vs. the
-  // original initial-load input, this is the gap. Confirming this precisely
-  // needs diffing the actual `layers.overrides` JSON (not just the rendered
-  // bbox) between the true pre-drag state and the post-undo state — not done
-  // here (no debug-API accessor currently exposes the overrides layer for
-  // E2E inspection). `test.fail()` documents this as a known, currently-
-  // failing case rather than hiding it with a loosened assertion — remove
-  // this line once the restore is exact.
+  // Ruled out: the undo/history layer. Added `window.__CAD_DEBUG__.getOverrides()`
+  // (src/types/debug.ts, wired in src/ui/App.tsx) specifically to test this,
+  // and diffed it live in-browser across the full cycle:
+  //   before drag:  {"format":"semiconductor-user-overrides","version":"1.0"}
+  //   after drag:   {..., "drawing":{"layoutConstraints":[{"id":"gui-size-core-001",
+  //                 "type":"size","entities":["core-001"], "size":{...}, ...}]}}
+  //   after undo:   {"format":"semiconductor-user-overrides","version":"1.0"}
+  // "after undo" is BYTE-IDENTICAL to "before drag" — the size constraint is
+  // cleanly removed, no residue. traced pushHistory()'s mergeKey coalescing
+  // (src/state/history.ts) too: it correctly keeps the *first* entry's
+  // `before` snapshot across all merged `onResizeSymbol()` calls in one drag
+  // (`{ ...last, after: entry.after }`, never touching `last.before`). Both
+  // checks agree: the document/history layer is not the bug.
+  //
+  // This narrows the cause to the layout engine itself: given byte-identical
+  // input (confirmed above) and a deterministic ELK (confirmed above), the
+  // *same session* still renders a different result post-undo than the
+  // original render did. The most likely explanation is that `useDiagramLayout`
+  // reuses one `ElkClient` instance for the component's whole lifetime
+  // (`elkRef.current ??= await createElkClient()`) rather than creating a
+  // fresh one per layout call — if ELK.js's layered/stability heuristics use
+  // any internal state carried across `.layout()` calls on the same client
+  // (e.g. treating the previous call's node positions as placement hints),
+  // then the resize's intermediate layout could bias the "restored" layout
+  // even though its *input* JSON is identical to the pristine original. A
+  // fresh page load naturally gets a fresh ElkClient, which is consistent
+  // with fresh-load determinism holding while same-session round-trips don't.
+  // Not proven — would need to compare ELK's raw output for a fresh client
+  // vs. a reused one given identical input, which isn't done here. `test.fail()`
+  // documents this as a known, currently-failing case rather than hiding it
+  // with a loosened assertion — remove this line once the restore is exact.
   test.fail();
 
   await openSampleProject(page);

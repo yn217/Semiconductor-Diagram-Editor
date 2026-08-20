@@ -73,6 +73,7 @@ describe('CADDebug type definitions', () => {
         relaxedBranches: [],
       }),
       getRoutingApplicationRate: () => 0,
+      getOverrides: () => null,
     };
 
     // Verify the mock satisfies the interface contract
@@ -126,6 +127,7 @@ describe('CADDebug type definitions', () => {
         relaxedBranches: [],
       }),
       getRoutingApplicationRate: () => 0,
+      getOverrides: () => null,
     };
 
     // Simulate assignment (this would be done in App.tsx during integration)

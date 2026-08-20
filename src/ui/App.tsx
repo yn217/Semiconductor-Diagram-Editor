@@ -674,6 +674,7 @@ export function App() {
       },
       getRoutingCoverage,
       getRoutingApplicationRate,
+      getOverrides: () => layers.overrides ?? null,
     };
   });
 

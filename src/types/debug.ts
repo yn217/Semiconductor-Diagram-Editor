@@ -14,6 +14,7 @@ import type { LayoutNode, RenderScene, SymbolGeometry, Size } from '../core/layo
 import type { ConnectionPin } from '../core/symbols/types';
 import type { Viewport } from '../interaction/viewport';
 import type { RoutingCoverage } from '../core/routing/orthogonal';
+import type { UserOverridesJson } from '../core/model/types';
 
 /**
  * Debug API for inspecting diagram geometry, layout, and rendering state.
@@ -128,6 +129,22 @@ export interface CADDebug {
    * @returns Application rate as a decimal (0.0 to 1.0)
    */
   getRoutingApplicationRate(coverage: RoutingCoverage): number;
+
+  /**
+   * Get the current `user-overrides.json` layer (position/size constraints,
+   * added by drag/resize commits) exactly as held in the document store.
+   *
+   * This is the layer Undo/Redo snapshots and restores — added to help
+   * diagnose cases where a Undo doesn't visually restore the exact pre-edit
+   * layout (e.g. resize-then-undo not matching the original geometry): compare
+   * this JSON before and after such a round-trip to see whether the
+   * constraint data itself differs, as opposed to the layout engine producing
+   * different pixels from identical constraint data.
+   *
+   * Source of Truth: documentStore.ts の layers.overrides をそのまま返す
+   * (独自計算・再構築なし)。
+   */
+  getOverrides(): UserOverridesJson | null;
 }
 
 declare global {
