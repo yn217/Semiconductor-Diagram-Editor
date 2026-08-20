@@ -103,13 +103,22 @@ describe('配線マイクロベンチ (PR-4/§7.6)', () => {
     // self-port (frame.ports、terminalOf() の 'self-port' 分岐) は今も常に v1 のまま。
     // このため self-port を含む branch は v1-v1 or v2-v1 の "mixed" 判定になる。
     //
-    // PR-4 のこの回で self-port を v2 化する変更を実際に試したが (normal を frame の
-    // 内向きにして computeModulePortGeometry() 経由で routingGeometryVersion を2にする)、
-    // mb1/mb3 の CLK net で routeBranchV2() の lead-out 探索が7屈曲の経路を選ぶ退行が
-    // 実測で発生した (§7.7 の「2屈曲以内」に違反)。self-port trunk の lead-out 生成が
-    // symbol port 前提のロジックのままでは対応できておらず、routeBranchWithCandidates() /
-    // routeBranchV2() 側の追加対応が要る。退行を出さないため、この変更は今回コミットせず
-    // revert した — self-portのv2化はRTE-1の残作業として明示的に未完了のままにする。
+    // self-port を v2 化する変更を2回試した (normal を frame の内向きにして
+    // computeModulePortGeometry() 経由で routingGeometryVersion を2にする):
+    //   1回目: 旧 findObstacleAwarePath() ベースの routeBranchV2()。
+    //   2回目: commit 686acee で導入された新しい A* Manhattan グリッド探索
+    //          (routeOnRoutingGrid()、simplifyManhattan() で簡略化) ベース。
+    // どちらも mb1/mb3 の CLK net で7屈曲の経路になり、§7.7 の「2屈曲以内」に
+    // 違反する退行が実測で再現した (2回目の詳細な経路例は git履歴のこのテスト
+    // ファイルの過去バージョンを参照)。2つの独立したpathfinding実装で同じ症状が
+    // 出たことから、原因はpathfindingアルゴリズム自体ではなく、self-portの
+    // lead-out終点計算 (computeLeadOutEndpoint) かcandidate生成 (routeBranchWithCandidates
+    // の候補列挙) 側にあると考えられる — 具体的には、self-portのnormalが
+    // Module内側を向くため、lead-out終点がCLK宛先から見て不自然な位置
+    // (探索空間の反対側寄り) に置かれ、探索自体は正しく動いても最短経路が
+    // 遠回りになっている可能性が高い。RTE-2 (lane分離・段階的緩和) 相当の
+    // 設計判断が要るため、退行を出さないよう2回とも revert した —
+    // self-portのv2化はRTE-1の残作業として明示的に未完了のままにする。
     // mb3 は module-instance 境界 (u_sub 自体のport。module型はROUTING_V2_SYMBOL_TYPESに
     // 含まれず常にv1) もさらに横切るため、v1Branchesが残るのも同じ理由で現状は正しい。
   });
