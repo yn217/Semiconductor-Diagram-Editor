@@ -1,0 +1,43 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.0",
+  "topModule": "mb3_top",
+  "moduleDefinitions": [
+    {
+      "moduleName": "mb3_top",
+      "displayName": "MB3: Module input -> logic -> DFF -> Module output",
+      "ports": [
+        { "name": "IN", "direction": "input", "width": 8, "side": "left" },
+        { "name": "CLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "OUT", "direction": "output", "width": 8, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "sub-1", "type": "module", "moduleName": "mb3_sub", "moduleDefinition": "mb3_sub", "instanceName": "u_sub", "presentation": { "mode": "expanded" } }
+      ],
+      "nets": [
+        { "name": "in", "width": 8, "endpoints": ["$self.IN", "u_sub.IN"] },
+        { "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.CLK", "u_sub.CLK"] },
+        { "name": "out", "width": 8, "endpoints": ["u_sub.OUT", "$self.OUT"] }
+      ]
+    },
+    {
+      "moduleName": "mb3_sub",
+      "displayName": "MB3 Sub: logic -> DFF",
+      "ports": [
+        { "name": "IN", "direction": "input", "width": 8, "side": "left" },
+        { "name": "CLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "OUT", "direction": "output", "width": 8, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "cloud-1", "type": "logic", "variant": "cloud", "instanceName": "u_comb", "properties": { "inputCount": 1, "outputCount": 1, "width": 8 } },
+        { "id": "ff-1", "type": "ff", "variant": "dff", "instanceName": "u_ff0", "properties": { "width": 8 } }
+      ],
+      "nets": [
+        { "name": "in_to_logic", "width": 8, "endpoints": ["$self.IN", "u_comb.I0"] },
+        { "name": "logic_to_ff", "width": 8, "endpoints": ["u_comb.O0", "u_ff0.D"] },
+        { "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.CLK", "u_ff0.CLK"] },
+        { "name": "out", "width": 8, "endpoints": ["u_ff0.Q", "$self.OUT"] }
+      ]
+    }
+  ]
+}

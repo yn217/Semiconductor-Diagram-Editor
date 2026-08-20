@@ -1,0 +1,8 @@
+{
+  "format": "semiconductor-diagram-project",
+  "version": "1.0",
+  "circuit": "./mb3-module-boundary.circuit.json",
+  "drawing": {
+    "defaults": "./drawing-defaults.json"
+  }
+}

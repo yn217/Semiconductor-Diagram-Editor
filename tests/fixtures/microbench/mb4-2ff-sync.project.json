@@ -1,0 +1,8 @@
+{
+  "format": "semiconductor-diagram-project",
+  "version": "1.0",
+  "circuit": "./mb4-2ff-sync.circuit.json",
+  "drawing": {
+    "defaults": "./drawing-defaults.json"
+  }
+}
