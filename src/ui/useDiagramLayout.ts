@@ -174,54 +174,14 @@ export function useDiagramLayout(
   }, [loaded]);
 
   useEffect(() => {
-    if (!loaded || !base?.layout) {
-      setRefined(undefined);
-      return;
-    }
-
-    // R6: drag/resize commit の直後は ELK を呼ばない。base (この commit の
-    // position constraint を含む、決定論的な naive レイアウト) をそのまま
-    // 採用する。無関係な symbol の位置は base の性質上、動かない
-    // (buildTree() は layoutConstraints を見ないため、トポロジーが同じなら
-    // 同じ座標を返す — R6_INTERACTION_SEPARATION_DESIGN.md §2 参照)。
-    if (positionalEditRef?.current) {
-      positionalEditRef.current = false;
-      setRefined(undefined);
-      return;
-    }
-
-    // 走っている途中で入力が変わったら、古い結果は捨てる
-    const mine = ++generation.current;
-    let cancelled = false;
-
-    void (async () => {
-      try {
-        elkRef.current ??= await createElkClient();
-        const issues = new IssueCollector();
-        issues.merge(loaded.issues);
-        const cdc = runCdcCheck(loaded.model, loaded.resolved.drawing, issues);
-
-        const layout = await layoutDiagramWithElk(
-          loaded.model,
-          loaded.resolved.drawing,
-          issues,
-          elkRef.current,
-          options,
-        );
-
-        if (cancelled || mine !== generation.current || !layout) return;
-        lastValidLayout.current = layout;
-        setRefined({ layout, settings: base.settings, issues, refined: true, stale: false, cdc, qualityDiagnostics: lintDiagramLayout(layout, { grid: base.settings.routingGrid, minSymbolSpacing: 16 }) });
-      } catch {
-        // 素朴な配置のまま使う。ここで図を消さないのが要点
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, key, base?.layout]);
+    // Auto Layout is opt-in. Ordinary document changes (insert, connect,
+    // style/JSON edits, or reopening a document) must not invoke ELK or
+    // rewrite manually positioned geometry. The deterministic base layout is
+    // the only automatic result; ELK is started exclusively by runAutoLayout.
+    if (positionalEditRef?.current) positionalEditRef.current = false;
+    generation.current += 1;
+    setRefined(undefined);
+  }, [loaded, key, base?.layout, positionalEditRef]);
 
   /**
    * R6/R8 (docs/10_ACCEPTANCE_TESTS.md §H): 明示的な Auto Layout 操作。
