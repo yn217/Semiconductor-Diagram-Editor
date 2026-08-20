@@ -65,6 +65,25 @@ function firstSegmentLength(pointsPath: Point[]): number {
   return Math.hypot(b!.x - a!.x, b!.y - a!.y);
 }
 
+/**
+ * AABB の内部を配線が横切ったかを判定する。
+ * 境界上の接触は Port の引き出し線が矩形境界に接するケースを除外するため、
+ * intersection の判定対象にしない。
+ */
+function segmentCrossesRectInterior(a: Point, b: Point, rect: { x: number; y: number; w: number; h: number }): boolean {
+  const left = rect.x;
+  const right = rect.x + rect.w;
+  const top = rect.y;
+  const bottom = rect.y + rect.h;
+  if (a.x === b.x) {
+    return a.x > left && a.x < right && Math.max(Math.min(a.y, b.y), top) < Math.min(Math.max(a.y, b.y), bottom);
+  }
+  if (a.y === b.y) {
+    return a.y > top && a.y < bottom && Math.max(Math.min(a.x, b.x), left) < Math.min(Math.max(a.x, b.x), right);
+  }
+  return false;
+}
+
 const FIXTURES = [
   { name: 'mb1: MUX -> DFF (SEL/CLK 別方向)', file: 'mb1-mux-dff.project.json' },
   { name: 'mb2: 1 source -> 3 sink fanout', file: 'mb2-fanout.project.json' },
@@ -153,6 +172,41 @@ describe('配線マイクロベンチ (PR-4/§7.6)', () => {
       }
     }
   });
+
+  it.each(FIXTURES)(
+    '$name: v1/mixed/v2 の経路が第三シンボルのAABB内部を横切らない',
+    async ({ file }) => {
+      const layout = await buildLayout(file);
+      const nodesByInstance = new Map(flatten(layout.root).map((node) => [node.instanceName, node]));
+      const edges = allEdges(layout.root);
+      let checkedUnrelatedSymbol = false;
+
+      for (const edge of edges) {
+        if (!edge.visible) continue;
+        const endpointInstances = new Set(edge.net.endpoints.map((endpoint) => endpoint.endpoint.instance));
+        const unrelated = [...nodesByInstance.values()].filter(
+          (node) =>
+            node.kind === 'symbol' &&
+            node.instanceName !== '$self' &&
+            !endpointInstances.has(node.instanceName),
+        );
+        for (const node of unrelated) {
+          for (const branch of edge.paths) {
+            for (let i = 1; i < branch.length; i++) {
+              expect(
+                segmentCrossesRectInterior(branch[i - 1]!, branch[i]!, node.rect),
+                `${file}: net "${edge.net.name}" が第三シンボル ${node.instanceName} のAABB内部を横切る`,
+              ).toBe(false);
+            }
+          }
+          checkedUnrelatedSymbol = true;
+        }
+      }
+
+      // Fixtureに第三シンボルがある場合は、テストが実際に検査対象を持つことも保証する。
+      if (file.startsWith('mb3')) expect(checkedUnrelatedSymbol, file).toBe(true);
+    },
+  );
 
   it.each(FIXTURES)(
     '$name: 端子から最初の屈曲までの長さが現行のminimumLead (14px、role区別は未実装) 以上',
