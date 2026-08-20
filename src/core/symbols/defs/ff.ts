@@ -16,8 +16,10 @@ import {
   str,
   widthProp,
   type PortAnchor,
+  type RenderContext,
   type SvgNode,
   type SymbolDef,
+  type SymbolLocalGeometry,
   type SymbolProps,
   type SymbolStyle,
 } from '../types';
@@ -281,6 +283,29 @@ function render(
   return g(undefined, children);
 }
 
+/**
+ * DFF/DFFE/Latch の実形状 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.2)。
+ *
+ * `render()` が実際に描く本体 rect (bodyX/bodyTop/bodyW/bodyBottom) をそのまま
+ * visualOutline/hitGeometry として返す — 別計算ではなく render() と同じ式の再利用。
+ * 本体は上下左右のリード線ぶんだけ measure() のサイズより内側に収まるため、
+ * 外接矩形 (bounds) をそのまま使う矩形フォールバックとは異なる。
+ */
+function geometry(_props: SymbolProps, _style: SymbolStyle, ctx: RenderContext): SymbolLocalGeometry {
+  const { w, h } = ctx.size;
+  const bodyX = LEAD;
+  const bodyW = w - LEAD * 2;
+  const bodyTop = 0;
+  const hasBottomPorts = ctx.ports.some((p) => p.side === 'bottom');
+  const bodyBottom = hasBottomPorts ? h - LEAD : h;
+
+  const shape = {
+    kind: 'rect' as const,
+    rect: { x: bodyX, y: bodyTop, w: bodyW, h: bodyBottom - bodyTop },
+  };
+  return { visualOutline: [shape], hitGeometry: [shape] };
+}
+
 export const FF_DEFS: SymbolDef[] = SPECS.map(
   (spec): SymbolDef => ({
     type: 'ff',
@@ -290,6 +315,7 @@ export const FF_DEFS: SymbolDef[] = SPECS.map(
     measure: (p, style) => measure(spec, p, style),
     ports: (p, style) => ports(spec, p, style),
     render: (p, style, ctx) => render(spec, p, style, ctx),
+    geometry,
   }),
 ).concat({
   // type: 'ff' の既定は DFF
@@ -300,4 +326,5 @@ export const FF_DEFS: SymbolDef[] = SPECS.map(
   measure: (p, style) => measure(SPECS[0]!, p, style),
   ports: (p, style) => ports(SPECS[0]!, p, style),
   render: (p, style, ctx) => render(SPECS[0]!, p, style, ctx),
+  geometry,
 });

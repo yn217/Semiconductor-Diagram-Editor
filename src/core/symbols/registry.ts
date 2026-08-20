@@ -4,7 +4,7 @@
 
 import type { SymbolJson, SymbolType, Size } from '../model/types';
 import type { PortModel, SymbolPortProvider } from '../model/semantic';
-import type { PortAnchor, SvgNode, SymbolDef, SymbolProps, SymbolStyle } from './types';
+import type { PortAnchor, SvgNode, SymbolDef, SymbolLocalGeometry, SymbolProps, SymbolStyle } from './types';
 import { DEFAULT_SYMBOL_STYLE } from './style';
 
 const byKey = new Map<string, SymbolDef>();
@@ -123,6 +123,12 @@ export interface SymbolInstance {
   node: SvgNode;
   /** Routing geometry version (1 = legacy, 2 = with normal/minimumLead). */
   routingGeometryVersion: 1 | 2;
+  /**
+   * `def.geometry()` が返したローカル座標 (natural サイズ基準、scale 適用前) の実形状。
+   * def が geometry() を実装していなければ undefined
+   * (GeometryEngine 側で bounds フォールバックを使う、§5.2)。
+   */
+  localGeometry?: SymbolLocalGeometry;
 }
 
 /** symbolOverrides などから来るサイズ指定 (仕様書 §7.2)。 */
@@ -152,7 +158,9 @@ export function instantiate(
   const size = { w: natural.w * scale.x, h: natural.h * scale.y };
 
   const localPorts = def.ports(props, style);
-  const body = def.render(props, style, { size: natural, ports: localPorts, style });
+  const renderCtx = { size: natural, ports: localPorts, style };
+  const body = def.render(props, style, renderCtx);
+  const localGeometry = def.geometry?.(props, style, renderCtx);
 
   const node: SvgNode =
     scale.x === 1 && scale.y === 1
@@ -166,7 +174,7 @@ export function instantiate(
 
   const routingGeometryVersion = routingGeometryVersionFor(symbol.type, symbol.variant ?? 'default');
 
-  return { def, natural, size, scale, ports, node, routingGeometryVersion };
+  return { def, natural, size, scale, ports, node, routingGeometryVersion, localGeometry };
 }
 
 function resolveScale(natural: Size, o: SizeOverride | undefined): { x: number; y: number } {

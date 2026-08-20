@@ -10,14 +10,16 @@
  */
 
 import { g, path, text, r2, fitFontSize, estimateTextWidth } from '../svg';
-import { cloudPath, distributeOnSide, minimumBox, type PortSpec } from '../geometry';
+import { cloudPath, cloudOutlinePoints, distributeOnSide, minimumBox, type PortSpec } from '../geometry';
 import {
   num,
   str,
   widthProp,
   type PortAnchor,
+  type RenderContext,
   type SvgNode,
   type SymbolDef,
+  type SymbolLocalGeometry,
   type SymbolProps,
   type SymbolStyle,
 } from '../types';
@@ -152,6 +154,21 @@ function render(
   return g(undefined, children);
 }
 
+/**
+ * Logic Cloud の実形状 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.2)。
+ *
+ * `render()` が塗る雲形 (cloudPath、bodyX 分だけ translate) を、GeometryEngine が
+ * 平行移動/スケールでそのまま絶対座標化できる polygon 近似 (cloudOutlinePoints)
+ * として返す (`path` の d 文字列は変換に専用パーサが要るため polygon にする)。
+ */
+function geometry(_props: SymbolProps, _style: SymbolStyle, ctx: RenderContext): SymbolLocalGeometry {
+  const { w, h } = ctx.size;
+  const bodyX = LEAD;
+  const bodyW = w - LEAD * 2;
+  const shape = { kind: 'polygon' as const, points: cloudOutlinePoints(bodyW, h, bodyX) };
+  return { visualOutline: [shape], hitGeometry: [shape] };
+}
+
 export const LOGIC_CLOUD_DEFS: SymbolDef[] = ['cloud', 'logic-cloud', 'default'].map(
   (variant): SymbolDef => ({
     type: 'logic',
@@ -161,5 +178,6 @@ export const LOGIC_CLOUD_DEFS: SymbolDef[] = ['cloud', 'logic-cloud', 'default']
     measure,
     ports,
     render,
+    geometry,
   }),
 );

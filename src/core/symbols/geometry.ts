@@ -131,24 +131,25 @@ export function muxShapePath(w: number, h: number, taper: number): string {
  * 上下の輪郭だけをなだらかな2つの膨らみで揺らす — 輪郭の大半は滑らかな
  * カーブで構成し、円がそのまま並んでいるようには見えないようにする。
  */
-export function cloudPath(w: number, h: number): string {
+export function cloudPath(w: number, h: number, offsetX = 0): string {
   // 端のキャップ半径。h/2 いっぱいだと丸すぎるので少し絞る。
   const r = Math.min(h * 0.42, w * 0.22);
   // 上下の膨らみは高さの一部だけ (小さな突起に留める)。
   const bump = h * 0.14;
   const topY = h * 0.08;
   const botY = h - topY;
+  const x = (v: number) => round(v + offsetX);
 
   return (
-    `M${round(r)} 0 ` +
-    `C${round(w * 0.28)} ${round(-bump * 0.3)} ${round(w * 0.34)} ${round(topY - bump)} ${round(w * 0.42)} ${round(topY)} ` +
-    `C${round(w * 0.5)} ${round(topY - bump * 0.7)} ${round(w * 0.56)} ${round(topY - bump * 0.7)} ${round(w * 0.62)} ${round(topY)} ` +
-    `C${round(w * 0.7)} ${round(topY - bump)} ${round(w * 0.76)} ${round(-bump * 0.3)} ${round(w - r)} 0 ` +
-    `A${round(r)} ${round(r)} 0 0 1 ${round(w - r)} ${round(h)} ` +
-    `C${round(w * 0.76)} ${round(h + bump * 0.3)} ${round(w * 0.7)} ${round(botY + bump)} ${round(w * 0.62)} ${round(botY)} ` +
-    `C${round(w * 0.56)} ${round(botY + bump * 0.7)} ${round(w * 0.5)} ${round(botY + bump * 0.7)} ${round(w * 0.42)} ${round(botY)} ` +
-    `C${round(w * 0.34)} ${round(botY + bump)} ${round(w * 0.28)} ${round(h + bump * 0.3)} ${round(r)} ${round(h)} ` +
-    `A${round(r)} ${round(r)} 0 0 1 ${round(r)} 0 Z`
+    `M${x(r)} 0 ` +
+    `C${x(w * 0.28)} ${round(-bump * 0.3)} ${x(w * 0.34)} ${round(topY - bump)} ${x(w * 0.42)} ${round(topY)} ` +
+    `C${x(w * 0.5)} ${round(topY - bump * 0.7)} ${x(w * 0.56)} ${round(topY - bump * 0.7)} ${x(w * 0.62)} ${round(topY)} ` +
+    `C${x(w * 0.7)} ${round(topY - bump)} ${x(w * 0.76)} ${round(-bump * 0.3)} ${x(w - r)} 0 ` +
+    `A${round(r)} ${round(r)} 0 0 1 ${x(w - r)} ${round(h)} ` +
+    `C${x(w * 0.76)} ${round(h + bump * 0.3)} ${x(w * 0.7)} ${round(botY + bump)} ${x(w * 0.62)} ${round(botY)} ` +
+    `C${x(w * 0.56)} ${round(botY + bump * 0.7)} ${x(w * 0.5)} ${round(botY + bump * 0.7)} ${x(w * 0.42)} ${round(botY)} ` +
+    `C${x(w * 0.34)} ${round(botY + bump)} ${x(w * 0.28)} ${round(h + bump * 0.3)} ${x(r)} ${round(h)} ` +
+    `A${round(r)} ${round(r)} 0 0 1 ${x(r)} 0 Z`
   );
 }
 
@@ -157,6 +158,36 @@ export function taperedBoxPath(w: number, h: number, taper: number, flip = false
   return flip
     ? `M0 ${round(taper)} L${round(w)} 0 L${round(w)} ${round(h)} L0 ${round(h - taper)} Z`
     : `M0 0 L${round(w)} ${round(taper)} L${round(w)} ${round(h - taper)} L0 ${round(h)} Z`;
+}
+
+/**
+ * `cloudPath()` と同じ制御点から、雲形を近似する10角形を作る。
+ *
+ * hitGeometry/visualOutline は point-in-polygon で判定できる形が要る一方、
+ * `cloudPath()` の d 文字列 (3次ベジェ+円弧) を厳密にサンプリングするパーサは
+ * 現状のスコープに対して過剰。上下の膨らみの頂点と左右の半円キャップの頂点
+ * だけを結んだ10角形は、実際の曲線からの誤差が小さい (bump は h の14%、
+ * キャップは弦との差が半径の 1-cos45°≈29% 程度) ため、選択枠/当たり判定の
+ * 近似としては十分。
+ */
+export function cloudOutlinePoints(w: number, h: number, offsetX = 0): { x: number; y: number }[] {
+  const r = Math.min(h * 0.42, w * 0.22);
+  const topY = h * 0.08;
+  const botY = h - topY;
+  const x = (v: number) => v + offsetX;
+
+  return [
+    { x: x(r), y: 0 },
+    { x: x(w * 0.42), y: topY },
+    { x: x(w * 0.62), y: topY },
+    { x: x(w - r), y: 0 },
+    { x: x(w), y: h / 2 },
+    { x: x(w - r), y: h },
+    { x: x(w * 0.62), y: botY },
+    { x: x(w * 0.42), y: botY },
+    { x: x(r), y: h },
+    { x: x(0), y: h / 2 },
+  ];
 }
 
 function round(n: number): number {

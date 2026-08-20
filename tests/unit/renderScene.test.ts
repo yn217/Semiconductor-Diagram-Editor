@@ -266,14 +266,42 @@ describe('buildRenderScene', () => {
       }
     });
 
-    it('visualOutline/selectionBounds/hitGeometry は引き続き未実装 (undefined)', async () => {
+    // GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.1/§5.2 (PR-1): geometry() を実装した
+    // 記号 (MUX/DFF系/CDC系/Logic Cloud) は実形状を、未実装の記号は bounds を
+    // 表す 'rect' フォールバックを返す。どちらの場合も配列が入り、undefined にはならない。
+    it('visualOutline/selectionBounds/hitGeometry は常に埋まる (未実装記号は bounds フォールバック)', async () => {
       const layout = await buildLayout();
       const scene = buildRenderScene(layout);
 
       for (const geom of scene.symbols) {
-        expect(geom.visualOutline).toBeUndefined();
-        expect(geom.selectionBounds).toBeUndefined();
-        expect(geom.hitGeometry).toBeUndefined();
+        expect(geom.visualOutline).toBeInstanceOf(Array);
+        expect(geom.visualOutline!.length).toBeGreaterThan(0);
+        expect(geom.hitGeometry).toBeInstanceOf(Array);
+        expect(geom.hitGeometry!.length).toBeGreaterThan(0);
+        expect(geom.selectionBounds).toBeDefined();
+      }
+    });
+
+    it('MUX/DFF/Logic Cloud は bounds フォールバックの単一 rect ではなく実形状を返す', async () => {
+      const layout = await buildLayout();
+      const flatNodes = flatten(layout.root);
+      const scene = buildRenderScene(layout);
+
+      for (let i = 0; i < flatNodes.length; i++) {
+        const node = flatNodes[i]!;
+        const geom = scene.symbols[i]!;
+        const isBoundsFallback =
+          geom.visualOutline!.length === 1 &&
+          geom.visualOutline![0]!.kind === 'rect' &&
+          (geom.visualOutline![0] as { kind: 'rect'; rect: typeof node.rect }).rect.w === node.rect.w &&
+          (geom.visualOutline![0] as { kind: 'rect'; rect: typeof node.rect }).rect.h === node.rect.h;
+
+        if (node.symbol.type === 'mux' || node.symbol.type === 'logic') {
+          expect(isBoundsFallback, `${node.id} (${node.symbol.type}/${node.symbol.variant})`).toBe(false);
+        }
+        if (node.symbol.type === 'ff' && (node.symbol.variant ?? '').startsWith('dff')) {
+          expect(isBoundsFallback, `${node.id} (${node.symbol.type}/${node.symbol.variant})`).toBe(false);
+        }
       }
     });
 

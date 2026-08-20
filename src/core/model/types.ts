@@ -36,6 +36,19 @@ export interface Size {
   h: number;
 }
 
+/**
+ * Symbol の実形状 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.1)。
+ *
+ * `SymbolDef.geometry()` が返すときはローカル座標 (シンボル自身の 0,0 起点)。
+ * GeometryEngine が絶対座標化した後は同じ shape を図座標系で保持する
+ * (回転を持たないため、変換は平行移動+等方スケールのみで済む)。
+ */
+export type GeometryShape =
+  | { kind: 'rect'; rect: Rect; radius?: number }
+  | { kind: 'circle'; center: Point; radius: number }
+  | { kind: 'polygon'; points: Point[] }
+  | { kind: 'path'; d: string };
+
 export type Direction = 'input' | 'output' | 'inout';
 
 export type Side = 'left' | 'right' | 'top' | 'bottom' | 'bottom-left' | 'bottom-right';

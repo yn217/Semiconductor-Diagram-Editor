@@ -16,8 +16,10 @@ import {
   num,
   widthProp,
   type PortAnchor,
+  type RenderContext,
   type SvgNode,
   type SymbolDef,
+  type SymbolLocalGeometry,
   type SymbolProps,
   type SymbolStyle,
 } from '../types';
@@ -160,6 +162,29 @@ function render(
   return g(undefined, children);
 }
 
+/**
+ * MUX の実形状 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.2)。
+ *
+ * `render()` が塗る本体 Path (muxShapePath) と同じ4頂点を polygon として返す。
+ * 台形の外接矩形は結局 (0,0,w,h) と一致する (4頂点が全辺に触れるため) が、
+ * 選択枠が「台形の内側の空白」を選択に含めてしまわないよう、hitGeometry は
+ * bounds ではなく polygon そのものにする。
+ */
+function geometry(_props: SymbolProps, _style: SymbolStyle, ctx: RenderContext): SymbolLocalGeometry {
+  const { w, h } = ctx.size;
+  const taper = taperOf(h);
+  const shape = {
+    kind: 'polygon' as const,
+    points: [
+      { x: 0, y: 0 },
+      { x: w, y: taper },
+      { x: w, y: h - taper },
+      { x: 0, y: h },
+    ],
+  };
+  return { visualOutline: [shape], hitGeometry: [shape] };
+}
+
 export const MUX_DEFS: SymbolDef[] = [
   {
     type: 'mux',
@@ -170,6 +195,7 @@ export const MUX_DEFS: SymbolDef[] = [
     measure,
     ports,
     render,
+    geometry,
   },
   {
     type: 'mux',
@@ -180,5 +206,6 @@ export const MUX_DEFS: SymbolDef[] = [
     measure,
     ports,
     render,
+    geometry,
   },
 ];

@@ -14,7 +14,7 @@
  * 呼び直さないことで、3者が食い違う余地を無くしている。
  */
 
-import type { Direction, PortRole, Side, Size, SymbolType } from '../model/types';
+import type { Direction, GeometryShape, PortRole, Side, Size, SymbolType } from '../model/types';
 
 // ---------------------------------------------------------------- SVG ノード
 
@@ -163,6 +163,31 @@ export interface RenderContext {
   style: SymbolStyle;
 }
 
+/**
+ * Symbol のリサイズ/表示モード可否 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §6)。
+ * Canvas/Inspector/Ribbon/MCP の resize_entity が同じ判定を共有するための唯一の情報源。
+ * 未指定の def は `{ resize: 'both', matchSize: true, aspectRatio: 'free' }` 相当に扱う
+ * (registry 側の既定、`capability.ts` の isResizableSymbolType() と矛盾しない値)。
+ */
+export interface SymbolCapabilities {
+  resize: 'none' | 'both';
+  matchSize: boolean;
+  aspectRatio: 'fixed' | 'free';
+  displayModes?: readonly string[];
+}
+
+/**
+ * `SymbolDef.geometry()` が返すローカル座標 (0,0 起点、`measure()` のサイズ内) の実形状。
+ * GeometryEngine が LayoutNode の位置とスケールを適用して絶対座標化する (§5.3)。
+ */
+export interface SymbolLocalGeometry {
+  visualOutline: GeometryShape[];
+  hitGeometry: GeometryShape[];
+  /** 省略時は visualOutline の外接矩形を GeometryEngine が計算する。 */
+  selectionBounds?: { x: number; y: number; w: number; h: number };
+  keepoutMargin?: number;
+}
+
 // ---------------------------------------------------------------- 定義
 
 export interface SymbolDef {
@@ -182,6 +207,13 @@ export interface SymbolDef {
   measure(props: SymbolProps, style: SymbolStyle): Size;
   ports(props: SymbolProps, style: SymbolStyle): PortAnchor[];
   render(props: SymbolProps, style: SymbolStyle, ctx: RenderContext): SvgNode;
+  /**
+   * 実形状 (visualOutline/hitGeometry) を返す (§5.2)。未実装の def は、
+   * GeometryEngine が移行期間の措置として外接矩形をそのまま使う
+   * (Golden 必須の MUX/DFF/DFFE/2FF Synchronizer/ICG/Logic Cloud はこの
+   * フォールバックを許可しない — 各 def が実装する)。
+   */
+  geometry?(props: SymbolProps, style: SymbolStyle, ctx: RenderContext): SymbolLocalGeometry;
 }
 
 // ---------------------------------------------------------------- props 読み出し

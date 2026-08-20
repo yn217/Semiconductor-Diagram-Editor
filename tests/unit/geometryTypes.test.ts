@@ -178,8 +178,10 @@ describe('Geometry types', () => {
         routingGeometryVersion: 1,
         routingKeepout: { x: -5, y: -5, w: 110, h: 70 },
         selectionBounds: { x: -10, y: -10, w: 120, h: 80 },
-        visualOutline: 'SVG path string or point list',
-        hitGeometry: { type: 'polygon', points: [[0, 0], [100, 0], [100, 60]] },
+        visualOutline: [{ kind: 'rect', rect: { x: 0, y: 0, w: 100, h: 60 } }],
+        hitGeometry: [
+          { kind: 'polygon', points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 60 }] },
+        ],
       };
       expect(geom.routingKeepout).toBeDefined();
       if (geom.routingKeepout) {
@@ -189,7 +191,7 @@ describe('Geometry types', () => {
       if (geom.selectionBounds) {
         expect(geom.selectionBounds.h).toBe(80);
       }
-      expect(geom.visualOutline).toBe('SVG path string or point list');
+      expect(geom.visualOutline).toEqual([{ kind: 'rect', rect: { x: 0, y: 0, w: 100, h: 60 } }]);
     });
   });
 

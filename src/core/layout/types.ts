@@ -8,7 +8,7 @@
  * 差し替えても Renderer が影響を受けないよう、エンジンではなくこの型を境界にする。
  */
 
-import type { Point, Rect, Side, Size } from '../model/types';
+import type { GeometryShape, Point, Rect, Side, Size } from '../model/types';
 import type { ModuleModel, NetModel, PortModel, SymbolModel } from '../model/semantic';
 import type { SymbolInstance } from '../symbols/registry';
 import type { ConnectionPin } from '../symbols/types';
@@ -156,13 +156,13 @@ export interface SymbolGeometry {
   ports: ConnectionPin[];
   /**
    * 視覚的な輪郭。描画の際に使う形状（曲線を含む可能性）。
-   * ローカル座標系での形状定義（相対値）。bounds は軸並行矩形だが、
-   * visualOutline はシンボル固有の詳細形状を記録する。
-   * 未実装の場合は bounds と同等とみなす。
+   * 絶対座標系 (bounds と同じ座標系) の GeometryShape[]。
+   * `SymbolDef.geometry()` 未実装の記号は、移行期間の措置として bounds を
+   * 表す単一の 'rect' shape が入る (§5.2)。
    *
-   * 所有者: GeometryEngine (SVGPath, point list, etc. を保持)
+   * 所有者: GeometryEngine (SymbolDef.geometry() のローカル座標を絶対座標化)
    */
-  visualOutline?: unknown;
+  visualOutline?: GeometryShape[];
   /**
    * 配線の障害物となるエリア（routing keepout）。
    * bounds + margin（通常数 px）。配線アルゴリズムはこれを避ける。
@@ -182,11 +182,11 @@ export interface SymbolGeometry {
   /**
    * ポイント&クリックの当たり判定領域。
    * bounds より小さい（例：細い線のシンボル）場合に差異が生じる。
-   * 絶対座標系。
+   * 絶対座標系の GeometryShape[]。未実装の記号は bounds と同じ 'rect' が入る。
    *
    * 所有者: GeometryEngine (シンボル固有の当たり判定形状)
    */
-  hitGeometry?: unknown;
+  hitGeometry?: GeometryShape[];
   /**
    * Router v1/v2 の選択フラグ。明示的にどちらを使うか指定する
    * （geometry attribute の欠落による silent fallback を防ぐ）。

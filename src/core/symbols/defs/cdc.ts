@@ -19,11 +19,29 @@ import {
   str,
   widthProp,
   type PortAnchor,
+  type RenderContext,
   type SvgNode,
   type SymbolDef,
+  type SymbolLocalGeometry,
   type SymbolProps,
   type SymbolStyle,
 } from '../types';
+
+/**
+ * N-FF Synchronizer / ICG の実形状 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.2)。
+ *
+ * 両方とも本体は `rect(2,2,w-4,h-4,rx:3)` (render() が塗る角丸矩形) そのものであり、
+ * 外接矩形からのフォールバックではなく実際の描画本体と同じ矩形を返す。
+ */
+function roundedBodyGeometry(_props: SymbolProps, _style: SymbolStyle, ctx: RenderContext): SymbolLocalGeometry {
+  const { w, h } = ctx.size;
+  const shape = {
+    kind: 'rect' as const,
+    rect: { x: 2, y: 2, w: w - 4, h: h - 4 },
+    radius: 3,
+  };
+  return { visualOutline: [shape], hitGeometry: [shape] };
+}
 
 const LEAD = 8;
 
@@ -856,6 +874,7 @@ export const CDC_DEFS: SymbolDef[] = [
     measure: syncMeasure,
     ports: syncPorts,
     render: syncRender,
+    geometry: roundedBodyGeometry,
   },
   {
     type: 'cdc',
@@ -865,6 +884,7 @@ export const CDC_DEFS: SymbolDef[] = [
     measure: syncMeasure,
     ports: syncPorts,
     render: syncRender,
+    geometry: roundedBodyGeometry,
   },
   ...CONVERTERS.map(
     (spec): SymbolDef => ({
@@ -913,6 +933,7 @@ export const CDC_DEFS: SymbolDef[] = [
     measure: icgMeasure,
     ports: icgPorts,
     render: icgRender,
+    geometry: roundedBodyGeometry,
   },
   {
     type: 'clock',
@@ -922,5 +943,6 @@ export const CDC_DEFS: SymbolDef[] = [
     measure: icgMeasure,
     ports: icgPorts,
     render: icgRender,
+    geometry: roundedBodyGeometry,
   },
 ];
