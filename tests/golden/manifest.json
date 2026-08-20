@@ -24,6 +24,17 @@
       "approvedAt": ""
     },
     {
+      "id": "ff-dff-enable",
+      "source": "generated",
+      "specVersion": "1.0",
+      "svg": "symbols/ff-dff-enable.svg",
+      "states": ["normal"],
+      "themes": ["light"],
+      "status": "review-needed",
+      "approvedBy": "",
+      "approvedAt": ""
+    },
+    {
       "id": "cdc-synchronizer-2ff",
       "source": "generated",
       "specVersion": "1.0",

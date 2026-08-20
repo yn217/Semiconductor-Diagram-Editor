@@ -8,9 +8,9 @@
  * re-approved (§5: "AIが自動でbaseline更新しない。baseline変更はSonnetまたは
  * 人間がreview") — this test never auto-updates the golden file.
  *
- * Scope (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §8.1's required 6 symbols, minus
- * DFFE which doesn't have a dedicated golden yet): MUX, DFF, 2FF Synchronizer,
- * ICG (standard), Logic Cloud. All entries in tests/golden/manifest.json are
+ * Scope (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §8.1's required 6 symbols):
+ * MUX, DFF, DFFE, 2FF Synchronizer, ICG (standard), Logic Cloud. All entries
+ * in tests/golden/manifest.json are
  * `status: "review-needed"`, not `"approved"` — these are Sonnet-generated
  * snapshots of current output for regression detection, not a substitute for
  * human visual sign-off (§8.2: "生成AIが出した候補をGoldenへ直接登録せず、人が
@@ -51,6 +51,12 @@ describe('A6 Visual Golden: Symbol Gallery', () => {
   it('ff-dff matches golden reference exactly', async () => {
     const golden = await readFile(path.join(GOLDEN_DIR, 'ff-dff.svg'), 'utf8');
     const actual = renderSymbolSvg('ff', 'dff', { width: 32 });
+    expect(actual).toBe(golden);
+  });
+
+  it('ff-dff-enable matches golden reference exactly', async () => {
+    const golden = await readFile(path.join(GOLDEN_DIR, 'ff-dff-enable.svg'), 'utf8');
+    const actual = renderSymbolSvg('ff', 'dff-enable', { width: 32 });
     expect(actual).toBe(golden);
   });
 
