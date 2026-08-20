@@ -10,6 +10,7 @@ import { Fragment, type ReactElement } from 'react';
 import type { DiagramLayout, LayoutEdge, LayoutNode, PortPlacement } from '../core/layout/types';
 import { frameStyleFor, type LayoutSettings } from '../core/layout/settings';
 import { visibilityOf } from '../core/layout/settings';
+import { symbolGeometryOf } from '../core/layout/renderScene';
 import { SvgTree } from './SvgTree';
 import type { DragPreview } from '../interaction/useCanvasInteraction';
 import type { ConnectionPort } from '../interaction/connection';
@@ -116,19 +117,40 @@ function NodeView({
       {node.instance && <SvgTree node={node.instance.node} />}
       <PortHitAreas node={node} onPortClick={onPortClick} />
 
-      {selected && (
-        <rect
-          className="node__selection"
-          x={-3}
-          y={-3}
-          width={node.rect.w + 6}
-          height={node.rect.h + 6}
-          fill="none"
-        />
-      )}
+      {selected && <SelectionOutline node={node} />}
 
       <InstanceLabel node={node} settings={settings} />
     </g>
+  );
+}
+
+/**
+ * 選択枠 (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.4/§5.6)。
+ *
+ * 固定の `node.rect ± 6px` ではなく、`symbolGeometryOf()` (PR-1 で実装した
+ * GeometryEngine、必須Golden6記号は実形状の外接矩形、その他は bounds
+ * フォールバック) の `selectionBounds` をそのまま使う。これにより MUX/Logic
+ * Cloud のような外形が bounds いっぱいまで達しない記号で、選択枠が過剰な
+ * 空白を含まなくなる (§5.6「MUXとLogic Cloudの選択枠が視覚外形を含み、
+ * 過剰な空白を12px以上含まない」)。
+ */
+/** 実形状ぴったりだと線が窮屈に見えるため、視覚上の余白として少しだけ外側へ広げる。 */
+const SELECTION_MARGIN = 3;
+
+function SelectionOutline({ node }: { node: LayoutNode }): ReactElement {
+  const geom = symbolGeometryOf(node);
+  const bounds = geom.selectionBounds ?? node.rect;
+  // symbolGeometryOf() は絶対座標を返すが、この <g> は既に node.rect (+drag offset)
+  // へ translate 済みなので、node.rect の原点を引いてローカル座標へ戻す。
+  return (
+    <rect
+      className="node__selection"
+      x={bounds.x - node.rect.x - SELECTION_MARGIN}
+      y={bounds.y - node.rect.y - SELECTION_MARGIN}
+      width={bounds.w + SELECTION_MARGIN * 2}
+      height={bounds.h + SELECTION_MARGIN * 2}
+      fill="none"
+    />
   );
 }
 
