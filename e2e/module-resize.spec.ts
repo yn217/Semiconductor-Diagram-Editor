@@ -97,19 +97,40 @@ test('Moduleのリサイズハンドルをドラッグすると枠が拡大し�
   // gets) — the bug reproduced identically. Reverted (not committed); ELK
   // worker reuse is not the cause.
   //
-  // Where this leaves it: ELK's `.layout()` call for pass 3 receives
-  // different results than pass 1/2 despite (confirmed) identical node
-  // width/height input and a fresh worker. The remaining unverified variable
-  // is the *edge* topology passed to ELK (`collectEdges()` in elkAdapter.ts,
-  // built from `module.nets`) — not yet compared pass-1/2 vs pass-3. If
-  // edges are also identical, the next hypothesis is that ELK's layered
-  // algorithm's crossing-minimization step has run-to-run non-determinism
-  // for tied/symmetric layer assignments (this graph has two nodes tied at
-  // layer 0 — u_mux0 and u_comb_logic) that isn't seeded — which would need
-  // to be addressed via ELK's own configuration (a fixed random seed layout
-  // option), not application code, if so. `test.fail()` documents this as a
-  // known, currently-failing case rather than hiding it with a loosened
-  // assertion — remove this line once the restore is exact.
+  // Traced the edge topology ELK actually receives for cpu_core: 4 edges
+  // (din, mux_to_ff, dout, clk) connect `$self`/u_mux0/u_ff0 — **u_comb_logic
+  // has zero edges**, fully disconnected within cpu_core's graph. This lines
+  // up with the earlier observation that u_comb_logic is the one child that
+  // moves in the *opposite* direction from the connected u_ff0/u_mux0 pair,
+  // which made ELK's handling of disconnected components look like the
+  // culprit. Tested two ELK options directly to check: added
+  // `'elk.layered.crossingMinimization.forceNodeModelOrder': 'true'`
+  // (forces ELK to keep input node order instead of reordering during
+  // crossing minimization) — no change. Separately tried
+  // `'elk.separateConnectedComponents': 'false'` (stops ELK from
+  // pre-processing/placing disconnected islands independently) — also no
+  // change. Both reruns reproduced the *exact same* width gap to the pixel
+  // (16.440277099609375, both with and without either option). Both
+  // reverted (not committed).
+  //
+  // That the gap is pixel-identical across genuinely different ELK
+  // configurations is itself the most useful finding here: it means ELK's
+  // internal algorithm choices are very unlikely to be the actual variable —
+  // if crossing-minimization or component-separation heuristics were
+  // introducing the drift, changing those specific heuristics should have
+  // changed the numeric result by *some* amount, and it didn't, at all. This
+  // redirects the search away from "ELK's layered algorithm is
+  // non-deterministic" and back toward something more structural that's
+  // reproducible and ELK-config-independent — e.g. `applyConstraints()`
+  // (not yet traced directly) doing something that differs between a
+  // genuinely-fresh model build and one rebuilt in-session with an
+  // otherwise-identical document, or a difference specific to `u_comb_logic`
+  // being disconnected that isn't about ELK's placement *algorithm* but
+  // about which coordinates it's given to place relative to (a padding or
+  // origin computation elsewhere in the pipeline). Not yet isolated further.
+  // `test.fail()` documents this as a known, currently-failing case rather
+  // than hiding it with a loosened assertion — remove this line once the
+  // restore is exact.
   test.fail();
 
   await openSampleProject(page);
