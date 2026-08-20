@@ -24,12 +24,27 @@ test('Moduleのリサイズハンドルをドラッグすると枠が拡大し�
   // after drag {x:348.3,y:307.0,w:480.0,h:342.8} → after ONE undo
   // {x:374.5,y:334.4,w:409.2,h:280.9} — none of x/y/w/h match the pre-drag
   // values. The resize itself works and Undo does *something* (partial/wrong
-  // revert), so this isn't a missing feature — it's a wrong-restore bug, most
-  // likely in the resize commit's undo-history payload capturing the wrong
-  // "before" rect, or ELK/constraint post-pass re-settling the frame
-  // differently on undo than on initial layout. `test.fail()` documents this
-  // as a known, currently-failing case rather than hiding it with a loosened
-  // assertion — remove this line once the restore is exact.
+  // revert), so this isn't a missing feature — it's a wrong-restore bug.
+  //
+  // Investigated further (still open): pushHistory()'s mergeKey coalescing
+  // (src/state/history.ts) is NOT the cause — traced it directly: it correctly
+  // keeps the *first* entry's `before` snapshot across all merged
+  // `onResizeSymbol()` calls in one drag (`{ ...last, after: entry.after }`,
+  // never touching `last.before`), so the history entry's `before` genuinely
+  // is the true pre-drag EditableLayers snapshot. The drift therefore happens
+  // *after* that correct snapshot is restored — most likely in re-deriving
+  // `LayoutNode.rect` from it: `undo()` (documentStore.ts) doesn't set the R6
+  // `positionalEditRef` one-shot flag the way `onResizeSymbol`/`onMoveSymbols`
+  // do, so the post-undo relayout takes the *normal* (non positional-only)
+  // path through `useDiagramLayout` — which may re-run ELK/`refitModules()`
+  // constraint repacking. If that repacking isn't perfectly reproducible for
+  // the same input as the original initial-load layout, the "restored"
+  // document produces a different frame than what was on screen originally.
+  // Confirming this precisely (vs. some other cause) needs comparing ELK's
+  // raw output for the identical pre-drag input across two separate
+  // layoutDiagramWithElk() calls — not done here. `test.fail()` documents
+  // this as a known, currently-failing case rather than hiding it with a
+  // loosened assertion — remove this line once the restore is exact.
   test.fail();
 
   await openSampleProject(page);
