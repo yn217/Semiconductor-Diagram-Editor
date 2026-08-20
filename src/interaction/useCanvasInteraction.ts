@@ -102,6 +102,10 @@ export interface InteractionOptions {
   edgeSegments?: readonly { moduleName: string; netName: string; path: readonly Point[] }[];
   /** 右クリックで net segment 上に手動 Junction を追加する (§13.1)。 */
   onAddJunction?: (moduleName: string, netName: string, segment: number, t: number) => void;
+  /** 既存の Junction のドラッグ移動用ヒットテスト対象 (§13.2)。現在の解決済み位置。 */
+  junctionTargets?: readonly { moduleName: string; netName: string; junctionId: string; at: Point }[];
+  /** Junction ドラッグ移動の確定値 (絶対座標)。 */
+  onMoveJunction?: (moduleName: string, netName: string, junctionId: string, at: Point) => void;
 }
 
 export interface DragPreview {
@@ -189,6 +193,24 @@ type DragState =
       startModel: { x: number; y: number };
       rect: Rect;
       movedEnough: boolean;
+    }
+  | {
+      /**
+       * 手動 Junction のドラッグ移動 (JCT-1 §13.2)。resize と同じ「id +
+       * movedEnough」の形だが、途中経過のプレビュー表示は今回のスコープ外
+       * (DiagramView への新規 prop 配線が要る) — pointerup で確定した位置へ
+       * 一度だけ反映する (「見た目が追従しないだけの正しいドラッグ移動」)。
+       */
+      kind: 'junctionMove';
+      pointerId: number;
+      moduleName: string;
+      netName: string;
+      junctionId: string;
+      startClientX: number;
+      startClientY: number;
+      movedEnough: boolean;
+      /** 直近の pointermove で計算したモデル座標。finishDrag で使う。 */
+      currentAt?: Point;
     };
 
 export function useCanvasInteraction(options: InteractionOptions): CanvasInteraction {
@@ -206,6 +228,8 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     onResizeSymbol,
     edgeSegments,
     onAddJunction,
+    junctionTargets,
+    onMoveJunction,
   } = options;
 
   const profile = useMemo(() => buildProfile(profileJson), [profileJson]);
@@ -234,6 +258,8 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
   selectionRef.current = selection;
   const edgeSegmentsRef = useRef(edgeSegments);
   edgeSegmentsRef.current = edgeSegments;
+  const junctionTargetsRef = useRef(junctionTargets);
+  junctionTargetsRef.current = junctionTargets;
 
   const viewSize = useCallback(() => {
     const b = elementRef.current?.getBoundingClientRect();
@@ -471,6 +497,25 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     [pxToModelLength],
   );
 
+  /** 既存 Junction マーカーのヒットテスト (JCT-1 §13.2)。画面 8px 相当以内。 */
+  const hitTestJunction = useCallback(
+    (p: { x: number; y: number }): { moduleName: string; netName: string; junctionId: string } | undefined => {
+      const list = junctionTargetsRef.current;
+      if (!list || list.length === 0) return undefined;
+      const tol = pxToModelLength(8);
+      let best: { moduleName: string; netName: string; junctionId: string; distSq: number } | undefined;
+
+      for (const { moduleName, netName, junctionId, at } of list) {
+        const distSq = (p.x - at.x) ** 2 + (p.y - at.y) ** 2;
+        if (!best || distSq < best.distSq) best = { moduleName, netName, junctionId, distSq };
+      }
+
+      if (!best || Math.sqrt(best.distSq) > tol) return undefined;
+      return { moduleName: best.moduleName, netName: best.netName, junctionId: best.junctionId };
+    },
+    [pxToModelLength],
+  );
+
   const hitTestHandle = useCallback(
     (rect: Rect, p: { x: number; y: number }): HandleId | undefined => {
       const tol = pxToModelLength(HANDLE_HIT_PX);
@@ -552,6 +597,27 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         }
       }
 
+      // Junction マーカーは Symbol より優先する (小さい丸なので、重なったときは
+      // 「Junction をつまんだ」という意図の方が濃い)。
+      if (onMoveJunction) {
+        const junctionHit = hitTestJunction(p);
+        if (junctionHit) {
+          drag.current = {
+            kind: 'junctionMove',
+            pointerId: e.pointerId,
+            moduleName: junctionHit.moduleName,
+            netName: junctionHit.netName,
+            junctionId: junctionHit.junctionId,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            movedEnough: false,
+          };
+          (e.currentTarget as Element).setPointerCapture(e.pointerId);
+          e.preventDefault();
+          return;
+        }
+      }
+
       const hit = hitTestNode(p);
       if (hit) {
         const additive = e.shiftKey || e.ctrlKey || e.metaKey;
@@ -599,7 +665,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
       setMarqueePreview(undefined);
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
     },
-    [profile, tool, viewport, hitTestHandle, hitTestNode, onSelectionReplace],
+    [profile, tool, viewport, hitTestHandle, hitTestNode, hitTestJunction, onSelectionReplace, onMoveJunction],
   );
 
   /** 他ノードの辺・中心線への吸着。dx/dy を調整済みの値で返す。 */
@@ -742,6 +808,17 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         drag.current = { ...d, rect };
         setMarqueePreview(rect);
       }
+
+      if (d.kind === 'junctionMove') {
+        // editCircuit() は mergeKey を持たないため (Junction 1回のドラッグが
+        // pointermove の数だけ Undo entry になってしまう)、resize と違って
+        // 途中経過では書き込まず、最新のモデル座標だけ追跡して finishDrag で
+        // 一度だけ確定する。見た目の追従は今回のスコープ外
+        // (このファイル冒頭の DragState コメント参照)。
+        const bounds = elementRef.current?.getBoundingClientRect();
+        const currentAt = bounds ? clientToModel(viewport, bounds, e.clientX, e.clientY) : d.currentAt;
+        drag.current = { ...d, movedEnough: d.movedEnough || movedEnough, currentAt };
+      }
     },
     [viewport, viewSize, snapDelta, onMoveSymbols, onResizeSymbol],
   );
@@ -804,9 +881,14 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
       } else if (d.kind === 'resize') {
         if (d.movedEnough) suppressClick.current = true;
         setSnapGuides(undefined);
+      } else if (d.kind === 'junctionMove') {
+        if (d.movedEnough) {
+          suppressClick.current = true;
+          if (d.currentAt) onMoveJunction?.(d.moduleName, d.netName, d.junctionId, d.currentAt);
+        }
       }
     },
-    [commitAreaDrag, commitMarquee, onMoveSymbols],
+    [commitAreaDrag, commitMarquee, onMoveSymbols, onMoveJunction],
   );
 
   const onPointerUp = useCallback(

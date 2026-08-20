@@ -45,7 +45,7 @@ import { buildRenderScene } from '../core/layout/renderScene';
 import { getRoutingCoverage } from '../core/routing/orthogonal';
 import { DebugOverlay } from '../render/DebugOverlay';
 import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
-import { addJunctionMutator } from '../interaction/junctionEdit';
+import { addJunctionMutator, moveJunctionMutator } from '../interaction/junctionEdit';
 import '../types/debug';
 
 registerBuiltinSymbols();
@@ -312,6 +312,36 @@ export function App() {
   );
 
   /**
+   * 既存 Junction マーカーのドラッグ移動用ヒットテスト対象 (JCT-1 §13.2)。
+   * 表示中の解決済み位置 (edge.junctions[].at) をそのままフラット化する
+   * — moveJunctionMutator が書くのは絶対座標なので、ここでも同じ絶対座標を使う。
+   */
+  const junctionTargets = useMemo(
+    () =>
+      flat.flatMap((node) =>
+        node.moduleName && node.edges.length > 0
+          ? node.edges.flatMap((edge) =>
+              edge.junctions.map((j) => ({
+                moduleName: node.moduleName!,
+                netName: edge.net.name,
+                junctionId: j.id,
+                at: j.at,
+              })),
+            )
+          : [],
+      ),
+    [flat],
+  );
+
+  /** Junction ドラッグ移動の確定値 (JCT-1 §13.2)。 */
+  const onMoveJunction = useCallback(
+    (moduleName: string, netName: string, junctionId: string, at: { x: number; y: number }) => {
+      editCircuit(`Junction 移動: ${netName}`, moveJunctionMutator(moduleName, netName, junctionId, at));
+    },
+    [editCircuit],
+  );
+
+  /**
    * v2 project は `layout.json` (Common Layout Mutation 経由) へ書く。v1 project は
    * 従来どおり `drawing.layoutConstraints` (override レイヤ) へ書く。
    * v2 で `drawing.layoutConstraints` に新規書き込みをするのは禁止 (Phase 11 §11.2/§11.C
@@ -371,6 +401,8 @@ export function App() {
     onResizeSymbol,
     edgeSegments,
     onAddJunction,
+    junctionTargets,
+    onMoveJunction,
   });
 
   useEffect(() => {
