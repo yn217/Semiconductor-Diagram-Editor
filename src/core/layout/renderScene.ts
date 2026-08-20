@@ -17,6 +17,7 @@ import type {
 import { allEdges } from './types';
 import type { ConnectionPin } from '../symbols/types';
 import { computeRoutingKeepout } from '../symbols/geometry';
+import { isResizableSymbolType } from '../symbols/capability';
 
 /**
  * LayoutNode の PortPlacement Map を ConnectionPin[] 配列に変換する。
@@ -45,13 +46,18 @@ function connectionPinsFromPorts(ports: Map<string, PortPlacement>): ConnectionP
 /**
  * 単一 LayoutNode を SymbolGeometry に変換する。
  *
- * 既存フィールドの読み取りのみ (再計算禁止)。ただし v2 symbol の
- * `routingKeepout` だけは例外的に `computeRoutingKeepout()` (Router
- * (orthogonal.ts) が経路探索時に使うのと全く同じ pure 関数、同一入力に
- * 対して常に同一出力を返す純粋関数) を呼んで埋める — これは「同じ情報の
- * 二重計算」ではなく「同一の決定論的関数の2箇所目の呼び出し」であり、
- * 両呼び出しが食い違うことは構造上あり得ない (R7_DEBUG_OVERLAY_DESIGN.md参照)。
- * visualOutline/selectionBounds/hitGeometry は引き続き未実装のまま undefined。
+ * 既存フィールドの読み取りのみ (再計算禁止)。例外が2つある:
+ *   - `routingKeepout` は v2 symbol について `computeRoutingKeepout()`
+ *     (Router (orthogonal.ts) が経路探索時に使うのと全く同じ pure 関数、
+ *     同一入力に対して常に同一出力を返す純粋関数) を呼んで埋める —
+ *     「同じ情報の二重計算」ではなく「同一の決定論的関数の2箇所目の呼び出し」
+ *     であり、両呼び出しが食い違うことは構造上あり得ない
+ *     (R7_DEBUG_OVERLAY_DESIGN.md参照)。
+ *   - `fixedSize` は `isResizableSymbolType()` (Canvas/Inspector/Ribbon/MCP
+ *     resize_entity と共有する同一の capability 判定、PR-3/Codexレビュー P0-4)
+ *     から導出する — こちらも「別の判定基準」ではなく同じ関数の別呼び出し。
+ * visualOutline/selectionBounds/hitGeometry は引き続き未実装のまま undefined
+ * (GEO-2/PR-2 スコープ: Symbol 種別ごとの実形状データが必要)。
  *
  * routingGeometryVersion は SymbolInstance から読み込む（module-expanded では 1 に）。
  */
@@ -64,7 +70,7 @@ export function symbolGeometryOf(node: LayoutNode): SymbolGeometry {
   return {
     id: node.id,
     bounds: node.rect,
-    fixedSize: false, // R2 では常に false（R3+ で instance 情報から判定）
+    fixedSize: !isResizableSymbolType(node.symbol.type, node.symbol.variant),
     ports,
     visualOutline: undefined,
     routingKeepout,

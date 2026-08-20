@@ -364,4 +364,15 @@ describe('symbolGeometryOf', () => {
       }
     }
   });
+
+  // GAP_CLOSURE_IMPLEMENTATION_SPEC.md §5.1/§6 (Codexレビュー P0-1): 以前は
+  // fixedSize が常に false 固定だった。Canvas/Inspector/Ribbon/MCP resize_entity
+  // と同じ isResizableSymbolType() 判定を使うようになったことを確かめる。
+  it('fixedSize は isResizableSymbolType と一致する (module だけ resizable)', async () => {
+    const layout = await buildLayout();
+    for (const node of flatten(layout.root)) {
+      const geom = symbolGeometryOf(node);
+      expect(geom.fixedSize, `${node.id} (${node.symbol.type})`).toBe(node.symbol.type !== 'module');
+    }
+  });
 });
