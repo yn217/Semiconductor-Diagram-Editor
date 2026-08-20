@@ -82,7 +82,8 @@ export type SymbolType =
   | 'comparator'
   | 'interconnect'
   | 'prefix-network'
-  | 'structural';
+  | 'structural'
+  | 'custom';
 
 /** 仕様書 §5.1 */
 export type ModulePresentationMode =

@@ -5,7 +5,7 @@
  * 今回は「ホーム」タブのみが実装済みで、他のタブは空/プレースホルダ。
  */
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { InputProfileJson } from '../core/model/types';
 import { buildProfile, type CommandName } from '../interaction/bindings';
 import type { Tool } from '../interaction/useCanvasInteraction';
@@ -24,6 +24,7 @@ import { INSERT_PALETTE } from './insertPalette';
 import { SymbolPreview } from './SymbolPreview';
 import { allDefs } from '../core/symbols/registry';
 import { Popover } from './Popover';
+import { parseSymbolDefinition, parseSymbolLibrary, SYMBOL_LIBRARY_STORAGE_KEY } from '../core/symbolLibrary/storage';
 
 export function Ribbon({
   tool,
@@ -59,6 +60,7 @@ export function Ribbon({
   onAutoLayout,
   onReroute,
   onInsertSymbol,
+  onApplyStyle,
   viewPrefs,
   onToggleView,
   guides,
@@ -106,6 +108,8 @@ export function Ribbon({
   onAutoLayout?: () => void;
   /** Insert Ribbon: 現在のModuleへ新規Symbolを追加する。 */
   onInsertSymbol?: (spec: InsertSymbolSpec) => void;
+  /** 選択中ObjectのAppearanceだけを変更する。Geometryは変更しない。 */
+  onApplyStyle?: (property: 'fill' | 'stroke' | 'stroke-width' | 'stroke-dasharray', value: string) => void;
   viewPrefs: { showGrid: boolean; snapToGrid: boolean; showGuides: boolean; snapToGuides: boolean; showRulers: boolean };
   onToggleView: (key: 'showGrid' | 'snapToGrid' | 'showGuides' | 'snapToGuides' | 'showRulers') => void;
   guides: readonly { id: string; orientation: 'horizontal' | 'vertical'; position: number }[];
@@ -613,9 +617,9 @@ export function Ribbon({
         ) : activeTab === '挿入' ? (
           <InsertRibbon onInsertSymbol={onInsertSymbol} />
         ) : activeTab === 'シンボル' ? (
-          <SymbolRibbon />
+          <SymbolRibbon onInsertSymbol={onInsertSymbol} />
         ) : activeTab === '図形の書式' || activeTab === '線の書式' || activeTab === 'Moduleの書式' ? (
-          <ContextFormatRibbon context={activeTab} />
+          <ContextFormatRibbon context={activeTab} onApplyStyle={onApplyStyle} />
         ) : activeTab === '検証' ? (
           <VerifyRibbon />
         ) : (
@@ -631,18 +635,26 @@ export function Ribbon({
   );
 }
 
-function SymbolRibbon() {
+function SymbolRibbon({ onInsertSymbol }: { onInsertSymbol?: (spec: InsertSymbolSpec) => void }) {
   let customName = 'My Symbols';
-  try { const raw = localStorage.getItem('semiconductor-symbol-editor-definition'); if (raw) customName = (JSON.parse(raw) as { name?: string }).name ?? customName; } catch { /* ignore */ }
+  const [customVariant, setCustomVariant] = useState('base');
+  const [customId, setCustomId] = useState('');
+  const [, refreshCustomDefinition] = useState(0);
+  useEffect(() => { const refresh = () => { setCustomVariant('base'); setCustomId(''); refreshCustomDefinition((value) => value + 1); }; window.addEventListener('symbol-definition-saved', refresh); return () => window.removeEventListener('symbol-definition-saved', refresh); }, []);
+  let library: { id: string; name: string; variants?: { id: string; name: string }[] }[] = [];
+  try { const rawLibrary = localStorage.getItem(SYMBOL_LIBRARY_STORAGE_KEY); library = rawLibrary ? parseSymbolLibrary(rawLibrary) : []; if (library.length === 0) { const raw = localStorage.getItem('semiconductor-symbol-editor-definition'); if (raw) library = [parseSymbolDefinition(raw)]; } } catch { /* ignore */ }
+  const selectedDefinition = library.find((definition) => definition.id === (customId || library[0]?.id)) ?? library[0];
+  customName = selectedDefinition?.name ?? customName;
+  const customSpec: InsertSymbolSpec = { type: 'custom', variant: selectedDefinition?.id, shortName: `${customName}_${customVariant}`.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'custom', properties: customVariant === 'base' ? {} : { variantId: customVariant } };
   return <div className="ribbon ribbon--compact-mode ribbon--symbol-context">
     <div className="ribbon-group"><div className="ribbon-row"><button type="button" className="ribbon-btn ribbon-btn--small" title="Symbol Definitionを編集">✎ Symbol Definition</button><button type="button" className="ribbon-btn ribbon-btn--small" title="選択したSymbolをCustom Symbolとして保存">保存</button></div><div className="ribbon-group__label">シンボル</div></div>
-    <div className="ribbon-group"><div className="ribbon-row"><span className="ribbon-format-field">Library: User ▾</span><button type="button" className="ribbon-btn ribbon-btn--small" title="保存済みCustom Symbol">{customName}</button><span className="ribbon-format-field">Revision: fixed</span></div><div className="ribbon-group__label">ライブラリ</div></div>
+    <div className="ribbon-group"><div className="ribbon-row"><span className="ribbon-format-field">Library: User ▾</span><select className="ribbon-format-field" aria-label="Custom Symbol" value={selectedDefinition?.id ?? ''} onChange={(event) => { setCustomId(event.target.value); setCustomVariant('base'); }}><option value="">No Symbol</option>{library.map((definition) => <option key={definition.id} value={definition.id}>{definition.name}</option>)}</select><select className="ribbon-format-field" aria-label="Custom Symbol Variant" value={customVariant} onChange={(event) => setCustomVariant(event.target.value)}><option value="base">Base</option>{selectedDefinition?.variants?.map((variant) => <option key={variant.id} value={variant.id}>{variant.name}</option>)}</select><button type="button" className="ribbon-btn ribbon-btn--small" title="保存済みCustom Symbol" disabled={!customSpec.variant || !onInsertSymbol} onClick={() => onInsertSymbol?.(customSpec)}>{customName}</button><span className="ribbon-format-field">Revision: fixed</span></div><div className="ribbon-group__label">ライブラリ</div></div>
   </div>;
 }
 
-function ContextFormatRibbon({ context }: { context: string }) {
+function ContextFormatRibbon({ context, onApplyStyle }: { context: string; onApplyStyle?: (property: 'fill' | 'stroke' | 'stroke-width' | 'stroke-dasharray', value: string) => void }) {
   return <div className="ribbon ribbon--compact-mode ribbon--format-context">
-    <div className="ribbon-group"><div className="ribbon-row"><span className="ribbon-format-field">Fill ▾</span><span className="ribbon-format-field">Outline ▾</span><span className="ribbon-format-field">Line Width ▾</span><span className="ribbon-format-field">Dash ▾</span></div><div className="ribbon-group__label">外観</div></div>
+    <div className="ribbon-group"><div className="ribbon-row"><label className="ribbon-format-field">Fill <input aria-label="Fill color" type="color" defaultValue="#ffffff" disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('fill', event.target.value)} /></label><label className="ribbon-format-field">Outline <input aria-label="Outline color" type="color" defaultValue="#1f2937" disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('stroke', event.target.value)} /></label><label className="ribbon-format-field">Line Width <input aria-label="Line width" type="number" min="0" step="0.5" defaultValue="1" disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('stroke-width', event.target.value)} /></label><select aria-label="Line dash" className="ribbon-format-field" defaultValue="solid" disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('stroke-dasharray', event.target.value === 'solid' ? 'none' : event.target.value)}><option value="solid">Solid</option><option value="6 4">Dash</option><option value="2 3">Dot</option></select></div><div className="ribbon-group__label">外観</div></div>
     <div className="ribbon-group"><div className="ribbon-row"><span className="ribbon-format-field">X / Y / W / H はInspectorで編集</span><span className="ribbon-lock-indicator">🔒 Layer Lock適用</span></div><div className="ribbon-group__label">{context}</div></div>
   </div>;
 }

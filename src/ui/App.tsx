@@ -26,7 +26,7 @@ import type { LayoutNode } from '../core/layout/types';
 import { Canvas } from './Canvas';
 import { StatusBar } from './StatusBar';
 import { CatalogPage } from './CatalogPage';
-import { SymbolEditorPage } from './SymbolEditorPage';
+import { SymbolEditorPage, SymbolFileLoader } from './SymbolEditorPage';
 import { Ribbon } from './Ribbon';
 import { SidePanelTabs } from './SidePanelTabs';
 import { SampleGallery } from './SampleGallery';
@@ -50,7 +50,10 @@ import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbo
 import { addJunctionMutator, moveJunctionMutator } from '../interaction/junctionEdit';
 import { moveSymbolsToModule, validateHierarchyMove } from '../interaction/hierarchyMove';
 import { connectPortsMutator, validateConnection, type ConnectionPort } from '../interaction/connection';
+import { registerCustomDefinition } from '../core/symbols/customRegistry';
+import { parseSymbolDefinition, parseSymbolLibrary, SYMBOL_LIBRARY_STORAGE_KEY } from '../core/symbolLibrary/storage';
 import { addGuide, moveGuide, removeGuide } from '../interaction/guides';
+import { checkAtomicLayerChange } from '../core/editing/layerPolicy';
 import '../types/debug';
 
 registerBuiltinSymbols();
@@ -68,6 +71,12 @@ const EMPTY_FLAT: readonly LayoutNode[] = [];
 
 export function App() {
   const [route, setRoute] = useState<Route>(currentRoute);
+  useEffect(() => {
+    const registerStored = () => { try { const library = localStorage.getItem(SYMBOL_LIBRARY_STORAGE_KEY); if (library) { parseSymbolLibrary(library).forEach(registerCustomDefinition); } else { const raw = localStorage.getItem('semiconductor-symbol-editor-definition'); if (raw) registerCustomDefinition(parseSymbolDefinition(raw)); } } catch { /* User Library is optional; malformed data is handled by Symbol Editor. */ } };
+    registerStored();
+    window.addEventListener('symbol-definition-saved', registerStored);
+    return () => window.removeEventListener('symbol-definition-saved', registerStored);
+  }, []);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [connectionSource, setConnectionSource] = useState<ConnectionPort | undefined>();
   const [hierarchyDrag, setHierarchyDrag] = useState<{
@@ -330,6 +339,9 @@ export function App() {
   const onInsertSymbol = useCallback(
     (spec: InsertSymbolSpec) => {
       if (!effectiveRoot) return;
+      if (spec.type === 'custom' && spec.variant) {
+        try { const raw = localStorage.getItem('semiconductor-symbol-editor-definition'); if (raw) registerCustomDefinition(parseSymbolDefinition(raw)); } catch { setHierarchyNotice('Custom Symbolを読み込めません'); return; }
+      }
       editCircuit(`挿入: ${spec.shortName}`, insertSymbolMutator(effectiveRoot, spec));
     },
     [editCircuit, effectiveRoot],
@@ -409,6 +421,10 @@ export function App() {
   const onMoveSymbols = useCallback(
     (updates: readonly { id: string; x: number; y: number }[]) => {
       if (updates.length === 0) return;
+      const drawing = layers.drawingDefaults as DrawingJson | undefined;
+      const placements = drawing?.symbolPlacements ?? [];
+      const layerResult = checkAtomicLayerChange(drawing?.layers ?? [], updates.map((update) => ({ objectId: update.id, layerId: placements.find((placement) => placement.instanceId === update.id || placement.id === update.id)?.layerId })));
+      if (!layerResult.allowed) { setHierarchyNotice(`編集を拒否しました: ${layerResult.reason}`); return; }
       // R6: ELK 再配置をスキップさせる (drag commit は positional-only)。
       positionalEditRef.current = true;
       if (isV2 && layoutFilePath) {
@@ -424,11 +440,15 @@ export function App() {
         `drag:move:${updates.map((u) => u.id).join(',')}`,
       );
     },
-    [edit, isV2, layoutFilePath, updateLayoutAt],
+    [edit, isV2, layers.drawingDefaults, layoutFilePath, updateLayoutAt],
   );
 
   const onResizeSymbol = useCallback(
     (id: string, rect: Rect) => {
+      const drawing = layers.drawingDefaults as DrawingJson | undefined;
+      const placement = (drawing?.symbolPlacements ?? []).find((item) => item.instanceId === id || item.id === id);
+      const layerResult = checkAtomicLayerChange(drawing?.layers ?? [], [{ objectId: id, layerId: placement?.layerId }]);
+      if (!layerResult.allowed) { setHierarchyNotice(`編集を拒否しました: ${layerResult.reason}`); return; }
       // R6: ELK 再配置をスキップさせる (resize commit も positional-only)。
       positionalEditRef.current = true;
       if (isV2 && layoutFilePath) {
@@ -441,7 +461,7 @@ export function App() {
         `drag:resize:${id}`,
       );
     },
-    [edit, isV2, layoutFilePath, updateLayoutAt],
+    [edit, isV2, layers.drawingDefaults, layoutFilePath, updateLayoutAt],
   );
 
   const validateHierarchyTarget = useCallback(
@@ -996,7 +1016,7 @@ export function App() {
         </main>
       )}
 
-      {route === 'symbol-editor' && <SymbolEditorPage />}
+      {route === 'symbol-editor' && <><SymbolFileLoader /><SymbolEditorPage /></>}
 
       {route === 'document' && (
         <>
@@ -1206,6 +1226,8 @@ export function App() {
               }}
               onHierarchyDrop={commitHierarchyMove}
               onHierarchyDragEnd={finishHierarchyDrag}
+              drawing={layers.drawingDefaults}
+              editDrawing={editDrawing}
             />
             )}
           </div>
