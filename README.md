@@ -96,14 +96,33 @@ project.json ─┬─ circuit.json
 
 - 描画・配線・選択・当たり判定が単一の Geometry を共有していない
   (`DiagramView` は `LayoutNode` を直接描画し、`RenderScene` は主に debug 用途)。
-- Module 境界ポートが Router v2 の対象外 (代表回路の v2-v2 経路が少数)。
+  `SymbolDef.geometry()` と実座標化 (`symbolGeometryOf()`) は必須Golden6記号
+  (MUX/DFF系/2FF Synchronizer/ICG/Logic Cloud) について実装済みで、
+  `window.__CAD_DEBUG__.getScene()` と Debug Overlay は実形状
+  (visualOutline/hitGeometry/selectionBounds) を返す
+  ([`src/core/layout/renderScene.ts`](src/core/layout/renderScene.ts))。
+  ただし Renderer/HitTest/Selection をこの Scene 経由へ移行する作業
+  (`GAP_CLOSURE_IMPLEMENTATION_SPEC.md` PR-2) 自体はまだ未着手。
+- Module 境界ポート (self-port) が Router v2 の対象外のまま
+  (`GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §7.1/RTE-1)。v2化を一度試みたが、
+  `routeBranchV2()` の lead-out 探索が self-port 起点の trunk で7屈曲の経路を
+  選ぶ退行を実測で確認したため revert 済み — self-port 前提のlead-out生成が
+  別途必要 ([`src/core/routing/orthogonal.ts`](src/core/routing/orthogonal.ts) の
+  `terminalOf()` 付近のコメント参照)。
 - 固定サイズ Symbol のリサイズ制約は Canvas/Inspector/Ribbon/MCP 全経路で統一済み
   ([`src/core/symbols/capability.ts`](src/core/symbols/capability.ts)) だが、これは
   レイアウトの Geometry 一元化そのものではない。
-- Ribbon は ホーム/挿入 のみが実装済み。配置/表示/検証/スタイル/AI は実装まで非表示にしてある
+- Ribbon は ホーム/挿入/検証 (Router v2適用率・branch数の表示) が実装済み。
+  配置/表示/スタイル/AI は実装まで非表示にしてある
   (プレースホルダーとしては出さない方針— 詳細は `src/ui/Ribbon.tsx` のコメント参照)。
-- 起動時に v1 サンプルを自動で開く (Welcome 画面/新規 v2 project 作成フローは未実装)。
+- 起動時に v1 サンプルを自動で開くのをやめ、Welcome 画面から既存プロジェクトを開く
+  ことに加え、新規 v2 project 作成フロー (`✨ 新規プロジェクトを作成`) も実装済み
+  ([`src/core/io/createProject.ts`](src/core/io/createProject.ts))。File System
+  Access API 非対応ブラウザでの fallback は未実装。
 - 必須6記号 (MUX/DFF/DFFE/2FF Synchronizer/ICG/Logic Cloud) の Golden 承認は
   MUX/DFF の2件のみで、承認 workflow (manifest + human approval) も未整備。
+- 配線マイクロベンチ4回路 (`GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §7.6) は fixture と
+  構造テストを整備済み ([`tests/fixtures/microbench/`](tests/fixtures/microbench/))
+  だが、承認スクリーンショットは未整備。
 - Playwright E2E はブラウザー未導入のクリーン環境では実行できない
   (`npx playwright install chromium` が必要)。
