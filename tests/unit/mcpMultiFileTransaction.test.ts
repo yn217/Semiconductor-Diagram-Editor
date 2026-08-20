@@ -172,8 +172,10 @@ describe('Multi-file Draft (circuit + layout + style)', () => {
     const revision = await rev();
     const created = await createDraft(PROJECT_ID, revision, [
       { op: 'update_entity', entityId: 'ff-001', properties: { width: 8 } },
+      // ff-001 (type: ff) は固定サイズ Symbol なので resize_entity はここでは使わない
+      // (Codexレビュー P0-4 / GAP_CLOSURE_IMPLEMENTATION_SPEC.md §6 — resize は Module のみ)。
+      // move_entity で layout.json 書き込み経路の atomicity は引き続き検証できる。
       { op: 'move_entity', entityId: 'ff-001', x: 120, y: 40 },
-      { op: 'resize_entity', entityId: 'ff-001', width: 60, height: 30 },
       { op: 'update_style', selector: 'symbol[type="ff"]', declarations: { stroke: '#00ff00', 'stroke-width': '3pt' } },
     ]);
     if (!created.ok) throw new Error('draft creation failed');
@@ -187,7 +189,7 @@ describe('Multi-file Draft (circuit + layout + style)', () => {
     expect(overrides.circuit.moduleDefinitions[0].symbols[0].properties.width).toBe(8);
 
     const layout = JSON.parse(await readFile(LAYOUT_PATH, 'utf-8'));
-    expect(layout.symbols['ff-001']).toEqual({ position: { x: 120, y: 40 }, size: { width: 60, height: 30 } });
+    expect(layout.symbols['ff-001']).toEqual({ position: { x: 120, y: 40 } });
 
     const style = await readFile(STYLE_PATH, 'utf-8');
     expect(style).toContain('stroke: #00ff00;');
@@ -197,6 +199,16 @@ describe('Multi-file Draft (circuit + layout + style)', () => {
     const reOpened = await openProject(PROJECT_ID);
     const ff = reOpened!.loaded.model.modules.get('top')!.symbols.find((s) => s.id === 'ff-001')!;
     expect((ff.properties as Record<string, unknown>).width).toBe(8);
+  });
+
+  it('layout.json を持つ project でも固定サイズ Symbol の resize_entity は拒否される (Codexレビュー P0-4)', async () => {
+    const revision = await rev();
+    const result = await createDraft(PROJECT_ID, revision, [
+      { op: 'resize_entity', entityId: 'ff-001', width: 60, height: 30 },
+    ]);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.kind).toBe('invalid-operation');
   });
 
   it('存在しない stylesheet を持つ Draft は invalid-operation を返す (対象ファイルが無い操作を拒否)', async () => {

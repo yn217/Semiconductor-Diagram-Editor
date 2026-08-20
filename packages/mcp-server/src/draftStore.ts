@@ -65,6 +65,7 @@ import type { PortModel } from '../../../src/core/model/semantic';
 import { threeWayMergeById, type MergeConflict } from '../../../src/core/merge/threeWayMerge';
 import type { Issue, IssueCollector } from '../../../src/core/issues/issues';
 import type { ConstraintJson, UserOverridesJson } from '../../../src/core/model/types';
+import { isResizableSymbolType } from '../../../src/core/symbols/capability';
 import { positionConstraint, removeConstraint, sizeConstraint, upsertConstraint } from '../../../src/interaction/symbolEdits';
 import { parseStylesheet } from '../../../src/core/style/parser';
 import { serializeStylesheet } from '../../../src/core/style/serialize';
@@ -341,6 +342,22 @@ export async function createDraft(
   >[] = [];
 
   for (const op of operations) {
+    if (op.op === 'resize_entity') {
+      // 標準回路 Symbol は固定サイズ。GUI (Canvas/Inspector/Ribbon) と同じ判定
+      // (isResizableSymbolType) を通し、MCP 経由だけリサイズできてしまう抜け道を
+      // 塞ぐ (Codexレビュー P0-4)。
+      const entity = getEntity(opened, op.entityId);
+      if (!entity) return { ok: false, error: { kind: 'unknown-entity', entityId: op.entityId } };
+      if (!isResizableSymbolType(entity.type, entity.variant)) {
+        return {
+          ok: false,
+          error: {
+            kind: 'invalid-operation',
+            message: `Entity "${op.entityId}" (type=${entity.type}${entity.variant ? `, variant=${entity.variant}` : ''}) は固定サイズの標準回路 Symbol であり、resize_entity の対象にできない (Module のみリサイズ可能)`,
+          },
+        };
+      }
+    }
     if (op.op === 'update_style' || op.op === 'remove_style') {
       styleOps.push(op);
     } else if (op.op === 'add_constraint' || op.op === 'update_constraint' || op.op === 'remove_constraint') {

@@ -259,12 +259,23 @@ describe('createDraft: Entity / Port / Net CRUD', () => {
     expect(result.error.kind).toBe('unknown-module');
   });
 
-  it('move_entity / resize_entity は drawing.layoutConstraints へ Patch される', async () => {
+  it('move_entity は drawing.layoutConstraints へ Patch される', async () => {
     const result = await createDraft(PROJECT_ID, await rev(), [
       { op: 'move_entity', entityId: 'ff-001', x: 40, y: 60 },
-      { op: 'resize_entity', entityId: 'ff-001', width: 80, height: 40 },
     ]);
     expect(result.ok).toBe(true);
+  });
+
+  it('固定サイズ Symbol (ff) への resize_entity は拒否される (Codexレビュー P0-4)', async () => {
+    // ff-001 は type: 'ff' (標準回路 Symbol) なので固定サイズ。Canvas に resize handle が
+    // 出ないのと同じ判定 (isResizableSymbolType) を MCP の resize_entity でも通す —
+    // GUI からリサイズできない Symbol が MCP 経由だけ変更できてしまう抜け道を塞ぐ。
+    const result = await createDraft(PROJECT_ID, await rev(), [
+      { op: 'resize_entity', entityId: 'ff-001', width: 80, height: 40 },
+    ]);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.kind).toBe('invalid-operation');
   });
 });
 

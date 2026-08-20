@@ -11,6 +11,7 @@ import { useMemo } from 'react';
 import type { LayoutNode } from '../core/layout/types';
 import type { ModulePresentationMode, Rect, UserOverridesJson } from '../core/model/types';
 import { sizeConstraint, upsertConstraint } from '../interaction/symbolEdits';
+import { isResizableSymbolType } from '../core/symbols/capability';
 import { FILL_CATEGORY } from '../core/style/compile';
 import { useDocumentStore } from '../state/documentStore';
 
@@ -172,32 +173,41 @@ function SymbolTab({
       <Field label="moduleName">{node.moduleName ?? '—'}</Field>
       <Field label="id">{node.id}</Field>
       <Field label="Position">{`x=${round(node.rect.x)}, y=${round(node.rect.y)}`}</Field>
-      <Field label="Size">
-        <span>
-          <input
-            type="number"
-            className="inspector__number"
-            defaultValue={round(node.rect.w)}
-            key={`w-${node.id}-${round(node.rect.w)}`}
-            onBlur={(e) => {
-              const w = parseFloat(e.target.value);
-              if (Number.isFinite(w) && w > 0) applySize(w, node.rect.h, 'ignore');
-            }}
-          />
-          {' × '}
-          <input
-            type="number"
-            className="inspector__number"
-            defaultValue={round(node.rect.h)}
-            key={`h-${node.id}-${round(node.rect.h)}`}
-            onBlur={(e) => {
-              const h = parseFloat(e.target.value);
-              if (Number.isFinite(h) && h > 0) applySize(node.rect.w, h, 'ignore');
-            }}
-          />
-        </span>
-      </Field>
-      {isV2 ? (
+      {isResizableSymbolType(node.symbol.type, node.symbol.variant) ? (
+        <Field label="Size">
+          <span>
+            <input
+              type="number"
+              className="inspector__number"
+              defaultValue={round(node.rect.w)}
+              key={`w-${node.id}-${round(node.rect.w)}`}
+              onBlur={(e) => {
+                const w = parseFloat(e.target.value);
+                if (Number.isFinite(w) && w > 0) applySize(w, node.rect.h, 'ignore');
+              }}
+            />
+            {' × '}
+            <input
+              type="number"
+              className="inspector__number"
+              defaultValue={round(node.rect.h)}
+              key={`h-${node.id}-${round(node.rect.h)}`}
+              onBlur={(e) => {
+                const h = parseFloat(e.target.value);
+                if (Number.isFinite(h) && h > 0) applySize(node.rect.w, h, 'ignore');
+              }}
+            />
+          </span>
+        </Field>
+      ) : (
+        // 標準回路 Symbol は固定サイズ (Codexレビュー P0-4)。Canvas に resize handle
+        // が出ないのと同じ判定 (isResizableSymbolType) を使い、Inspector からだけ
+        // サイズを変えられてしまう抜け道を塞ぐ。
+        <Field label="Size">
+          {`w=${round(node.rect.w)}, h=${round(node.rect.h)} (固定サイズ)`}
+        </Field>
+      )}
+      {!isResizableSymbolType(node.symbol.type, node.symbol.variant) ? null : isV2 ? (
         <Field label="Aspect Ratio">v2 では未対応 (layout.json に対応するフィールドが無い)</Field>
       ) : (
         <Field label="Aspect Ratio">

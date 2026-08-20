@@ -12,6 +12,7 @@ import type { Tool } from '../interaction/useCanvasInteraction';
 import { canRedo, canUndo, redoLabel, undoLabel, type History } from '../state/history';
 import { alignMoves, distributeMoves, matchSizeOps } from './Inspector';
 import type { LayoutNode } from '../core/layout/types';
+import { isResizableSymbolType } from '../core/symbols/capability';
 import {
   alignConstraint,
   distributeConstraint,
@@ -117,7 +118,9 @@ export function Ribbon({
   const selectionCount = selectedNodes.length;
   const canAlign = selectionCount >= 2;
   const canDistribute = selectionCount >= 3;
-  const canMatchSize = selectionCount >= 2;
+  // 固定サイズ Symbol (標準回路記号) が1つでも混ざっていたら「サイズを揃える」は
+  // 無効化する。Canvas の resize handle と同じ判定 (Codexレビュー P0-4)。
+  const canMatchSize = selectionCount >= 2 && selectedNodes.every((n) => isResizableSymbolType(n.symbol.type, n.symbol.variant));
   const selectedIds = useMemo(() => selectedNodes.map((n) => n.id), [selectedNodes]);
 
   const applyAlign = (alignment: string) => {

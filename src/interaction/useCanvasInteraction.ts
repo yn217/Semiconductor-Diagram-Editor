@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { InputProfileJson, Rect } from '../core/model/types';
 import type { LayoutNode } from '../core/layout/types';
+import { isResizableSymbolType } from '../core/symbols/capability';
 import {
   buildProfile,
   resolveKeyCommand,
@@ -57,14 +58,15 @@ const SNAP_PX = 8;
  * Combinational Logic/Comparator/Gate/FIFO/SRAM/ROM/Gray/Edge detector等)
  * は固定サイズでResize禁止。Moduleのみresize可能。
  *
- * `SymbolGeometry.fixedSize`(RenderScene側)と概念上対応するが、こちらは
- * Canvas interactionが直接`LayoutNode.kind`で判定する軽量な実装
- * (RenderScene全体を毎回構築せずに済むよう、Canvas側は`kind`のみを見る)。
- *
- * @see R9_GUI_BEHAVIOR_CLOSURE_DESIGN.md P0-1
+ * 判定そのものは `isResizableSymbolType` (Inspector/Ribbon/MCP resize_entity と共有)
+ * に委ねる。Canvas 側は node.kind が module-collapsed/module-expanded のときだけ
+ * resize handle を要求する形のままだが、内部の type/variant 判定を1箇所へ集約した
+ * (Codexレビュー P0-4: 「同じ制約をCanvasだけに実装し、他経路へ伝播していない」)。
  */
 function isResizableNode(node: LayoutNode): boolean {
-  return node.kind === 'module-collapsed' || node.kind === 'module-expanded';
+  // node.symbol はテストの部分 mock では省略されることがある。
+  // 未定義なら「固定サイズ (resize不可)」を安全側の既定値にする。
+  return node.symbol ? isResizableSymbolType(node.symbol.type, node.symbol.variant) : false;
 }
 const MIN_SIZE = 8;
 
