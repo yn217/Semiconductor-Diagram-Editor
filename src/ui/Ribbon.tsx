@@ -22,6 +22,7 @@ import {
 import type { InsertSymbolSpec } from '../interaction/symbolInsert';
 import { INSERT_PALETTE } from './insertPalette';
 import { SymbolPreview } from './SymbolPreview';
+import { allDefs } from '../core/symbols/registry';
 
 export function Ribbon({
   tool,
@@ -563,13 +564,30 @@ export function Ribbon({
  * Ribbon iconが同一のGeometry Engineを通るため、両者が食い違うことは
  * 構造上あり得ない。
  *
- * ドロップダウンの詳細variant一覧は未実装 (常時表示の頻出Symbolのみ)。
+ * 常時表示の頻出Symbolに加え、「その他」ボタンから Catalog registry
+ * (`allDefs()`) 全件を検索できる popover を開く (GAP_CLOSURE_IMPLEMENTATION_SPEC.md
+ * §10.2 挿入: 「各groupの末尾に「その他」を置き、検索可能なpopoverを開く」)。
+ * 1件だけの global popover にしてある — group ごとに同じ検索UIを複製する
+ * 意味が薄く、「見つからなかった残りの Symbol を探す」という用途には
+ * 横断検索の方が合う。
  */
 function InsertRibbon({
   onInsertSymbol,
 }: {
   onInsertSymbol?: (spec: InsertSymbolSpec) => void;
 }) {
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [otherQuery, setOtherQuery] = useState('');
+
+  const otherResults = useMemo(() => {
+    if (!otherOpen) return [];
+    const q = otherQuery.trim().toLowerCase();
+    return allDefs()
+      .filter((d) => d.variant !== 'default')
+      .filter((d) => q === '' || `${d.type}/${d.variant} ${d.title}`.toLowerCase().includes(q))
+      .slice(0, 60);
+  }, [otherOpen, otherQuery]);
+
   return (
     <div className="ribbon ribbon--insert">
       {INSERT_PALETTE.map((group) => (
@@ -594,6 +612,63 @@ function InsertRibbon({
           <div className="ribbon-group__label">{group.title}</div>
         </div>
       ))}
+
+      <div className="ribbon-group ribbon-group--insert-other">
+        <div className="ribbon-group__rows">
+          <div className="ribbon-row">
+            <button
+              type="button"
+              className="ribbon-btn ribbon-btn--tiny"
+              onClick={() => setOtherOpen((v) => !v)}
+              title="Catalog の全Symbolを検索して挿入する"
+            >
+              <span className="ribbon-btn__icon">⋯</span>
+              <span className="ribbon-btn__label">その他</span>
+            </button>
+          </div>
+        </div>
+        <div className="ribbon-group__label">検索</div>
+
+        {otherOpen && (
+          <div className="ribbon-insert-popover">
+            <input
+              type="search"
+              autoFocus
+              className="ribbon-insert-popover__search"
+              placeholder="type/variant または表示名で検索"
+              value={otherQuery}
+              onChange={(e) => setOtherQuery(e.target.value)}
+            />
+            <div className="ribbon-insert-popover__results">
+              {otherResults.length === 0 ? (
+                <p className="ribbon-insert-popover__empty">該当する Symbol が無い</p>
+              ) : (
+                otherResults.map((d) => (
+                  <button
+                    key={`${d.type}/${d.variant}`}
+                    type="button"
+                    className="ribbon-btn ribbon-btn--insert"
+                    disabled={!onInsertSymbol}
+                    onClick={() => {
+                      onInsertSymbol?.({
+                        type: d.type,
+                        variant: d.variant,
+                        shortName: d.variant.replace(/[^a-z0-9]+/gi, '').slice(0, 8) || d.type,
+                        properties: {},
+                      });
+                      setOtherOpen(false);
+                    }}
+                    title={`${d.title} (${d.type}/${d.variant}) を挿入`}
+                  >
+                    <SymbolPreview type={d.type} variant={d.variant} scale={0.5} />
+                    <span className="ribbon-btn__label">{d.title}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
