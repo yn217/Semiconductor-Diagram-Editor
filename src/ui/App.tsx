@@ -1060,6 +1060,13 @@ export function App() {
             onAutoLayout={diagram?.runAutoLayout}
             onReroute={diagram?.runReroute}
             onInsertSymbol={onInsertSymbol}
+            onApplyStyle={(property, value) => {
+              const selectedNode = flat.find((node) => selection.has(node.id));
+              if (!selectedNode || !styleFilePath) return;
+              void updateStyleAt(`Ribbon ${property} 変更`, [
+                { selector: `#${selectedNode.id}`, declarations: { [property]: value } },
+              ]);
+            }}
           />
           {projectWorkspace.notice && (
             <p
