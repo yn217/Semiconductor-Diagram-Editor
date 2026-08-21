@@ -91,6 +91,8 @@ export function App() {
   const pendingAnnotationRef = useRef<{ annotationId: string; pointerId: number; start: Point; current: Point } | undefined>(undefined);
   const pendingShapeRef = useRef<{ shapeId: string; pointerId: number; start: Point } | undefined>(undefined);
   const [shapeDragPreview, setShapeDragPreview] = useState<{ id: string; dx: number; dy: number } | undefined>(undefined);
+  const pendingAssetRef = useRef<{ assetId: string; pointerId: number; start: Point } | undefined>(undefined);
+  const [assetDragPreview, setAssetDragPreview] = useState<{ id: string; dx: number; dy: number } | undefined>(undefined);
   const [modulePortPreview, setModulePortPreview] = useState<Point | undefined>(undefined);
   const [hierarchyDrag, setHierarchyDrag] = useState<{
     ids: readonly string[];
@@ -1224,6 +1226,35 @@ export function App() {
     }));
   }, [editDrawing, layers.drawingDefaults]);
 
+  const onAssetPointerDown = useCallback((assetId: string, pointerId: number, point: Point) => {
+    if (!(layers.drawingDefaults as DrawingJson | undefined)?.assets?.some((asset) => asset.id === assetId)) return;
+    pendingAssetRef.current = { assetId, pointerId, start: point };
+    setSelection(new Set([assetId]));
+    setAssetDragPreview({ id: assetId, dx: 0, dy: 0 });
+  }, [layers.drawingDefaults]);
+  const onAssetPointerMove = useCallback((pointerId: number, point: Point) => {
+    const pending = pendingAssetRef.current;
+    if (pending?.pointerId === pointerId) setAssetDragPreview({ id: pending.assetId, dx: point.x - pending.start.x, dy: point.y - pending.start.y });
+  }, []);
+  const onAssetPointerUp = useCallback((pointerId: number, point: Point) => {
+    const pending = pendingAssetRef.current;
+    pendingAssetRef.current = undefined;
+    setAssetDragPreview(undefined);
+    if (!pending || pending.pointerId !== pointerId) return;
+    const dx = point.x - pending.start.x; const dy = point.y - pending.start.y;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    const grid = diagram?.settings.grid ?? 5;
+    const snap = viewPrefs.snapToGrid;
+    editDrawing(`Asset移動: ${pending.assetId}`, (drawing) => ({
+      ...drawing,
+      assets: (drawing.assets ?? []).map((asset) => {
+        if (asset.id !== pending.assetId) return asset;
+        const x = asset.geometry.x + dx; const y = asset.geometry.y + dy;
+        return { ...asset, geometry: { ...asset.geometry, x: snap ? Math.round(x / grid) * grid : x, y: snap ? Math.round(y / grid) * grid : y } };
+      }),
+    }));
+  }, [diagram?.settings.grid, editDrawing, viewPrefs.snapToGrid]);
+
   useEffect(() => {
     if (interaction.tool !== 'connect') setConnectionSource(undefined);
   }, [interaction.tool]);
@@ -1856,6 +1887,10 @@ export function App() {
                     onShapePointerUp={onShapePointerUp}
                     shapeDragPreview={shapeDragPreview}
                     onShapeDoubleClick={onShapeDoubleClick}
+                    onAssetPointerDown={onAssetPointerDown}
+                    onAssetPointerMove={onAssetPointerMove}
+                    onAssetPointerUp={onAssetPointerUp}
+                    assetDragPreview={assetDragPreview}
                     connectionPreview={connectionPreview}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}
