@@ -876,22 +876,21 @@ function routeBranchWithCandidates(
     w: Math.abs(b.x - a.x) + 2 * searchMargin,
     h: Math.abs(b.y - a.y) + 2 * searchMargin,
   };
-  const endpointInstances = new Set(
-    [trunk.endpoint.endpoint?.instance, branch.endpoint.endpoint?.instance].filter(
-      (name): name is string => typeof name === 'string',
-    ),
-  );
   const obstaclePath = findObstacleAwarePath(
     a,
     b,
     avoidSymbols
       ? obstacles.children
-        .filter(({ instanceName }) => !endpointInstances.has(instanceName))
-        .map(({ rect: keepout }) => ({
-        bounds: keepout,
-        keepout,
-        corridors: [],
-      }))
+        .map(({ instanceName, rect: keepout }) => ({
+          bounds: keepout,
+          keepout,
+          corridors: endpointCorridors
+            .filter(
+              (corridor) =>
+                corridor.instanceName === instanceName || rectContainsPoint(keepout, corridor.anchor),
+            )
+            .map((corridor) => corridor.rect),
+        }))
       : [],
     searchBounds,
   );
