@@ -350,6 +350,8 @@ export interface DrawingJson {
   structuredBlocks?: DrawingStructuredBlockJson[];
   /** Presentation grouping, independent from circuit hierarchy. */
   groups?: DrawingGroupJson[];
+  /** Presentation-only repeated visual stack; does not create circuit instances. */
+  stacks?: DrawingStackJson[];
   /** Net/signal labels are presentation-only and never affect connectivity. */
   netLabels?: DrawingNetLabelJson[];
   module?: {
@@ -542,6 +544,18 @@ export interface DrawingGroupJson extends DrawingGeometryJson {
   memberIds: string[];
   parentId?: string;
   locked?: boolean;
+}
+
+export interface DrawingStackJson {
+  id: string;
+  ownerId: string;
+  count: number;
+  offsetX?: number;
+  offsetY?: number;
+  label?: string;
+  visibleBackCopies?: number;
+  layerId?: string;
+  visible?: boolean;
 }
 
 export interface DrawingPortPlacementJson {

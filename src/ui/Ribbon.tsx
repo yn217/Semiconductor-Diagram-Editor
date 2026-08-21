@@ -65,6 +65,7 @@ export function Ribbon({
   onInsertSharedBus,
   onInsertStageSpan,
   onInsertShape,
+  onInsertStack,
   onInsertStructuredBlock,
   onApplyStyle,
   selectedStyle,
@@ -128,6 +129,7 @@ export function Ribbon({
   onInsertSharedBus?: () => void;
   onInsertStageSpan?: () => void;
   onInsertShape?: () => void;
+  onInsertStack?: () => void;
   onInsertStructuredBlock?: () => void;
   /** 選択中ObjectのAppearanceだけを変更する。Geometryは変更しない。 */
   onApplyStyle?: (property: 'fill' | 'stroke' | 'stroke-width' | 'stroke-dasharray' | 'font-family' | 'font-size' | 'font-weight' | 'font-style' | 'color', value: string) => void;
@@ -651,7 +653,7 @@ export function Ribbon({
             onDeleteAllGuides={onDeleteAllGuides}
           />
         ) : activeTab === '挿入' ? (
-          <InsertRibbon onInsertSymbol={onInsertSymbol} onInsertAnnotation={onInsertAnnotation} onInsertAsset={onInsertAsset} onInsertSharedBus={onInsertSharedBus} onInsertStageSpan={onInsertStageSpan} onInsertShape={onInsertShape} onInsertStructuredBlock={onInsertStructuredBlock} />
+          <InsertRibbon onInsertSymbol={onInsertSymbol} onInsertAnnotation={onInsertAnnotation} onInsertAsset={onInsertAsset} onInsertSharedBus={onInsertSharedBus} onInsertStageSpan={onInsertStageSpan} onInsertShape={onInsertShape} onInsertStack={onInsertStack} onInsertStructuredBlock={onInsertStructuredBlock} />
         ) : activeTab === 'シンボル' ? (
           <SymbolRibbon onInsertSymbol={onInsertSymbol} />
         ) : activeTab === '図形の書式' || activeTab === '線の書式' || activeTab === 'Moduleの書式' ? (
@@ -838,6 +840,7 @@ function InsertRibbon({
   onInsertSharedBus,
   onInsertStageSpan,
   onInsertShape,
+  onInsertStack,
   onInsertStructuredBlock,
 }: {
   onInsertSymbol?: (spec: InsertSymbolSpec) => void;
@@ -846,6 +849,7 @@ function InsertRibbon({
   onInsertSharedBus?: () => void;
   onInsertStageSpan?: () => void;
   onInsertShape?: () => void;
+  onInsertStack?: () => void;
   onInsertStructuredBlock?: () => void;
 }) {
   const [otherOpen, setOtherOpen] = useState(false);
@@ -885,6 +889,7 @@ function InsertRibbon({
               {group.title === '注釈' && <button type="button" className="ribbon-btn ribbon-btn--insert" disabled={!onInsertSharedBus} onClick={onInsertSharedBus} title="共有Busを挿入"><span className="ribbon-btn__icon">━</span><span className="ribbon-btn__label">Shared Bus</span></button>}
               {group.title === '注釈' && <button type="button" className="ribbon-btn ribbon-btn--insert" disabled={!onInsertStageSpan} onClick={onInsertStageSpan} title="Stage spanを挿入"><span className="ribbon-btn__icon">↔</span><span className="ribbon-btn__label">Stage Span</span></button>}
               {group.title === '注釈' && <button type="button" className="ribbon-btn ribbon-btn--insert" disabled={!onInsertShape} onClick={onInsertShape} title="Shapeを挿入"><span className="ribbon-btn__icon">▭</span><span className="ribbon-btn__label">Shape</span></button>}
+              {group.title === '注釈' && <button type="button" className="ribbon-btn ribbon-btn--insert" disabled={!onInsertStack} onClick={onInsertStack} title="Stacked Cardを挿入"><span className="ribbon-btn__icon">▤</span><span className="ribbon-btn__label">Stack</span></button>}
               {group.title === '注釈' && <button type="button" className="ribbon-btn ribbon-btn--insert" disabled={!onInsertStructuredBlock} onClick={onInsertStructuredBlock} title="Structured Blockを挿入"><span className="ribbon-btn__icon">▤</span><span className="ribbon-btn__label">Table Block</span></button>}
             </div>
           </div>

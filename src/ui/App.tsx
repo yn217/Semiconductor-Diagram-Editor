@@ -516,6 +516,17 @@ export function App() {
     }));
   }, [editDrawing]);
 
+  const onInsertStack = useCallback(() => {
+    editDrawing('Stack挿入', (drawing) => {
+      const shapeId = `stack-card-${Date.now()}`;
+      return {
+        ...drawing,
+        shapes: [...(drawing.shapes ?? []), { id: shapeId, layerId: drawing.activeLayerId ?? 'default', shape: 'rounded-rectangle', geometry: { x: 420, y: 360, width: 180, height: 90 }, fill: '#dcfce7', stroke: '#166534', strokeWidth: 1.5, radius: 8, text: 'Line Card', textColor: '#14532d', fontSize: 14 }],
+        stacks: [...(drawing.stacks ?? []), { id: `stack-${Date.now()}`, ownerId: shapeId, count: 4, visibleBackCopies: 3, offsetX: 14, offsetY: 10, label: 'x4', layerId: drawing.activeLayerId ?? 'default' }],
+      };
+    });
+  }, [editDrawing]);
+
   const onInsertStructuredBlock = useCallback(() => {
     editDrawing('Structured Block挿入', (drawing) => ({
       ...drawing,
@@ -1769,6 +1780,7 @@ export function App() {
             onInsertSharedBus={onInsertSharedBus}
             onInsertStageSpan={onInsertStageSpan}
             onInsertShape={onInsertShape}
+            onInsertStack={onInsertStack}
             onInsertStructuredBlock={onInsertStructuredBlock}
             onGroup={onGroup}
             onUngroup={onUngroup}

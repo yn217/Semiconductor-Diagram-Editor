@@ -5,7 +5,7 @@
  * px も 1:1、% は与えられた基準値に対する割合として解く。
  */
 
-import type { DrawingAnnotationJson, DrawingAssetJson, DrawingGroupJson, DrawingJson, DrawingNetLabelJson, DrawingShapeJson, DrawingStructuredBlockJson, DrawingSharedBusJson, EdgeMeasures, GuideJson, Measure, Point, SignalVisibility } from '../model/types';
+import type { DrawingAnnotationJson, DrawingAssetJson, DrawingGroupJson, DrawingJson, DrawingNetLabelJson, DrawingShapeJson, DrawingStackJson, DrawingStructuredBlockJson, DrawingSharedBusJson, EdgeMeasures, GuideJson, Measure, Point, SignalVisibility } from '../model/types';
 
 export interface Edges {
   top: number;
@@ -57,6 +57,7 @@ export interface LayoutSettings {
   shapes: DrawingShapeJson[];
   structuredBlocks: DrawingStructuredBlockJson[];
   groups: DrawingGroupJson[];
+  stacks: DrawingStackJson[];
 
   /** 配置の間隔。 */
   spacing: { node: number; layer: number; edge: number };
@@ -137,6 +138,7 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
     shapes: d.shapes ?? [],
     structuredBlocks: d.structuredBlocks ?? [],
     groups: d.groups ?? [],
+    stacks: d.stacks ?? [],
 
     spacing: {
       node: pickNumber(spacing['node'], 48),

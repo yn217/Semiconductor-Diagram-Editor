@@ -67,6 +67,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
       />
       <AssetViews assets={settings.assets} selection={selection} preview={assetDragPreview} onPointerDown={onAssetPointerDown} onPointerMove={onAssetPointerMove} onPointerUp={onAssetPointerUp} onDoubleClick={onAssetDoubleClick} />
       <SharedBusViews buses={settings.sharedBuses} />
+      <StackViews stacks={settings.stacks} shapes={settings.shapes} />
       <ShapeViews shapes={settings.shapes} selection={selection} preview={shapeDragPreview} onPointerDown={onShapePointerDown} onPointerMove={onShapePointerMove} onPointerUp={onShapePointerUp} onDoubleClick={onShapeDoubleClick} />
       <StructuredBlockViews blocks={settings.structuredBlocks} />
       <AnnotationViews annotations={settings.annotations} onDoubleClick={onAnnotationDoubleClick} onPointerDown={onAnnotationPointerDown} onPointerMove={onAnnotationPointerMove} onPointerUp={onAnnotationPointerUp} />
@@ -262,6 +263,30 @@ function ShapeViews({ shapes, selection, preview, onPointerDown, onPointerMove, 
     const transform = shape.rotation ? `translate(${x + width / 2 + dx} ${y + height / 2 + dy}) rotate(${shape.rotation}) translate(${-width / 2} ${-height / 2})` : `translate(${x + dx} ${y + dy})`;
     return <g key={shape.id} className={`drawing-shape${selection?.has(shape.id) ? ' is-selected' : ''}`} transform={transform} pointerEvents="all" onPointerDown={(event) => { event.stopPropagation(); const point = svgPointerPoint(event); if (point) { event.currentTarget.setPointerCapture?.(event.pointerId); onPointerDown?.(shape.id, event.pointerId, point); } }} onPointerMove={(event) => { const point = svgPointerPoint(event); if (point) onPointerMove?.(event.pointerId, point); }} onPointerUp={(event) => { event.stopPropagation(); const point = svgPointerPoint(event); if (point) onPointerUp?.(event.pointerId, point); }} onDoubleClick={(event) => { event.stopPropagation(); onDoubleClick?.(shape.id); }}>{points ? <polygon points={points} {...common} /> : shape.shape === 'ellipse' ? <ellipse cx={width / 2} cy={height / 2} rx={width / 2} ry={height / 2} {...common} /> : <rect width={width} height={height} rx={shape.shape === 'rounded-rectangle' ? shape.radius ?? 8 : 0} {...common} />}{shape.text && <text x={width / 2} y={height / 2} textAnchor="middle" dominantBaseline="middle" fill={shape.textColor ?? stroke} fontSize={shape.fontSize ?? 14}>{shape.text}</text>}{selection?.has(shape.id) && <rect className="drawing-shape__selection" x={-3} y={-3} width={width + 6} height={height + 6} fill="none" stroke="#2563eb" strokeDasharray="4 3" pointerEvents="none" />}</g>;
   })}</g>;
+}
+
+function StackViews({ stacks, shapes }: { stacks: LayoutSettings['stacks']; shapes: LayoutSettings['shapes'] }) {
+  return <g className="drawing-stacks" pointerEvents="none">
+    {stacks.filter((stack) => stack.visible !== false).flatMap((stack) => {
+      const owner = shapes.find((shape) => shape.id === stack.ownerId);
+      if (!owner) return [];
+      const count = Math.max(0, Math.min(128, Math.floor(stack.count)));
+      const copies = Math.min(count - 1, Math.max(0, Math.floor(stack.visibleBackCopies ?? count - 1)));
+      const dx = stack.offsetX ?? 12; const dy = stack.offsetY ?? 12;
+      return Array.from({ length: copies }, (_, index) => {
+        const offset = copies - index;
+        const geometry = { ...owner.geometry, x: owner.geometry.x + dx * offset, y: owner.geometry.y + dy * offset };
+        return <g key={`${stack.id}-${index}`} transform={`translate(${geometry.x} ${geometry.y})`} opacity={Math.max(0.15, 1 - offset * 0.08)}>{stackShape(owner, geometry.width, geometry.height)}</g>;
+      });
+    })}
+  </g>;
+}
+
+function stackShape(shape: LayoutSettings['shapes'][number], width: number, height: number): ReactElement {
+  const fill = shape.fill ?? '#dbeafe'; const stroke = shape.stroke ?? '#2563eb';
+  const common = { fill, fillOpacity: shape.fillOpacity ?? 1, stroke, strokeWidth: shape.strokeWidth ?? 1.5, strokeDasharray: shape.dash };
+  const points = shape.shape === 'triangle' ? `${width / 2},0 ${width},${height} 0,${height}` : shape.shape === 'trapezoid' ? `${width * .2},0 ${width * .8},0 ${width},${height} 0,${height}` : shape.shape === 'chevron' ? `0,0 ${width * .75},0 ${width},${height / 2} ${width * .75},${height} 0,${height} ${width * .25},${height / 2}` : shape.shape === 'block-arrow' ? `0,${height * .25} ${width * .65},${height * .25} ${width * .65},0 ${width},${height / 2} ${width * .65},${height} ${width * .65},${height * .75} 0,${height * .75}` : undefined;
+  return points ? <polygon points={points} {...common} /> : shape.shape === 'ellipse' ? <ellipse cx={width / 2} cy={height / 2} rx={width / 2} ry={height / 2} {...common} /> : <rect width={width} height={height} rx={shape.shape === 'rounded-rectangle' ? shape.radius ?? 8 : 0} {...common} />;
 }
 
 function StructuredBlockViews({ blocks }: { blocks: LayoutSettings['structuredBlocks'] }) {
