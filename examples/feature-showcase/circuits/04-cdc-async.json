@@ -1,0 +1,46 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.1",
+  "sampleId": "cdc-async",
+  "topModule": "cdc_async_demo",
+  "clockDomains": [
+    { "id": "wr", "clock": "$self.wclk", "color": "#FFF59D" },
+    { "id": "rd", "clock": "$self.rclk", "color": "#A5D6A7" }
+  ],
+  "moduleDefinitions": [{
+    "moduleName": "cdc_async_demo",
+    "ports": [
+      { "name": "wclk", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+      { "name": "rclk", "direction": "input", "width": 1, "role": "clock", "side": "right" },
+      { "name": "pulse_in", "direction": "input", "width": 1, "side": "left" },
+      { "name": "wdata", "direction": "input", "width": 32, "side": "left" },
+      { "name": "rdata", "direction": "output", "width": 32, "side": "right" }
+    ],
+    "symbols": [
+      { "id": "sync2", "type": "cdc", "variant": "synchronizer", "instanceName": "u_sync2", "properties": { "stages": 2, "sourceClockDomain": "wr", "destinationClockDomain": "rd", "frame": true } },
+      { "id": "sync3", "type": "cdc", "variant": "synchronizer", "instanceName": "u_sync3", "properties": { "stages": 3, "sourceClockDomain": "wr", "destinationClockDomain": "rd", "frame": true } },
+      { "id": "pulse-sync", "type": "cdc", "variant": "pulse-sync", "instanceName": "u_pulse_sync", "properties": { "sourceClockDomain": "wr", "destinationClockDomain": "rd" } },
+      { "id": "edge-rise", "type": "logic", "variant": "rising-edge", "instanceName": "u_rise", "properties": { "formula": "sig & ~sig_d" } },
+      { "id": "edge-fall", "type": "logic", "variant": "falling-edge", "instanceName": "u_fall", "properties": { "formula": "~sig & sig_d" } },
+      { "id": "edge-both", "type": "logic", "variant": "both-edge", "instanceName": "u_both", "properties": { "formula": "sig ^ sig_d" } },
+      { "id": "gray-enc", "type": "cdc", "variant": "binary-gray", "instanceName": "u_gray_enc", "properties": { "width": 5, "caption": "BIN→GRAY" } },
+      { "id": "gray-dec", "type": "cdc", "variant": "gray-binary", "instanceName": "u_gray_dec", "properties": { "width": 5, "caption": "GRAY→BIN" } },
+      { "id": "afifo", "type": "cdc", "variant": "async-fifo", "instanceName": "u_async_fifo", "properties": { "width": 32, "depth": 16, "presentation": "expanded", "memory": "dual-port-ram", "showPointerLogic": true, "showGrayConversion": true, "showSynchronizers": true, "writeClockDomain": "wr", "readClockDomain": "rd" } },
+      { "id": "bad-cloud", "type": "logic", "variant": "cloud", "instanceName": "u_logic_between_ff", "properties": { "label": "CDC Logic (Warning)" } },
+      { "id": "reconv-or", "type": "logic", "variant": "or", "instanceName": "u_reconv", "properties": { "inputCount": 2, "internalLabel": "OR" } }
+    ],
+    "nets": [
+      { "id": "p-in", "name": "pulse_in", "width": 1, "sourceClockDomain": "wr", "endpoints": ["$self.pulse_in", "u_pulse_sync.D", "u_sync2.D", "u_sync3.D"] },
+      { "id": "bad-mid", "name": "bad_mid", "width": 1, "cdcIntent": "unsafe-demo", "endpoints": ["u_sync2.Q", "u_logic_between_ff.I0"] },
+      { "id": "reconv-a", "name": "sync_a", "width": 1, "endpoints": ["u_logic_between_ff.O0", "u_reconv.I0"] },
+      { "id": "reconv-b", "name": "sync_b", "width": 1, "endpoints": ["u_sync3.Q", "u_reconv.I1"] },
+      { "id": "wdata", "name": "wdata", "width": 32, "endpoints": ["$self.wdata", "u_async_fifo.i_wdata"] },
+      { "id": "rdata", "name": "rdata", "width": 32, "endpoints": ["u_async_fifo.o_rdata", "$self.rdata"] },
+      { "id": "wclk", "name": "wclk", "width": 1, "role": "clock", "endpoints": ["$self.wclk", "u_async_fifo.i_wclk"] },
+      { "id": "rclk", "name": "rclk", "width": 1, "role": "clock", "endpoints": ["$self.rclk", "u_async_fifo.i_rclk"] }
+    ],
+    "waivers": [
+      { "id": "wv-known-reconv", "rule": "CDC_RECONVERGENCE", "scope": "u_reconv", "reason": "仕様確認用のPotential表示", "expires": "2027-03-31", "action": "keep-visible-as-waived" }
+    ]
+  }]
+}

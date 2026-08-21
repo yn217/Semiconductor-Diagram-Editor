@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/symbol-catalog.schema.json",
+  "title": "Symbol Catalog",
+  "description": "`/catalog` ページが表示するシンボル一覧の記述。src/core/symbols/registry.ts の登録内容と対応する (id = `type/variant`)。カタログの表示専用データであり、Circuit の意味解決には使わない。",
+  "type": "object",
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": ["type", "variant"],
+      "properties": {
+        "type": { "type": "string", "minLength": 1 },
+        "variant": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" },
+        "specRef": { "type": "string" },
+        "category": { "type": "string" },
+        "sampleProperties": { "type": "object" },
+        "extensions": { "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "format": { "const": "semiconductor-symbol-catalog" },
+    "version": { "type": "string" },
+    "id": { "type": "string", "minLength": 1 },
+    "entries": { "type": "array", "items": { "$ref": "#/$defs/entry" } },
+    "extensions": { "type": "object" }
+  },
+  "required": ["format", "version", "id"],
+  "additionalProperties": false
+}

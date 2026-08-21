@@ -1,0 +1,3 @@
+import type { PrimitiveImageFill, SymbolDefinition } from './types';
+export function setPrimitiveImageFill(definition: SymbolDefinition, primitiveId: string, fill: PrimitiveImageFill): SymbolDefinition { return { ...definition, primitives: definition.primitives.map((primitive) => primitive.id === primitiveId ? { ...primitive, imageFill: { ...fill } } as typeof primitive : primitive) }; }
+export function clearPrimitiveImageFill(definition: SymbolDefinition, primitiveId: string): SymbolDefinition { return { ...definition, primitives: definition.primitives.map((primitive) => { if (primitive.id !== primitiveId) return primitive; const next = { ...primitive } as Record<string, unknown>; delete next.imageFill; return next as typeof primitive; }) }; }

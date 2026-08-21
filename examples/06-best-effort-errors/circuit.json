@@ -1,0 +1,41 @@
+{
+  "$schema": "../../assets/schemas/circuit.schema.json",
+  "format": "semiconductor-circuit",
+  "version": "1.0",
+  "topModule": "top",
+  "moduleDefinitions": [
+    {
+      "moduleName": "top",
+      "ports": [
+        { "name": "CLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "DATA_OUT", "direction": "output", "width": 32, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "ff-ok-001", "type": "ff", "variant": "dff", "instanceName": "u_ff_ok", "properties": { "width": 32 } },
+        { "id": "sym-unknown-type-001", "type": "not-a-real-type", "variant": "x", "instanceName": "u_bogus", "properties": {} },
+        { "id": "mod-cycle-a-001", "type": "module", "moduleName": "cycle_a", "moduleDefinition": "cycle_a", "instanceName": "u_cycle_a" }
+      ],
+      "nets": [
+        { "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.CLK", "u_ff_ok.CLK"] },
+        { "name": "dout", "width": 32, "endpoints": ["u_ff_ok.Q", "$self.DATA_OUT"] },
+        { "name": "bad_endpoint_net", "width": 1, "endpoints": ["u_ff_ok.NOPE", "$self.CLK"] }
+      ]
+    },
+    {
+      "moduleName": "cycle_a",
+      "ports": [],
+      "symbols": [
+        { "id": "mod-cycle-b-001", "type": "module", "moduleName": "cycle_b", "moduleDefinition": "cycle_b", "instanceName": "u_cycle_b" }
+      ],
+      "nets": []
+    },
+    {
+      "moduleName": "cycle_b",
+      "ports": [],
+      "symbols": [
+        { "id": "mod-cycle-a-002", "type": "module", "moduleName": "cycle_a", "moduleDefinition": "cycle_a", "instanceName": "u_cycle_a_again" }
+      ],
+      "nets": []
+    }
+  ]
+}

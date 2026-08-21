@@ -1,0 +1,28 @@
+{
+  "topModule": "top",
+  "modules": [
+    {
+      "name": "top",
+      "symbols": [
+        {
+          "id": "s1",
+          "instanceName": "cpu",
+          "moduleName": "processor"
+        },
+        {
+          "id": "s2",
+          "instanceName": "mem",
+          "moduleName": "memory"
+        }
+      ]
+    },
+    {
+      "name": "processor",
+      "symbols": []
+    },
+    {
+      "name": "memory",
+      "symbols": []
+    }
+  ]
+}

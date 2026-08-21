@@ -1,0 +1,36 @@
+/* 階層確認用: Module枠と内部Symbolを色分けする。 */
+diagram {
+  background: #f8fafc;
+  font-family: Inter;
+}
+
+module {
+  fill: #f1f5f9;
+  stroke: #475569;
+  stroke-width: 1.5pt;
+  content-padding-top: 58pt;
+  content-padding-right: 48pt;
+  content-padding-bottom: 48pt;
+  content-padding-left: 64pt;
+}
+
+module-label {
+  show-module-name: true;
+  show-instance-name: true;
+}
+
+module-port {
+  shape: inset-tab;
+  attachment: inside-flush;
+  label-position: inside;
+  show-label: true;
+}
+
+symbol[type="module"] {
+  fill: #e2e8f0;
+  stroke: #334155;
+}
+
+symbol[type="ff"] {
+  fill: #fef3c7;
+}

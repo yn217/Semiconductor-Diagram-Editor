@@ -1,0 +1,11 @@
+{
+  "grid": 8,
+  "minSymbolSpacing": 16,
+  "symbols": [
+    { "id": "u_a", "bounds": { "x": 16, "y": 16, "w": 40, "h": 32 }, "clearance": 8 },
+    { "id": "u_b", "bounds": { "x": 120, "y": 16, "w": 40, "h": 32 }, "clearance": 8 }
+  ],
+  "nets": [
+    { "id": "n_a", "allowedSymbolIds": ["u_a", "u_b"], "paths": [[{ "x": 56, "y": 32 }, { "x": 120, "y": 32 }]] }
+  ]
+}

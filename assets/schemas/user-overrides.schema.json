@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/user-overrides.schema.json",
+  "title": "User Overrides",
+  "type": "object",
+  "required": ["format", "version"],
+  "properties": {
+    "format": { "const": "semiconductor-user-overrides" },
+    "version": { "type": "string" },
+    "circuit": { "type": "object" },
+    "drawing": { "type": "object" }
+  },
+  "additionalProperties": false
+}

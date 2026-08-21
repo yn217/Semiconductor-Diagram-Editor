@@ -1,0 +1,32 @@
+{
+  "inputProfile": "standard",
+  "modules": [
+    {
+      "name": "top",
+      "symbols": [
+        {
+          "id": "s1",
+          "x": 100,
+          "y": 100,
+          "w": 200,
+          "h": 100
+        },
+        {
+          "id": "s2",
+          "x": 400,
+          "y": 100,
+          "w": 200,
+          "h": 100
+        }
+      ]
+    },
+    {
+      "name": "processor",
+      "symbols": []
+    },
+    {
+      "name": "memory",
+      "symbols": []
+    }
+  ]
+}

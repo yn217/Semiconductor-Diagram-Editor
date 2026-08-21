@@ -1,0 +1,57 @@
+/* CSSカスケード確認用: global < type < tag < Stable ID の順に具体化する。 */
+diagram {
+  background: #f8fafc;
+  font-family: Inter;
+  grid-size: 10pt;
+}
+
+module {
+  fill: #ffffff;
+  stroke: #64748b;
+  stroke-width: 1.5pt;
+  content-padding-top: 54pt;
+  content-padding-right: 46pt;
+  content-padding-bottom: 46pt;
+  content-padding-left: 46pt;
+}
+
+module-label {
+  show-module-name: true;
+  show-instance-name: true;
+}
+
+symbol {
+  stroke: #334155;
+  stroke-width: 1.5pt;
+}
+
+symbol[type="mux"] {
+  fill: #dbeafe;
+}
+
+symbol[type="ff"] {
+  fill: #fef3c7;
+}
+
+symbol[type="logic"] {
+  fill: #dcfce7;
+}
+
+symbol[type="memory"] {
+  fill: #ede9fe;
+}
+
+symbol[type="cdc"] {
+  fill: #cffafe;
+}
+
+symbol[tag~="pipeline"] {
+  stroke: #d97706;
+  stroke-width: 2.5pt;
+}
+
+#style-ff {
+  fill: #fecdd3;
+  stroke: #be123c;
+  stroke-width: 2.5pt;
+}

@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/circuit.schema.json",
+  "title": "Semiconductor Circuit",
+  "type": "object",
+  "required": ["format", "version", "topModule", "moduleDefinitions"],
+  "$defs": {
+    "port": {
+      "type": "object",
+      "required": ["name", "direction"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$" },
+        "displayName": { "type": "string" },
+        "direction": { "enum": ["input", "output", "inout"] },
+        "width": { "type": ["integer", "string"], "minimum": 1 },
+        "role": { "type": "string" },
+        "side": { "enum": ["left", "right", "top", "bottom", "bottom-left", "bottom-right"] },
+        "order": { "type": "integer" },
+        "activeLevel": { "enum": ["high", "low"] }
+      },
+      "additionalProperties": true
+    },
+    "symbol": {
+      "type": "object",
+      "required": ["id", "type", "instanceName"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["module", "ff", "logic", "mux", "memory", "clock", "cdc", "io", "junction", "region", "bus", "legend", "symbol-array", "generated-circuit", "arithmetic", "comparator", "interconnect", "prefix-network", "structural"] },
+        "variant": { "type": "string" },
+        "instanceName": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$" },
+        "moduleName": { "type": "string" },
+        "moduleDefinition": { "type": "string" },
+        "properties": { "type": "object" },
+        "ports": { "type": "array", "items": { "$ref": "#/$defs/port" } },
+        "presentation": { "type": "object" },
+        "displayOverrides": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "net": {
+      "type": "object",
+      "required": ["name", "endpoints"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "width": { "type": ["integer", "string"], "minimum": 1 },
+        "role": { "type": "string" },
+        "endpoints": {
+          "type": "array", "minItems": 2,
+          "items": { "type": "string", "pattern": "^(\\$self|[A-Za-z_$][A-Za-z0-9_$]*)\\.[A-Za-z_$0-9]+(?:\\[[^\\]]+\\])?$" }
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "properties": {
+    "format": { "const": "semiconductor-circuit" },
+    "version": { "type": "string" },
+    "topModule": { "type": "string" },
+    "clockDomains": { "type": "array", "items": { "type": "object", "required": ["id", "clock"] } },
+    "moduleDefinitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["moduleName", "ports", "symbols", "nets"],
+        "properties": {
+          "moduleName": { "type": "string" },
+          "displayName": { "type": "string" },
+          "ports": { "type": "array", "items": { "$ref": "#/$defs/port" } },
+          "symbols": { "type": "array", "items": { "$ref": "#/$defs/symbol" } },
+          "nets": { "type": "array", "items": { "$ref": "#/$defs/net" } }
+        },
+        "additionalProperties": true
+      }
+    },
+    "waivers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "path": { "type": "array", "items": { "type": "string" } },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "code": { "type": "string" },
+          "reason": { "type": "string" },
+          "scope": { "type": "string" },
+          "expiry": { "type": "string" },
+          "author": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

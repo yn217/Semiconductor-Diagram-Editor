@@ -1,0 +1,43 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.1",
+  "sampleId": "logic-arithmetic",
+  "topModule": "logic_arithmetic_demo",
+  "moduleDefinitions": [{
+    "moduleName": "logic_arithmetic_demo",
+    "ports": [
+      { "name": "a", "direction": "input", "width": 16, "side": "left" },
+      { "name": "b", "direction": "input", "width": 16, "side": "left" },
+      { "name": "cin", "direction": "input", "width": 1, "side": "left" },
+      { "name": "op", "direction": "input", "width": 3, "side": "bottom" },
+      { "name": "result", "direction": "output", "width": 16, "side": "right" },
+      { "name": "cout", "direction": "output", "width": 1, "side": "right" }
+    ],
+    "symbols": [
+      { "id": "g-and", "type": "logic", "variant": "and", "instanceName": "u_and", "properties": { "inputCount": 3, "internalLabel": "AND", "standard": "ieee-distinctive" } },
+      { "id": "g-or", "type": "logic", "variant": "or", "instanceName": "u_or", "properties": { "inputCount": 3, "internalLabel": "OR", "standard": "ieee-distinctive" } },
+      { "id": "g-xor", "type": "logic", "variant": "xor", "instanceName": "u_xor", "properties": { "inputCount": 3, "internalLabel": "XOR", "standard": "ieee-distinctive" } },
+      { "id": "g-not", "type": "logic", "variant": "not", "instanceName": "u_not", "properties": { "internalLabel": "NOT" } },
+      { "id": "g-nand", "type": "logic", "variant": "nand", "instanceName": "u_nand", "properties": { "inputCount": 2, "internalLabel": "NAND" } },
+      { "id": "g-nor", "type": "logic", "variant": "nor", "instanceName": "u_nor", "properties": { "inputCount": 2, "internalLabel": "NOR" } },
+      { "id": "g-xnor", "type": "logic", "variant": "xnor", "instanceName": "u_xnor", "properties": { "inputCount": 2, "internalLabel": "XNOR" } },
+      { "id": "cmp-eq", "type": "comparator", "variant": "eq", "instanceName": "u_cmp_eq", "properties": { "caption": "CMP", "operatorLabel": "=" } },
+      { "id": "cmp-lt", "type": "comparator", "variant": "lt", "instanceName": "u_cmp_lt", "properties": { "caption": "CMP", "operatorLabel": "<" } },
+      { "id": "cmp-ge", "type": "comparator", "variant": "ge", "instanceName": "u_cmp_ge", "properties": { "caption": "CMP", "operatorLabel": "≥" } },
+      { "id": "add16", "type": "arithmetic", "variant": "full-adder", "instanceName": "u_add", "properties": { "width": 16, "caption": "ADD" } },
+      { "id": "fa-array", "type": "symbol-array", "variant": "ripple-carry", "instanceName": "u_rca", "properties": { "count": 4, "element": { "type": "arithmetic", "variant": "full-adder", "caption": "1-bit\nFull Adder" }, "interconnect": [{ "direction": "east", "from": "CO", "to": "CI" }] } },
+      { "id": "logic-cloud", "type": "logic", "variant": "cloud", "instanceName": "u_omitted_logic", "properties": { "detail": "collapsed", "label": "Omitted Logic", "hiddenElementCount": 27 } }
+    ],
+    "junctions": [
+      { "id": "j-a", "net": "a_fanout", "placement": { "mode": "auto", "preference": "first-common-segment" } },
+      { "id": "j-carry", "net": "carry_chain", "placement": { "mode": "manual", "x": 620, "y": 310, "unit": "pt" }, "forceRender": true }
+    ],
+    "nets": [
+      { "id": "a_fanout", "name": "a", "width": 16, "endpoints": ["$self.a", "u_and.I0", "u_or.I0", "u_xor.I0", "u_add.A", "u_cmp_eq.A", "u_cmp_lt.A", "u_cmp_ge.A"], "junctions": ["j-a"] },
+      { "id": "b_fanout", "name": "b", "width": 16, "endpoints": ["$self.b", "u_and.I1", "u_or.I1", "u_xor.I1", "u_add.B", "u_cmp_eq.B", "u_cmp_lt.B", "u_cmp_ge.B"] },
+      { "id": "carry_chain", "name": "carry", "width": 1, "endpoints": ["$self.cin", "u_add.CI", "u_rca_0.CI"], "junctions": ["j-carry"] },
+      { "id": "carry_out", "name": "cout", "width": 1, "endpoints": ["u_add.CO", "$self.cout"] },
+      { "id": "sum", "name": "sum", "width": 16, "endpoints": ["u_add.S", "$self.result"] }
+    ]
+  }]
+}

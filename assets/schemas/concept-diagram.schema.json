@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/concept-diagram.schema.json",
+  "title": "Concept / Architecture Diagram",
+  "description": "仕様書 §5.3, §13-10 の Concept 図 (Architecture Concept Diagram) の入力形。region (表示専用領域)・symbol-array・prefix-network の配置意図を明文化する。実体は circuit.json の symbol-array / generated-circuit / region シンボルとして展開される (expandGenerated を参照)。",
+  "type": "object",
+  "$defs": {
+    "region": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" },
+        "contains": { "type": "array", "items": { "type": "string" } },
+        "color": { "type": "string" },
+        "$delete": { "type": "boolean" },
+        "extensions": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "prefixNetwork": {
+      "type": "object",
+      "required": ["id", "width"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "width": { "type": "integer", "minimum": 1 },
+        "topology": { "enum": ["kogge-stone", "brent-kung", "sklansky", "ladner-fischer"] },
+        "$delete": { "type": "boolean" },
+        "extensions": { "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "format": { "const": "semiconductor-concept-diagram" },
+    "version": { "type": "string" },
+    "id": { "type": "string", "minLength": 1 },
+    "topModule": { "type": "string" },
+    "regions": { "type": "array", "items": { "$ref": "#/$defs/region" } },
+    "prefixNetworks": { "type": "array", "items": { "$ref": "#/$defs/prefixNetwork" } },
+    "legend": { "type": "object" },
+    "extensions": { "type": "object" }
+  },
+  "required": ["format", "version", "id"],
+  "additionalProperties": false
+}

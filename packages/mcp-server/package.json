@@ -1,0 +1,20 @@
+{
+  "name": "@semiconductor-diagram/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Semiconductor Diagram Editor 用 MCP Server (Draft/Preview/Commit Write、SVG/PNG Render、Element Map、Semantic Patch 等を実装)。",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts --stdio",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "@resvg/resvg-js": "^2.6.2",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

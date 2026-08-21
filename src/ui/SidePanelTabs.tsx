@@ -1,0 +1,200 @@
+/**
+ * Right side panel with tabbed layout (階層/Inspector/CDC/Problems).
+ *
+ * This is a pure view-state wrapper that doesn't touch documentStore.
+ * Tab state is local and ephemeral (not persisted).
+ *
+ * Only the active tab's content is rendered to avoid wasted work in inactive tabs.
+ */
+
+import { useState } from 'react';
+import type { LayoutNode } from '../core/layout/types';
+import type { UserOverridesJson, Rect, DrawingJson, DrawingLayerJson } from '../core/model/types';
+import type { LoadedProject } from '../core/document/load';
+import type { DiagramResult } from './useDiagramLayout';
+import { HierarchyPanel, type HierarchyPanelProps } from './HierarchyPanel';
+import { Inspector } from './Inspector';
+import { CdcPanel } from './CdcPanel';
+import { ProblemsPanel } from './ProblemsPanel';
+
+type TabId = 'hierarchy' | 'layers' | 'inspector' | 'cdc' | 'problems';
+
+export interface SidePanelTabsProps {
+  loaded: LoadedProject | undefined;
+  rootModule: string | undefined;
+  drillPast: (string | undefined)[];
+  drillFuture: (string | undefined)[];
+  navigateRoot: (next: string | undefined) => void;
+  goBack: () => void;
+  goForward: () => void;
+  goToParent: () => void;
+  focusRoot: string | undefined;
+  setFocusRoot: (path: string | undefined) => void;
+  presentationOverrides: Record<string, string>;
+  setPresentationOverrides: (fn: (prev: Record<string, string>) => Record<string, string>) => void;
+  selection: ReadonlySet<string>;
+  select: (id: string, additive: boolean, alt?: boolean) => void;
+  flat: readonly LayoutNode[];
+  edit: (label: string, mutate: (current: UserOverridesJson) => UserOverridesJson, mergeKey?: string) => void;
+  jumpToJson: (node: LayoutNode) => void;
+  isV2: boolean;
+  onResizeSymbol: (id: string, rect: Rect) => void;
+  diagram: DiagramResult | undefined;
+  selectAndReveal: (entityId: string) => void;
+  hierarchyDrag?: HierarchyPanelProps['hierarchyDrag'];
+  onHierarchyDragStart?: HierarchyPanelProps['onHierarchyDragStart'];
+  onHierarchyDragTarget?: HierarchyPanelProps['onHierarchyDragTarget'];
+  onHierarchyDrop?: HierarchyPanelProps['onHierarchyDrop'];
+  onHierarchyDragEnd?: HierarchyPanelProps['onHierarchyDragEnd'];
+  drawing: Partial<DrawingJson> | undefined;
+  editDrawing: (label: string, mutate: (current: DrawingJson) => DrawingJson) => void;
+}
+
+export function SidePanelTabs({
+  loaded,
+  rootModule,
+  drillPast,
+  drillFuture,
+  navigateRoot,
+  goBack,
+  goForward,
+  goToParent,
+  focusRoot,
+  setFocusRoot,
+  presentationOverrides,
+  setPresentationOverrides,
+  selection,
+  select,
+  flat,
+  edit,
+  jumpToJson,
+  isV2,
+  onResizeSymbol,
+  diagram,
+  selectAndReveal,
+  hierarchyDrag,
+  onHierarchyDragStart,
+  onHierarchyDragTarget,
+  onHierarchyDrop,
+  onHierarchyDragEnd,
+  drawing,
+  editDrawing,
+}: SidePanelTabsProps) {
+  const [activeTab, setActiveTab] = useState<TabId>('hierarchy');
+
+  return (
+    <aside className="workspace__side">
+      <div className="side-tabs">
+        <button
+          className={`side-tab ${activeTab === 'layers' ? 'side-tab--active' : ''}`}
+          onClick={() => setActiveTab('layers')}
+        >
+          Layers
+        </button>
+        <button
+          className={`side-tab ${activeTab === 'hierarchy' ? 'side-tab--active' : ''}`}
+          onClick={() => setActiveTab('hierarchy')}
+        >
+          階層
+        </button>
+        <button
+          className={`side-tab ${activeTab === 'inspector' ? 'side-tab--active' : ''}`}
+          onClick={() => setActiveTab('inspector')}
+        >
+          Inspector
+        </button>
+        <button
+          className={`side-tab ${activeTab === 'cdc' ? 'side-tab--active' : ''}`}
+          onClick={() => setActiveTab('cdc')}
+        >
+          CDC
+        </button>
+        <button
+          className={`side-tab ${activeTab === 'problems' ? 'side-tab--active' : ''}`}
+          onClick={() => setActiveTab('problems')}
+        >
+          Problems
+        </button>
+      </div>
+
+      <div className="side-tab-content">
+        {activeTab === 'layers' && <LayersPanel drawing={drawing} editDrawing={editDrawing} />}
+        {activeTab === 'hierarchy' && loaded && (
+          <HierarchyPanel
+            model={loaded.model}
+            rootModule={rootModule ?? loaded.model.topModule}
+            onDrillDown={(instancePath) =>
+              navigateRoot(instancePath === loaded.model.topModule ? undefined : instancePath)
+            }
+            canGoBack={drillPast.length > 0}
+            canGoForward={drillFuture.length > 0}
+            onGoBack={goBack}
+            onGoForward={goForward}
+            onParent={goToParent}
+            focusRoot={focusRoot}
+            onSetFocus={setFocusRoot}
+            presentationOverrides={presentationOverrides}
+            onPresentationChange={(id, mode) =>
+              setPresentationOverrides((prev) => ({ ...prev, [id]: mode }))
+            }
+            selection={selection}
+            onSelect={select}
+            hierarchyDrag={hierarchyDrag}
+            onHierarchyDragStart={onHierarchyDragStart}
+            onHierarchyDragTarget={onHierarchyDragTarget}
+            onHierarchyDrop={onHierarchyDrop}
+            onHierarchyDragEnd={onHierarchyDragEnd}
+          />
+        )}
+
+        {activeTab === 'inspector' && (
+          <Inspector
+            selection={selection}
+            flat={flat}
+            presentationOverrides={presentationOverrides}
+            onPresentationChange={(id, mode) =>
+              setPresentationOverrides((prev) => ({ ...prev, [id]: mode }))
+            }
+            edit={edit}
+            onJumpToJson={jumpToJson}
+            isV2={isV2}
+            onResizeSymbol={onResizeSymbol}
+          />
+        )}
+
+        {activeTab === 'cdc' && diagram && (
+          <CdcPanel
+            findings={diagram.cdc.findings}
+            checked={diagram.cdc.checked}
+            waived={diagram.cdc.waived}
+            edit={edit}
+          />
+        )}
+
+        {activeTab === 'problems' && diagram && (
+          <ProblemsPanel
+            issues={diagram.issues}
+            qualityDiagnostics={diagram.qualityDiagnostics}
+            selection={selection}
+            onSelectEntity={selectAndReveal}
+            onDrillDown={(moduleName) => {
+              navigateRoot(moduleName === loaded?.model.topModule ? undefined : moduleName);
+            }}
+          />
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function LayersPanel({ drawing, editDrawing }: Pick<SidePanelTabsProps, 'drawing' | 'editDrawing'>) {
+  const layers = [...(drawing?.layers ?? [])].sort((a, b) => b.order - a.order);
+  const groups = layers.filter((layer) => layer.type === 'group');
+  const updateLayer = (id: string, patch: Partial<DrawingLayerJson>) => editDrawing('Layer property change', (current) => ({ ...current, layers: (current.layers ?? []).map((layer) => layer.id === id ? { ...layer, ...patch } : layer) }));
+  const addLayer = () => editDrawing('Add drawing layer', (current) => ({ ...current, layers: [...(current.layers ?? []), { id: `layer_${Date.now()}`, name: 'New Layer', order: (current.layers ?? []).length + 1, visible: true, locked: false, type: 'layer' }] }));
+  const addGroup = () => editDrawing('Add drawing layer group', (current) => ({ ...current, layers: [...(current.layers ?? []), { id: `group_${Date.now()}`, name: 'New Group', order: (current.layers ?? []).length + 1, visible: true, locked: false, type: 'group' }] }));
+  const moveLayer = (id: string, delta: number) => editDrawing('Reorder drawing layers', (current) => { const list = [...(current.layers ?? [])].sort((a, b) => a.order - b.order); const index = list.findIndex((layer) => layer.id === id); const next = index + delta; if (index < 0 || next < 0 || next >= list.length) return current; [list[index], list[next]] = [list[next]!, list[index]!]; return { ...current, layers: list.map((layer, i) => ({ ...layer, order: i + 1 })) }; });
+  const duplicateLayer = (id: string) => editDrawing('Duplicate drawing layer', (current) => { const source = (current.layers ?? []).find((layer) => layer.id === id); if (!source) return current; return { ...current, layers: [...(current.layers ?? []), { ...source, id: `${source.id}_copy_${Date.now()}`, name: `${source.name} Copy`, order: (current.layers ?? []).length + 1 }] }; });
+  const deleteLayer = (id: string) => editDrawing('Delete drawing layer', (current) => { const hasChildren = (current.layers ?? []).some((layer) => layer.parentId === id); if (hasChildren) return current; return { ...current, layers: (current.layers ?? []).filter((layer) => layer.id !== id) }; });
+  return <section className="layers-panel"><div className="layers-panel__toolbar"><strong>Drawing Layers</strong><button type="button" onClick={addLayer} title="新規Layer">＋ Layer</button><button type="button" onClick={addGroup} title="新規Group">＋ Group</button></div>{layers.length === 0 && <p className="app__note">Layerがありません</p>}{layers.map((layer) => <div className="layers-panel__row" key={layer.id} style={{ paddingLeft: layer.parentId ? 18 : 0 }}><span title={layer.type === 'group' ? 'Layer Group' : 'Layer'}>{layer.type === 'group' ? '▾' : '▪'}</span><button type="button" title="表示/非表示" onClick={() => updateLayer(layer.id, { visible: layer.visible === false })}>{layer.visible === false ? '○' : '●'}</button><button type="button" title="編集ロック" onClick={() => updateLayer(layer.id, { locked: !layer.locked })}>{layer.locked ? '🔒' : '🔓'}</button><input aria-label={`${layer.name} name`} value={layer.name} onChange={(e) => updateLayer(layer.id, { name: e.target.value })} />{layer.type !== 'group' && <select aria-label={`${layer.name} parent group`} value={layer.parentId ?? ''} onChange={(e) => updateLayer(layer.id, { parentId: e.target.value || undefined })}><option value="">No Group</option>{groups.filter((group) => group.id !== layer.id).map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select>}<button type="button" onClick={() => duplicateLayer(layer.id)} title="複製">⧉</button><button type="button" onClick={() => deleteLayer(layer.id)} title="削除">×</button><button type="button" onClick={() => moveLayer(layer.id, 1)} title="前面へ">▲</button><button type="button" onClick={() => moveLayer(layer.id, -1)} title="背面へ">▼</button></div>)}</section>;
+}

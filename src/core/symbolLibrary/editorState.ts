@@ -1,0 +1,6 @@
+import type { SymbolDefinition } from './types';
+export interface SymbolEditorState { definition: SymbolDefinition; selectedIds: string[]; past: SymbolDefinition[]; future: SymbolDefinition[]; }
+export function createSymbolEditor(definition: SymbolDefinition): SymbolEditorState { return { definition: structuredClone(definition), selectedIds: [], past: [], future: [] }; }
+export function editSymbol(state: SymbolEditorState, mutate: (definition: SymbolDefinition) => SymbolDefinition): SymbolEditorState { return { ...state, definition: structuredClone(mutate(state.definition)), past: [...state.past, structuredClone(state.definition)], future: [] }; }
+export function undoSymbol(state: SymbolEditorState): SymbolEditorState { const previous = state.past.at(-1); return previous ? { ...state, definition: structuredClone(previous), past: state.past.slice(0, -1), future: [structuredClone(state.definition), ...state.future] } : state; }
+export function redoSymbol(state: SymbolEditorState): SymbolEditorState { const next = state.future[0]; return next ? { ...state, definition: structuredClone(next), past: [...state.past, structuredClone(state.definition)], future: state.future.slice(1) } : state; }

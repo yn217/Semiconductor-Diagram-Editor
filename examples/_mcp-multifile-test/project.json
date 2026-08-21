@@ -1,0 +1,11 @@
+{
+  "$schema": "../../assets/schemas/project.schema.json",
+  "format": "semiconductor-diagram-project",
+  "version": "2.0",
+  "circuits": ["./circuit.json"],
+  "stylesheets": ["./diagram.css"],
+  "layout": "./layout.json",
+  "drawing": {
+    "overrides": ["./user-overrides.json"]
+  }
+}

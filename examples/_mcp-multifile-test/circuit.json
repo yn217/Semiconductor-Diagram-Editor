@@ -1,0 +1,22 @@
+{
+  "$schema": "../../assets/schemas/circuit.schema.json",
+  "format": "semiconductor-circuit",
+  "version": "1.0",
+  "topModule": "top",
+  "moduleDefinitions": [
+    {
+      "moduleName": "top",
+      "ports": [
+        { "name": "CLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "Q", "direction": "output", "width": 1, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "ff-001", "type": "ff", "variant": "dff", "instanceName": "u_ff0", "properties": { "width": 1 } }
+      ],
+      "nets": [
+        { "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.CLK", "u_ff0.CLK"] },
+        { "name": "q", "width": 1, "endpoints": ["u_ff0.Q", "$self.Q"] }
+      ]
+    }
+  ]
+}

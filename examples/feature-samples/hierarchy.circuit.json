@@ -1,0 +1,55 @@
+{
+  "$schema": "../../assets/schemas/circuit.schema.json",
+  "format": "semiconductor-circuit",
+  "version": "2.0",
+  "topModule": "hierarchy_top",
+  "moduleDefinitions": [
+    {
+      "moduleName": "hierarchy_top",
+      "displayName": "Hierarchy Top",
+      "ports": [],
+      "symbols": [
+        {
+          "id": "hier-core",
+          "type": "module",
+          "moduleName": "hierarchy_core",
+          "moduleDefinition": "hierarchy_core",
+          "instanceName": "u_core",
+          "presentation": { "mode": "expanded", "showModuleName": true, "showInstanceName": true }
+        }
+      ],
+      "nets": []
+    },
+    {
+      "moduleName": "hierarchy_core",
+      "displayName": "Hierarchy Core",
+      "ports": [],
+      "symbols": [
+        {
+          "id": "hier-regif",
+          "type": "module",
+          "moduleName": "register_interface",
+          "moduleDefinition": "register_interface",
+          "instanceName": "u_regif",
+          "presentation": { "mode": "expanded", "showModuleName": true, "showInstanceName": true }
+        }
+      ],
+      "nets": []
+    },
+    {
+      "moduleName": "register_interface",
+      "displayName": "Register Interface",
+      "ports": [],
+      "symbols": [
+        {
+          "id": "hier-config-ff",
+          "type": "ff",
+          "variant": "dff-enable",
+          "instanceName": "u_config_ff",
+          "properties": { "width": 16 }
+        }
+      ],
+      "nets": []
+    }
+  ]
+}

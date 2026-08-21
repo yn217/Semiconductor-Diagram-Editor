@@ -1,0 +1,30 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.0",
+  "topModule": "mb2_fanout",
+  "moduleDefinitions": [
+    {
+      "moduleName": "mb2_fanout",
+      "displayName": "MB2: one source fans out to 3 sinks",
+      "ports": [
+        { "name": "SRC", "direction": "input", "width": 8, "side": "left" },
+        { "name": "CLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "Q0", "direction": "output", "width": 8, "side": "right" },
+        { "name": "Q1", "direction": "output", "width": 8, "side": "right" },
+        { "name": "Q2", "direction": "output", "width": 8, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "ff-a", "type": "ff", "variant": "dff", "instanceName": "u_ff_a", "properties": { "width": 8 } },
+        { "id": "ff-b", "type": "ff", "variant": "dff", "instanceName": "u_ff_b", "properties": { "width": 8 } },
+        { "id": "ff-c", "type": "ff", "variant": "dff", "instanceName": "u_ff_c", "properties": { "width": 8 } }
+      ],
+      "nets": [
+        { "name": "src_fanout", "width": 8, "endpoints": ["$self.SRC", "u_ff_a.D", "u_ff_b.D", "u_ff_c.D"] },
+        { "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.CLK", "u_ff_a.CLK", "u_ff_b.CLK", "u_ff_c.CLK"] },
+        { "name": "q0", "width": 8, "endpoints": ["u_ff_a.Q", "$self.Q0"] },
+        { "name": "q1", "width": 8, "endpoints": ["u_ff_b.Q", "$self.Q1"] },
+        { "name": "q2", "width": 8, "endpoints": ["u_ff_c.Q", "$self.Q2"] }
+      ]
+    }
+  ]
+}

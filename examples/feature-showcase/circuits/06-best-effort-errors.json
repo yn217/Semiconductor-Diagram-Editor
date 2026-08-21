@@ -1,0 +1,28 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.1",
+  "sampleId": "best-effort-errors",
+  "expected": { "renderedSymbols": ["good-ff", "good-and"], "skippedEntities": ["unknown-symbol"], "problems": ["UNKNOWN_SYMBOL_TYPE", "DUPLICATE_ID", "ENDPOINT_NOT_FOUND", "INVALID_WIDTH"] },
+  "topModule": "error_demo",
+  "moduleDefinitions": [{
+    "moduleName": "error_demo",
+    "ports": [
+      { "name": "clk", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+      { "name": "a", "direction": "input", "width": 1, "side": "left" },
+      { "name": "y", "direction": "output", "width": 1, "side": "right" }
+    ],
+    "symbols": [
+      { "id": "good-and", "type": "logic", "variant": "and", "instanceName": "u_and", "properties": { "inputCount": 2, "internalLabel": "AND" } },
+      { "id": "good-ff", "type": "ff", "variant": "dff", "instanceName": "u_ff", "properties": { "width": 1 } },
+      { "id": "unknown-symbol", "type": "quantum_magic", "variant": "missing", "instanceName": "u_bad" },
+      { "id": "good-ff", "type": "logic", "variant": "or", "instanceName": "u_duplicate" }
+    ],
+    "nets": [
+      { "id": "good-a", "name": "a", "width": 1, "endpoints": ["$self.a", "u_and.I0"] },
+      { "id": "bad-port", "name": "missing_port", "width": 1, "endpoints": ["u_and.DOES_NOT_EXIST", "u_ff.D"] },
+      { "id": "bad-width", "name": "bad_width", "width": 0, "endpoints": ["u_and.Y", "u_ff.D"] },
+      { "id": "good-clk", "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.clk", "u_ff.CLK"] },
+      { "id": "good-y", "name": "y", "width": 1, "endpoints": ["u_ff.Q", "$self.y"] }
+    ]
+  }]
+}

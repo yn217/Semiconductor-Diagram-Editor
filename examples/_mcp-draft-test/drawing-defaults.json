@@ -1,0 +1,13 @@
+{
+  "$schema": "../../assets/schemas/drawing.schema.json",
+  "format": "semiconductor-drawing-settings",
+  "version": "1.0",
+  "layoutConstraints": [
+    {
+      "id": "bad-constraint-no-target",
+      "type": "align",
+      "alignment": "left",
+      "entities": ["does-not-exist-001", "also-does-not-exist-002"]
+    }
+  ]
+}

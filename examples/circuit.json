@@ -1,0 +1,51 @@
+{
+  "$schema": "../schemas/circuit.schema.json",
+  "format": "semiconductor-circuit",
+  "version": "1.0",
+  "topModule": "soc_top",
+  "clockDomains": [
+    { "id": "clk_a", "clock": "$self.clk_a" },
+    { "id": "clk_b", "clock": "$self.clk_b" }
+  ],
+  "moduleDefinitions": [
+    {
+      "moduleName": "soc_top",
+      "displayName": "SoC Top",
+      "ports": [
+        { "name": "clk_a", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "clk_b", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "rst_n", "direction": "input", "width": 1, "role": "reset", "activeLevel": "low", "side": "left" },
+        { "name": "data_out", "direction": "output", "width": 32, "role": "data", "side": "right" }
+      ],
+      "symbols": [
+        { "id": "core-001", "type": "module", "moduleName": "cpu_core", "moduleDefinition": "cpu_core", "instanceName": "u_core", "presentation": { "mode": "expanded" } },
+        { "id": "cdc-001", "type": "cdc", "variant": "synchronizer", "instanceName": "u_valid_sync", "properties": { "stages": 2, "sourceClockDomain": "clk_a", "destinationClockDomain": "clk_b" } },
+        { "id": "icg-001", "type": "clock", "variant": "icg", "instanceName": "u_icg", "properties": { "implementation": "or-latch-and", "testEnable": true } }
+      ],
+      "nets": [
+        { "name": "clk_a", "width": 1, "role": "clock", "endpoints": ["$self.clk_a", "u_valid_sync.CLK"] },
+        { "name": "gclk", "width": 1, "role": "clock", "endpoints": ["u_icg.GCLK", "u_core.CLK"] },
+        { "name": "result", "width": 32, "endpoints": ["u_core.DATA_OUT", "$self.data_out"] }
+      ]
+    },
+    {
+      "moduleName": "cpu_core",
+      "ports": [
+        { "name": "CLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "DATA_IN", "direction": "input", "width": 32, "side": "left" },
+        { "name": "DATA_OUT", "direction": "output", "width": 32, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "ff-001", "type": "ff", "variant": "dff", "instanceName": "u_ff0", "properties": { "width": 32 } },
+        { "id": "mux-001", "type": "mux", "variant": "selector", "instanceName": "u_mux0", "properties": { "inputCount": 2, "width": 32 } },
+        { "id": "logic-001", "type": "logic", "variant": "cloud", "instanceName": "u_comb_logic" }
+      ],
+      "nets": [
+        { "name": "din", "width": 32, "endpoints": ["$self.DATA_IN", "u_mux0.I0"] },
+        { "name": "mux_to_ff", "width": 32, "endpoints": ["u_mux0.Y", "u_ff0.D"] },
+        { "name": "dout", "width": 32, "endpoints": ["u_ff0.Q", "$self.DATA_OUT"] },
+        { "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.CLK", "u_ff0.CLK"] }
+      ]
+    }
+  ]
+}

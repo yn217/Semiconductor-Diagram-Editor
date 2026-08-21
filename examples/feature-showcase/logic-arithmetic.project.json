@@ -1,0 +1,9 @@
+{
+  "$schema": "../../assets/schemas/project.schema.json",
+  "format": "semiconductor-diagram-project",
+  "version": "1.0",
+  "circuit": "./circuits/02-logic-arithmetic.json",
+  "drawing": {
+    "defaults": "./drawing-defaults.json"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/constraints.schema.json",
+  "title": "Semiconductor Layout Constraints (standalone)",
+  "description": "layoutConstraints を drawing.json から独立した文書として持つための任意レイヤ。project.json の drawing.constraints から参照する。drawing.json 内の layoutConstraints と責務が重複しないよう、両方を同時に使う場合は本ファイルを正とすること。",
+  "type": "object",
+  "$defs": {
+    "measure": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["auto", "fixed"] },
+        "value": { "type": "number", "minimum": 0 },
+        "minimum": { "type": "number", "minimum": 0 },
+        "maximum": { "type": "number", "minimum": 0 },
+        "unit": { "enum": ["pt", "px", "%"] }
+      },
+      "additionalProperties": false
+    },
+    "selector": {
+      "type": "object",
+      "properties": {
+        "scope": { "enum": ["document", "diagram", "module-definition", "instance", "entities"] },
+        "target": { "type": "string" },
+        "symbolTypes": { "type": "array", "items": { "type": "string" } },
+        "entities": { "type": "array", "items": { "type": "string" } },
+        "matchMode": { "enum": ["dynamic", "snapshot"] }
+      },
+      "additionalProperties": false
+    },
+    "constraint": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "type": {
+          "enum": [
+            "align", "distribute", "size", "position", "order", "contain",
+            "content-padding", "edge-distance", "same-size", "grid",
+            "avoid-overlap", "prefix-grid", "match-axis-position",
+            "route-via", "port-side", "aspect-ratio"
+          ]
+        },
+        "selector": { "$ref": "#/$defs/selector" },
+        "entities": { "type": "array", "items": { "type": "string" } },
+        "enabled": { "type": "boolean" },
+        "strength": { "enum": ["required", "strong", "preferred", "weak", "disabled"] },
+        "priority": { "type": "integer" },
+        "$delete": { "type": "boolean" },
+        "extensions": { "type": "object" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "properties": {
+    "format": { "const": "semiconductor-layout-constraints" },
+    "version": { "type": "string" },
+    "id": { "type": "string", "minLength": 1 },
+    "layoutConstraints": { "type": "array", "items": { "$ref": "#/$defs/constraint" } },
+    "extensions": { "type": "object" }
+  },
+  "required": ["format", "version", "id"],
+  "additionalProperties": false
+}

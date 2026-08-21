@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "analysis": {
+    "flowDirection": "left-to-right",
+    "defaultClockDomain": "core_clk"
+  },
+  "signals": [
+    {"name": "a", "alignmentGroup": "op", "role": "payload"},
+    {"name": "b", "alignmentGroup": "op", "role": "payload"}
+  ],
+  "elements": [
+    {"id": "in_a", "type": "input", "x": 40, "y": 80},
+    {"id": "in_b", "type": "input", "x": 40, "y": 220},
+    {"id": "a_r0", "type": "dff", "x": 180, "y": 80,
+      "timing": {"latencyKind": "fixed", "fixedLatencyCycles": 1, "visibleFFStages": 1, "clockDomain": "core_clk"}},
+    {"id": "a_r1", "type": "dff", "x": 320, "y": 80,
+      "timing": {"latencyKind": "fixed", "fixedLatencyCycles": 1, "visibleFFStages": 1, "clockDomain": "core_clk"}},
+    {"id": "b_r0", "type": "dff", "x": 180, "y": 220,
+      "timing": {"latencyKind": "fixed", "fixedLatencyCycles": 1, "visibleFFStages": 1, "clockDomain": "core_clk"}},
+    {"id": "join", "type": "and", "x": 500, "y": 150,
+      "timingContract": {"joinMode": "same-cycle", "inputs": ["a", "b"]}},
+    {"id": "out_y", "type": "output", "x": 680, "y": 150}
+  ],
+  "nets": [
+    {"id": "n0", "source": "in_a", "target": "a_r0", "signal": "a"},
+    {"id": "n1", "source": "a_r0", "target": "a_r1", "signal": "a"},
+    {"id": "n2", "source": "a_r1", "target": "join.a", "signal": "a"},
+    {"id": "n3", "source": "in_b", "target": "b_r0", "signal": "b"},
+    {"id": "n4", "source": "b_r0", "target": "join.b", "signal": "b"},
+    {"id": "n5", "source": "join", "target": "out_y", "signal": "y"}
+  ],
+  "expectedFindings": [
+    {
+      "rule": "PIPE-001",
+      "target": "join",
+      "arrivalCycles": {"a": 2, "b": 1},
+      "deltaCycles": 1
+    }
+  ]
+}

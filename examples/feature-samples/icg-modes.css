@@ -1,0 +1,34 @@
+/* ICG確認用: type共通色に対し、Stable IDで3モードを色分けする。 */
+diagram {
+  background: #f8fafc;
+  font-family: Inter;
+}
+
+module {
+  fill: #ffffff;
+  stroke: #64748b;
+  content-padding-top: 64pt;
+  content-padding-right: 56pt;
+  content-padding-bottom: 64pt;
+  content-padding-left: 56pt;
+}
+
+symbol[type="clock"] {
+  fill: #e0f2fe;
+  stroke: #075985;
+  stroke-width: 1.5pt;
+}
+
+#icg-compact {
+  fill: #ecfeff;
+}
+
+#icg-standard {
+  fill: #dbeafe;
+}
+
+#icg-detailed {
+  fill: #ede9fe;
+  stroke: #6d28d9;
+  stroke-width: 2pt;
+}

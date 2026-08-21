@@ -1,0 +1,30 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.0",
+  "topModule": "mb4_2ff_sync",
+  "moduleDefinitions": [
+    {
+      "moduleName": "mb4_2ff_sync",
+      "displayName": "MB4: async input through 2FF synchronizer",
+      "ports": [
+        { "name": "ASYNC_IN", "direction": "input", "width": 1, "side": "left" },
+        { "name": "CLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "SYNC_OUT", "direction": "output", "width": 1, "side": "right" }
+      ],
+      "symbols": [
+        {
+          "id": "sync-1",
+          "type": "cdc",
+          "variant": "synchronizer",
+          "instanceName": "u_sync0",
+          "properties": { "stages": 2, "sourceClockDomain": "async", "destinationClockDomain": "clk" }
+        }
+      ],
+      "nets": [
+        { "name": "async_in", "width": 1, "endpoints": ["$self.ASYNC_IN", "u_sync0.D"] },
+        { "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.CLK", "u_sync0.CLK"] },
+        { "name": "sync_out", "width": 1, "endpoints": ["u_sync0.Q", "$self.SYNC_OUT"] }
+      ]
+    }
+  ]
+}

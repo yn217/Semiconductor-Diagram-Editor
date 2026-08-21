@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "semiconductor-diagram": {
+      "command": "packages/mcp-server/node_modules/.bin/tsx.cmd",
+      "args": ["packages/mcp-server/src/index.ts"]
+    }
+  }
+}

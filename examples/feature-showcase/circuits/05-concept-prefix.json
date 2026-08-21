@@ -1,0 +1,51 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.1",
+  "sampleId": "concept-prefix",
+  "topModule": "accelerator_architecture",
+  "moduleDefinitions": [
+    {
+      "moduleName": "accelerator_architecture",
+      "displayName": "Accelerator Architecture",
+      "ports": [],
+      "symbols": [
+        { "id": "gcm", "type": "module", "moduleName": "Global Context Memory", "instanceName": "u_gcm", "presentation": { "mode": "collapsed" } },
+        { "id": "cmc", "type": "module", "moduleName": "Context Memory Controller", "instanceName": "u_cmc", "presentation": { "mode": "collapsed" } },
+        { "id": "pe-array", "type": "symbol-array", "variant": "matrix", "instanceName": "u_pea", "properties": { "rows": 4, "columns": 4, "element": { "type": "module", "moduleName": "PE" }, "frameLabel": "PEA" } },
+        { "id": "crossbar", "type": "interconnect", "variant": "default", "instanceName": "u_xbar", "properties": { "caption": "Crossbar" } },
+        { "id": "memory-banks", "type": "symbol-array", "variant": "horizontal", "instanceName": "u_sdm", "properties": { "count": 4, "element": { "type": "memory", "variant": "sram1p", "properties": { "depth": 1024, "width": 32 } }, "frameLabel": "Shared Data Memory (SDM)" } },
+        { "id": "prefix", "type": "prefix-network", "variant": "default", "instanceName": "u_prefix16", "properties": { "width": 16, "caption": "Kogge-Stone Prefix Adder" } }
+      ],
+      "nets": [
+        { "id": "gcm-cmc", "name": "gcm_to_cmc", "width": 32, "endpoints": ["u_gcm.DOUT", "u_cmc.DIN"] },
+        { "id": "cmc-xbar", "name": "cmc_to_xbar", "width": 32, "endpoints": ["u_cmc.DOUT", "u_xbar.A"] },
+        { "id": "xbar-fanout", "name": "xbar_fanout", "width": 32, "endpoints": ["u_xbar.Y", "u_pea_r0c0.IN", "u_sdm_0.D"] }
+      ]
+    },
+    {
+      "moduleName": "Global Context Memory",
+      "ports": [{ "name": "DOUT", "direction": "output", "width": 32, "side": "right" }],
+      "symbols": [],
+      "nets": []
+    },
+    {
+      "moduleName": "Context Memory Controller",
+      "ports": [
+        { "name": "DIN", "direction": "input", "width": 32, "side": "left" },
+        { "name": "DOUT", "direction": "output", "width": 32, "side": "right" }
+      ],
+      "symbols": [],
+      "nets": []
+    },
+    {
+      "moduleName": "PE",
+      "displayName": "Processing Element",
+      "ports": [
+        { "name": "IN", "direction": "input", "width": 32, "side": "left" },
+        { "name": "OUT", "direction": "output", "width": 32, "side": "right" }
+      ],
+      "symbols": [],
+      "nets": []
+    }
+  ]
+}

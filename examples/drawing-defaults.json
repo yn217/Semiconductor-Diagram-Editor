@@ -1,0 +1,42 @@
+{
+  "$schema": "../schemas/drawing.schema.json",
+  "format": "semiconductor-drawing-settings",
+  "version": "1.0",
+  "canvas": { "grid": 10, "snap": true, "background": "#FFFFFF" },
+  "module": {
+    "contentPadding": {
+      "top": { "mode": "fixed", "value": 48, "unit": "pt" },
+      "right": { "mode": "fixed", "value": 40, "unit": "pt" },
+      "bottom": { "mode": "fixed", "value": 40, "unit": "pt" },
+      "left": { "mode": "fixed", "value": 64, "unit": "pt" }
+    },
+    "labels": { "showModuleName": true, "showInstanceName": true }
+  },
+  "modulePorts": {
+    "presentation": "inset-tab",
+    "attachment": { "mode": "flush", "gap": 0, "unit": "pt" },
+    "marker": { "width": 10, "depth": 8, "unit": "pt" },
+    "labels": { "show": true, "position": "inside", "distance": 4, "unit": "pt" }
+  },
+  "symbols": {
+    "defaultSize": { "mode": "percent", "scale": 100 },
+    "aspectRatio": { "mode": "preserve" },
+    "logicStandard": "ieee-distinctive",
+    "mux": { "width": 32, "height": 128, "unit": "pt", "aspectRatio": 0.25 }
+  },
+  "logicGates": { "internalLabel": { "show": true, "fontSize": { "mode": "auto", "minimum": 7, "maximum": 12, "unit": "pt" } } },
+  "layout": { "routing": { "style": "orthogonal", "avoidSymbols": true, "crossingMeansConnection": false } },
+  "junctions": { "show": true, "shape": "circle", "diameter": 6, "unit": "pt" },
+  "signalVisibility": { "data": "full", "clock": "full", "reset": "hidden", "enable": "full" },
+  "renderPolicy": { "mode": "best-effort", "continueOnError": true, "skipInvalidEntities": true, "skipInvalidConnections": true, "skipInvalidConstraints": true, "showErrorPlaceholders": true, "preserveLastValidRender": true },
+  "checks": { "cdc": { "enabled": true, "reconvergence": { "enabled": true, "maximumDepth": 2 }, "combinationalLogicBetweenFlipFlops": { "sourceToFirstStage": { "severity": "warning" }, "betweenSynchronizerStages": { "severity": "error" } } } },
+  "inputProfile": {
+    "name": "synopsys-verdi-schematic",
+    "keyboard": { "Shift+z": "view.zoomIn", "z": "view.zoomOut", "f": "view.fitAll", "F": "view.fitAll", "Ctrl+F": "view.fitSelection", "H": "tool.hand", "Escape": "tool.cancel" },
+    "mouse": { "wheel": "view.scrollVertical", "Shift+wheel": "view.scrollHorizontal", "Ctrl+wheel": "view.dynamicZoom", "middleDrag": "view.pan" }
+  },
+  "layoutConstraints": [
+    { "id": "ff_align", "type": "align", "entities": ["ff-001", "mux-001"], "alignment": "vertical-center", "strength": "required", "enabled": true },
+    { "id": "ff_spacing", "type": "distribute", "entities": ["mux-001", "ff-001"], "axis": "horizontal", "spacing": { "mode": "fixed", "value": 40, "unit": "pt" }, "strength": "strong", "enabled": true }
+  ]
+}

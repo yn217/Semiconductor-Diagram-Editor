@@ -1,0 +1,12 @@
+{
+  "$schema": "../../assets/schemas/layout.schema.json",
+  "format": "semiconductor-layout",
+  "version": "2.0",
+  "id": "feature-style-cascade",
+  "symbols": {
+    "style-mux": { "position": { "x": 120, "y": 120, "unit": "pt" } },
+    "style-ff": { "position": { "x": 310, "y": 120, "unit": "pt" } },
+    "style-memory": { "position": { "x": 180, "y": 330, "unit": "pt" } },
+    "style-sync": { "position": { "x": 440, "y": 330, "unit": "pt" } }
+  }
+}

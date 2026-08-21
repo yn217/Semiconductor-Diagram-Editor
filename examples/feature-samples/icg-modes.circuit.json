@@ -1,0 +1,37 @@
+{
+  "$schema": "../../assets/schemas/circuit.schema.json",
+  "format": "semiconductor-circuit",
+  "version": "2.0",
+  "topModule": "icg_modes_demo",
+  "moduleDefinitions": [
+    {
+      "moduleName": "icg_modes_demo",
+      "displayName": "ICG Display Modes",
+      "ports": [],
+      "symbols": [
+        {
+          "id": "icg-compact",
+          "type": "clock",
+          "variant": "icg",
+          "instanceName": "u_icg_compact",
+          "properties": { "displayMode": "compact", "testEnable": true }
+        },
+        {
+          "id": "icg-standard",
+          "type": "clock",
+          "variant": "icg",
+          "instanceName": "u_icg_standard",
+          "properties": { "displayMode": "standard", "testEnable": true }
+        },
+        {
+          "id": "icg-detailed",
+          "type": "clock",
+          "variant": "icg",
+          "instanceName": "u_icg_detailed",
+          "properties": { "displayMode": "detailed", "testEnable": true }
+        }
+      ],
+      "nets": []
+    }
+  ]
+}

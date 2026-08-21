@@ -1,0 +1,1862 @@
+:root {
+  --bg: #f6f8fa;
+  --panel: #ffffff;
+  --border: #d7dee6;
+  --text: #17202b;
+  --muted: #64748b;
+  --error: #b42318;
+  --warn: #b54708;
+  --info: #175cd3;
+  font-family: 'Segoe UI', Meiryo, system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.app__header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.app__title {
+  font-weight: 600;
+}
+
+.app__milestone {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.app__body {
+  flex: 1;
+  overflow: auto;
+  padding: 14px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.app__note {
+  color: var(--muted);
+  margin: 4px 0;
+}
+
+.app__welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  text-align: center;
+  padding: 24px;
+}
+
+.app__welcome h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.app__welcome-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.app__welcome-actions button {
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.app__welcome-actions button:hover {
+  background: var(--border);
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.panel__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.panel__count {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* --- Inspector --- */
+
+.panel--inspector {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel--inspector .panel__title {
+  flex-shrink: 0;
+}
+
+.inspector__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  min-height: 240px;
+  max-height: 240px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.inspector__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inspector__field-label {
+  min-width: 88px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.inspector__field-value {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.inspector__number {
+  width: 64px;
+  font-size: 12px;
+  padding: 2px 4px;
+}
+
+/* --- 階層ツリー --- */
+
+.tree__node {
+  padding: 1px 0;
+}
+
+.tree__label,
+.tree__node--leaf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.tree__module {
+  font-weight: 600;
+}
+
+.tree__icon {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--muted);
+  width: 14px;
+  text-align: center;
+}
+
+.tree__icon--module {
+  color: #175cd3;
+}
+
+.tree__instance {
+  color: var(--info);
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+.tree__type,
+.tree__meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tag {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.tag--error {
+  color: var(--error);
+  border-color: currentColor;
+}
+
+.tag--info {
+  color: var(--info);
+  border-color: currentColor;
+}
+
+/* --- Problems --- */
+
+.problems {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.problems th,
+.problems td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.problems th {
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.problems__entity {
+  font-family: Consolas, 'Courier New', monospace;
+  white-space: nowrap;
+}
+
+.problems__pointer {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.problems__row--error td:first-child {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.problems__row--warning td:first-child {
+  color: var(--warn);
+}
+
+.problems__row--info td:first-child {
+  color: var(--muted);
+}
+
+/* --- Status --- */
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 14px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.status__spacer {
+  flex: 1;
+}
+
+.status__item--error {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.status__item--warn {
+  color: var(--warn);
+}
+
+/* --- ナビ --- */
+
+.app__nav {
+  display: flex;
+  gap: 4px;
+}
+
+.app__nav a {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 2px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.app__nav a:hover {
+  background: var(--bg);
+}
+
+.app__nav a.is-active {
+  color: var(--text);
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.app__header {
+  gap: 16px;
+}
+
+.app__milestone {
+  margin-left: auto;
+}
+
+/* --- カタログ --- */
+
+.catalog {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+
+.catalog__toolbar {
+  position: sticky;
+  top: -14px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.catalog__check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.catalog__search {
+  flex: 0 1 240px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.catalog__total {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.catalog__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.catalog__ref {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 11px;
+}
+
+.catalog__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min, 280px), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.card__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: #fbfcfd;
+}
+
+.card__title {
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.card__key {
+  color: var(--muted);
+  font-size: 11px;
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+.card__body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  align-items: flex-start;
+}
+
+.card__figure {
+  margin: 0;
+  text-align: center;
+}
+
+.card__figure figcaption {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.preview {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.preview--missing {
+  padding: 12px;
+  color: var(--error);
+  font-size: 11px;
+}
+
+/* --- ワークスペース --- */
+
+/*
+ * ワークスペースの列構成はパネルの表示状態で決まる。
+ * Canvas 列 (1fr) は常に先頭で、右パネル・JSON パネルを ON にした分だけ
+ * 列を追加する。両方 OFF なら Canvas だけが最大まで広がる (Checklist: Canvas 最大化)。
+ */
+/*
+ * 列幅は App.tsx が uiPrefs (jsonPanelWidth/sidePanelWidth) から
+ * インライン style で計算する (Splitter でドラッグ変更できるようにするため)。
+ * ここでは可視パネルが無いときの既定値だけ持つ。
+ */
+.workspace {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 0;
+}
+
+.splitter {
+  cursor: col-resize;
+  background: transparent;
+  position: relative;
+}
+
+.splitter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: 0 auto;
+  width: 1px;
+  background: var(--border, #d7dee6);
+}
+
+.splitter:hover::after,
+.splitter:active::after {
+  background: #175cd3;
+}
+
+.splitter--horizontal {
+  cursor: row-resize;
+}
+
+.workspace__canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: #eef2f6;
+}
+
+.workspace__tab-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 4px 10px;
+  background: rgba(23, 32, 43, 0.75);
+  color: #fff;
+  font-size: 11px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+/* Project Folder (File System Access API) の open/save 結果通知。permission-denied/
+   external-modification はユーザーが認識するまで自動で消えてはいけないため、
+   .workspace__nav-notice (4秒で自動フェード) とは別クラスにし、クリックで手動で閉じる。 */
+.folder-notice {
+  margin: 0;
+  padding: 6px 16px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.folder-notice--info {
+  background: #eaf6ec;
+  color: #276738;
+  border-bottom: 1px solid #bfe3c6;
+}
+.folder-notice--error {
+  background: #fdecec;
+  color: #a3281f;
+  border-bottom: 1px solid #f3b7b1;
+}
+
+/* 図形→JSON ジャンプで対応する定義が見つからなかったときの通知 (§8 と同じ方針: 操作は止めない) */
+.workspace__nav-notice {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 12px;
+  max-width: 80%;
+  background: #fff7e6;
+  border: 1px solid #f0c36d;
+  color: #8a6d0b;
+  font-size: 12px;
+  border-radius: 4px;
+  pointer-events: none;
+  animation: nav-notice-fade 4s ease forwards;
+}
+
+@keyframes nav-notice-fade {
+  0%, 70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 図形→JSON の複数候補間を移動するナビゲーションバー (指示Aフェーズ5) */
+.workspace__nav-bar {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 12px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.nav-bar__badge {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.nav-bar__badge--circuit {
+  background: #2563eb;
+}
+
+.nav-bar__badge--drawing {
+  background: #16a34a;
+}
+
+.nav-bar__badge--override {
+  background: #9333ea;
+}
+
+.nav-bar__badge--constraint {
+  background: #ea580c;
+}
+
+.nav-bar__count {
+  color: var(--muted);
+}
+
+.workspace__side {
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.side-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  flex-shrink: 0;
+  gap: 0;
+}
+
+.side-tab {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 11px 4px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s ease;
+}
+
+.side-tab:hover:not(.side-tab--active) {
+  background: rgba(23, 32, 43, 0.03);
+}
+
+.side-tab--active {
+  color: var(--info);
+  border-bottom-color: var(--info);
+  font-weight: 600;
+  background: rgba(23, 92, 211, 0.08);
+}
+
+.side-tab-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--info);
+}
+
+/* --- 図 --- */
+
+.frame__title {
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--text);
+}
+
+.frame__header-rule {
+  opacity: 0.45;
+}
+
+/*
+ * Port tab は outer (Module 境界) から inner (Tab 内端) までを正確に覆う矩形。
+ * stroke を中心線に引くと、矩形の見た目の境界が outer より外側へはみ出し
+ * 「枠線をまたいでいる」ように見えてしまうため、stroke は付けない。
+ * fill の色差だけで区別する。
+ */
+.port__tab {
+  fill: #eef2f7;
+  stroke: none;
+}
+
+.port--output .port__tab {
+  fill: #fdecdd;
+}
+
+.port--inout .port__tab {
+  fill: #ede4fb;
+}
+
+.port__label {
+  font-size: 8px;
+  font-weight: 400;
+  fill: #334155;
+}
+
+.node__instance-name {
+  font-size: 8.5px;
+  fill: #175cd3;
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+.node {
+  cursor: default;
+}
+
+.node__selection {
+  stroke: #175cd3;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.edge__line {
+  stroke: #1f2937;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+.edge__line--bus {
+  stroke-width: 2.4;
+}
+
+.edge--clock .edge__line {
+  stroke: #2166bb;
+}
+
+.edge--reset .edge__line {
+  stroke: #c0392b;
+}
+
+.edge__junction {
+  fill: #111827;
+}
+
+/* --- ツールバー --- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.toolbar__group {
+  display: flex;
+  gap: 3px;
+}
+
+.toolbar button {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.toolbar button:hover:not(:disabled) {
+  background: var(--bg);
+}
+
+.toolbar button.is-active {
+  background: var(--info);
+  border-color: var(--info);
+  color: #fff;
+}
+
+.toolbar button:disabled {
+  color: #b6c0cb;
+  cursor: default;
+}
+
+.toolbar__profile {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+.toolbar__hint {
+  color: var(--muted);
+  font-size: 11px;
+  align-self: center;
+}
+
+/* --- カーソル --- */
+
+.canvas--hand {
+  cursor: grab;
+}
+
+.canvas--hand:active {
+  cursor: grabbing;
+}
+
+.canvas--zoom-area {
+  cursor: crosshair;
+}
+
+.canvas__area-preview {
+  fill: rgba(23, 92, 211, 0.12);
+  stroke: #175cd3;
+  stroke-width: 1.2;
+  stroke-dasharray: 5 3;
+}
+
+.canvas__marquee-preview {
+  fill: rgba(100, 116, 139, 0.1);
+  stroke: #64748b;
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+
+.canvas__marquee-preview rect {
+  fill: rgba(100, 116, 139, 0.1);
+  stroke: #64748b;
+  stroke-width: 1.2;
+}
+
+.canvas__marquee-preview--crossing rect {
+  fill: rgba(23, 92, 211, 0.08);
+  stroke: #175cd3;
+  stroke-dasharray: 5 3;
+}
+
+.canvas__marquee-preview text {
+  fill: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+}
+
+.canvas__hierarchy-drop {
+  pointer-events: none;
+}
+
+.canvas__hierarchy-drop rect {
+  fill: rgba(23, 92, 211, 0.1);
+  stroke: #175cd3;
+  stroke-width: 2;
+  stroke-dasharray: 7 3;
+}
+
+.canvas__hierarchy-drop text {
+  fill: #175cd3;
+  font-size: 11px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3px;
+}
+
+.canvas__hierarchy-drop.is-invalid rect {
+  fill: rgba(192, 57, 43, 0.1);
+  stroke: #c0392b;
+}
+
+.canvas__hierarchy-drop.is-invalid text {
+  fill: #c0392b;
+}
+
+.node__handle {
+  fill: #ffffff;
+  stroke: #175cd3;
+  stroke-width: 1.2;
+  cursor: pointer;
+}
+
+.canvas__snap-guide {
+  stroke: #ec4899;
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  pointer-events: none;
+}
+
+.toolbar__label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.toolbar__breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-family: Consolas, 'Courier New', monospace;
+  color: var(--text);
+}
+
+.panel__link,
+.tree__module--link,
+.tree__instance--link {
+  font: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+}
+
+.panel__link {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--info);
+}
+
+.tree__module--link:hover,
+.tree__instance--link:hover {
+  text-decoration: underline;
+}
+
+.tree__mode {
+  font-size: 10px;
+  padding: 0 2px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: #fff;
+}
+
+.tree__label.is-selected {
+  background: #e8f1ff;
+  border-radius: 3px;
+}
+
+/* --- JSON エディタ --- */
+
+.workspace__editor {
+  border-left: 1px solid var(--border);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel--editor {
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.editor-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 6px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.editor-tabs button {
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+.editor-tabs button.is-active {
+  background: var(--panel);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.json-editor {
+  flex: 1;
+  min-height: 0;
+}
+
+/* --- Problems フィルタ --- */
+
+.problems__filters {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.problems__filters button {
+  font: inherit;
+  font-size: 10px;
+  font-weight: 400;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.problems__filters button.is-active {
+  background: var(--text);
+  border-color: var(--text);
+  color: #fff;
+}
+
+.problems__filters button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.problems__row--error.is-clickable:hover,
+.problems__row--warning.is-clickable:hover,
+.problems__row--info.is-clickable:hover {
+  background: #f3f7fc;
+}
+
+.problems tr.is-clickable {
+  cursor: pointer;
+}
+
+.problems tr.is-selected {
+  background: #e8f1ff;
+}
+
+.problems__action {
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.problems__action--skip {
+  color: var(--error);
+}
+
+.problems__action--placeholder,
+.problems__action--fallback {
+  color: var(--warn);
+}
+
+.problems__action--force-render {
+  color: var(--info);
+}
+
+.cdc__disclaimer {
+  border-left: 3px solid var(--warn);
+  padding-left: 8px;
+  color: var(--warn);
+}
+
+.cdc__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0;
+}
+
+.cdc__path {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cdc__waiver-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+}
+
+.cdc__waiver-form textarea {
+  font-size: 11px;
+  resize: vertical;
+}
+
+/* --- CSS エディタ フッター --- */
+
+.editor-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.editor-footer button {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.editor-footer button:hover:not(:disabled) {
+  background: var(--bg);
+}
+
+.editor-footer button:disabled {
+  color: #b6c0cb;
+  cursor: default;
+}
+
+.editor-error-notice {
+  margin: 0;
+  color: var(--error);
+  font-size: 12px;
+}
+
+/* --- 階層パネル ナビゲーション (phase 新規) --- */
+
+.hierarchy-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.hierarchy-panel__nav-buttons {
+  display: flex;
+  gap: 2px;
+}
+
+.hierarchy-panel__nav-btn {
+  padding: 4px 6px;
+  font-size: 12px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+  color: var(--text);
+  min-width: 28px;
+  text-align: center;
+}
+
+.hierarchy-panel__nav-btn:hover:not(:disabled) {
+  background: #f0f0f0;
+}
+
+.hierarchy-panel__nav-btn:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.hierarchy-panel__focus-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  background: #fff9e6;
+  border: 1px solid #ffc700;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.hierarchy-panel__focus-label {
+  font-family: Consolas, 'Courier New', monospace;
+  color: var(--text);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hierarchy-panel__focus-clear {
+  flex-shrink: 0;
+  margin-left: 8px;
+  padding: 2px 6px;
+  font-size: 11px;
+  background: none;
+  border: 1px solid #ffc700;
+  border-radius: 2px;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.hierarchy-panel__focus-clear:hover {
+  background: #ffc700;
+  color: #fff;
+}
+
+/* 現在の hierarchy が Focus で隠れている場合の表示 */
+.hierarchy-panel__current-indicator {
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  background: #e8f4f8;
+  border: 1px solid #00bcd4;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.hierarchy-panel__current-label {
+  font-family: Consolas, 'Courier New', monospace;
+  color: var(--text);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 現在の hierarchy 行のハイライト (is-selected よりも強い) */
+.tree__label.is-current-hierarchy {
+  background: #e3f2fd;
+  border-left: 3px solid var(--info);
+  padding-left: 2px;
+  border-radius: 2px;
+  font-weight: 500;
+}
+
+/* 現在の hierarchy かつ選択されている場合、両方のスタイルを見せる */
+.tree__label.is-current-hierarchy.is-selected {
+  background: #cfe8fc;
+  border-left: 3px solid var(--info);
+}
+
+.canvas__visual-grid line {
+  stroke: #94a3b8;
+  stroke-width: 0.7;
+  opacity: 0.24;
+}
+
+.canvas__persistent-guides line {
+  stroke: #f97316;
+  stroke-width: 1.4;
+  stroke-dasharray: 6 3;
+}
+
+.canvas__area-preview rect {
+  fill: rgba(23, 92, 211, 0.08);
+  stroke: #175cd3;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 3;
+}
+
+.canvas__area-preview--out rect {
+  fill: rgba(192, 57, 43, 0.08);
+  stroke: #c0392b;
+}
+
+.canvas__area-preview text {
+  fill: #175cd3;
+  font-size: 11px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+}
+
+.canvas__area-preview--out text {
+  fill: #c0392b;
+}
+
+.tree__label[draggable='true'] {
+  cursor: grab;
+}
+
+.tree__label[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.tree__label.is-drop-target-valid {
+  background: #dbeafe;
+  outline: 2px solid #175cd3;
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
+.tree__label.is-drop-target-invalid {
+  background: #fee2e2;
+  outline: 2px solid #c0392b;
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
+/* --- リボン UI --- */
+
+.ribbon-wrapper {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.ribbon-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ribbon-tab {
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 12px;
+  padding: 10px 16px 8px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.ribbon-tab:hover:not(.ribbon-tab--active) {
+  background: rgba(23, 32, 43, 0.03);
+}
+
+.ribbon-tab--active {
+  font-weight: 600;
+  color: var(--info);
+  border-bottom-color: var(--info);
+  background: rgba(23, 92, 211, 0.08);
+}
+
+.ribbon-content {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.ribbon {
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 6px;
+  background: linear-gradient(180deg, #fff 0%, #fbfcfe 100%);
+}
+
+.ribbon--placeholder {
+  justify-content: center;
+  align-items: center;
+  min-height: 80px;
+}
+
+/* Ribbon Group */
+.ribbon-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 6px 8px 20px;
+  border-right: 1px solid var(--border);
+  flex-shrink: 0;
+  min-width: fit-content;
+}
+
+.ribbon-group:last-child {
+  border-right: none;
+}
+
+.ribbon-group__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  justify-content: flex-start;
+}
+
+.ribbon-group__label {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 10px;
+  color: #5f6b7a;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Ribbon Rows */
+.ribbon-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 52px;
+}
+
+.ribbon-row--compact {
+  min-height: 40px;
+  gap: 2px;
+}
+
+.ribbon-row--tiny {
+  min-height: 50px;
+  gap: 2px;
+}
+
+/* Ribbon Buttons */
+.ribbon-btn {
+  flex-shrink: 0;
+  font: inherit;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #243041;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px;
+  transition: all 0.15s ease;
+}
+
+.ribbon-btn:hover:not(:disabled) {
+  background: #f2f6fb;
+  border-color: #d5deea;
+}
+
+.ribbon-btn:active:not(:disabled) {
+  background: #e5eef9;
+  border-color: #b8d0f0;
+}
+
+.ribbon-btn--active {
+  background: #eaf2ff;
+  border-color: #cfe0fb;
+  color: #1766cc;
+}
+
+.ribbon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Large icon button (for tool selection, etc.) */
+.ribbon-btn--icon {
+  width: 54px;
+  height: 54px;
+}
+
+/* PowerPoint-style dense ribbon. Formatting controls remain appearance-only;
+   geometry is intentionally kept in the Inspector/explicit edit commands. */
+.ribbon--compact-mode { min-height: 56px; gap: 4px; padding: 4px 6px; }
+.ribbon--compact-mode .ribbon-group { padding: 0 6px; min-width: 0; }
+.ribbon--compact-mode .ribbon-btn { min-width: 28px; min-height: 24px; padding: 2px 5px; font-size: 11px; gap: 2px; }
+.ribbon--compact-mode .ribbon-btn__icon { font-size: 16px; line-height: 16px; }
+.ribbon--compact-mode .ribbon-btn__label { font-size: 10px; }
+.ribbon-format-field { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 11px; white-space: nowrap; }
+.ribbon-lock-indicator { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 6px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+
+.symbol-editor { display: flex; flex-direction: column; height: calc(100vh - 52px); background: var(--surface); color: var(--text); }
+.symbol-editor__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.symbol-editor__header h1 { margin: 0; font-size: 16px; }
+.symbol-editor__header button { margin-left: 6px; padding: 5px 9px; }
+.symbol-editor__body { display: grid; grid-template-columns: 150px minmax(0, 1fr) 220px; min-height: 0; flex: 1; }
+.symbol-editor__parts, .symbol-editor__properties { padding: 12px; border-right: 1px solid var(--border); overflow: auto; }
+.symbol-editor__properties { border-right: 0; border-left: 1px solid var(--border); }
+.symbol-editor__parts h2, .symbol-editor__properties h2, .symbol-editor__properties h3 { margin: 0 0 10px; font-size: 13px; }
+.symbol-editor__parts button { display: block; width: 100%; margin: 4px 0; padding: 6px; text-align: left; }
+.symbol-editor__canvas { display: grid; place-items: center; padding: 24px; background: #f1f5f9; }
+.symbol-editor__canvas svg { width: min(80%, 720px); max-height: 70vh; background: white; box-shadow: 0 2px 10px #0002; }
+.symbol-editor__properties label { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; font-size: 12px; }
+.symbol-editor__properties input { box-sizing: border-box; width: 100%; padding: 5px; }
+.symbol-editor__tabs { display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-bottom: 1px solid var(--border); }
+.symbol-editor__tabs button { padding: 5px 12px; border: 0; background: transparent; }
+.symbol-editor__tabs button.is-active { border-bottom: 2px solid var(--accent, #2563eb); font-weight: 700; }
+.symbol-editor__tabs span { color: var(--muted); font-size: 12px; }
+.symbol-editor__parts button.is-active { background: #dbeafe; }
+.symbol-editor__icon-panel { display: grid; gap: 10px; justify-items: start; padding: 24px; }
+.symbol-editor__icon-panel svg { width: 240px; height: 160px; background: white; border: 1px solid var(--border); }
+.symbol-editor__test { position: fixed; inset: 20%; z-index: 2000; padding: 24px; background: white; border: 1px solid var(--border); box-shadow: 0 12px 40px #0004; }
+.symbol-editor__file-loader { position: fixed; top: 10px; right: 16px; z-index: 2100; padding: 5px 9px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; font-size: 12px; }
+.symbol-editor__file-loader input { width: 0; height: 0; opacity: 0; }
+
+.ribbon-btn__icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.ribbon-btn__label {
+  font-size: 10px;
+  line-height: 1.05;
+  text-align: center;
+  max-width: 52px;
+}
+
+/* Small button (for undo/redo, etc.) */
+.ribbon-btn--small {
+  height: 38px;
+  min-width: 70px;
+  padding: 2px 6px;
+  gap: 1px;
+}
+
+.ribbon-btn--small .ribbon-btn__icon {
+  font-size: 16px;
+}
+
+.ribbon-btn--small .ribbon-btn__label {
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+/* Tiny button (for align/distribute) */
+.ribbon-btn--tiny {
+  width: 72px;
+  height: 48px;
+  padding: 2px;
+}
+
+.ribbon-btn--tiny .ribbon-btn__icon {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.ribbon-btn--tiny .ribbon-btn__label {
+  font-size: 9px;
+  line-height: 1.05;
+  text-align: center;
+  margin-top: 2px;
+  max-width: 68px;
+  display: block;
+}
+
+.ribbon-btn--more {
+  width: 52px;
+}
+
+/* Insert tab: small Symbol Geometry preview icons, 2-row wrap per group */
+.ribbon--insert {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+}
+
+.ribbon-row--insert {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  width: 148px;
+  max-height: 108px;
+  overflow-y: auto;
+  gap: 2px;
+}
+
+.ribbon-btn--insert {
+  width: 46px;
+  height: 52px;
+  padding: 2px;
+}
+
+.ribbon-btn--insert .preview {
+  width: 28px;
+  height: 28px;
+  pointer-events: none;
+}
+
+.ribbon-btn--insert .ribbon-btn__label {
+  font-size: 8px;
+  line-height: 1;
+  max-width: 44px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Insert tab: "その他" 検索 popover (GAP_CLOSURE §10.2) */
+.ribbon-group--insert-other {
+  position: relative;
+}
+
+.ribbon-insert-popover {
+  position: fixed;
+  z-index: 1000;
+  width: 320px;
+  max-height: min(600px, calc(100vh - 24px));
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  padding: 8px;
+  gap: 6px;
+}
+
+.ribbon-insert-popover__search {
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.ribbon-insert-popover__results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  overflow-y: auto;
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 auto;
+}
+
+.ribbon-insert-popover__empty {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 8px;
+}
+
+/* Info display (for zoom percent, etc.) */
+.ribbon-info {
+  display: block;
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  align-self: center;
+}
+
+/* Group-specific widths and layouts */
+.ribbon-group--arrange {
+  min-width: fit-content;
+}
+
+.ribbon-group--file {
+  flex: 1;
+  min-width: 400px;
+}
+
+.ribbon-group--utility {
+  border-right: none;
+  flex: 0 1 auto;
+  padding-right: 12px;
+}
+
+/* Verify tab: Router diagnostics display (GAP_CLOSURE §10.2/RTE-3) */
+.ribbon--verify {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-x: auto;
+}
+
+.ribbon-group--diagnostics {
+  flex: 1;
+  min-width: 600px;
+}
+
+.ribbon-row--diagnostics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 8px 0;
+}
+
+.ribbon-diagnostic-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: var(--surface);
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  min-width: 100px;
+}
+
+.ribbon-diagnostic-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.ribbon-diagnostic-value {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* --- 新規プロジェクト作成ダイアログ (GAP_CLOSURE §11.3) --- */
+
+.create-project-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.create-project-dialog {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 24px;
+  max-width: 400px;
+  width: 90%;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+}
+
+.create-project-dialog h2 {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.create-project-dialog__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.create-project-dialog__field label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.create-project-dialog__field input {
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.create-project-dialog__field input:focus {
+  outline: none;
+  border-color: var(--info);
+  box-shadow: 0 0 0 2px rgba(23, 92, 211, 0.1);
+}
+
+.create-project-dialog__field input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.create-project-dialog__hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.create-project-dialog__error {
+  color: var(--error);
+  font-size: 12px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  background: #fdf0f0;
+  border-left: 3px solid var(--error);
+}
+
+.create-project-dialog__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+  justify-content: flex-end;
+}
+
+.create-project-dialog__actions button {
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.create-project-dialog__actions button:hover:not(:disabled) {
+  background: var(--bg);
+}
+
+.create-project-dialog__actions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.create-project-dialog__confirm {
+  background: var(--info);
+  border-color: var(--info);
+  color: #fff;
+  font-weight: 600;
+}
+
+.create-project-dialog__confirm:hover:not(:disabled) {
+  background: #1450c0;
+}
+
+.port__hit-area { fill: transparent; stroke: transparent; pointer-events: all; cursor: crosshair; }
+.canvas--connect .port__hit-area:hover { fill: rgba(23, 92, 211, 0.22); stroke: #175cd3; stroke-width: 1; }
+
+.layers-panel { padding: 8px; }
+.layers-panel__toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.layers-panel__toolbar button, .layers-panel__row button { border: 0; background: transparent; cursor: pointer; padding: 3px 5px; }
+.layers-panel__row { display: grid; grid-template-columns: 20px 25px 30px minmax(80px, 1fr) 90px 24px 24px 24px 24px; align-items: center; gap: 2px; min-height: 30px; border-bottom: 1px solid var(--border-subtle, #e5e7eb); }
+.layers-panel__row input { min-width: 0; border: 1px solid transparent; background: transparent; padding: 4px; }
+.layers-panel__row input:focus { border-color: var(--accent, #2563eb); background: var(--surface, #fff); outline: none; }
+.catalog__custom-preview { display: block; width: min(100%, 280px); height: 140px; margin: 0 auto 10px; background: #f8fafc; }
+
+@media (max-width: 1400px) {
+  .ribbon {
+    padding-inline: 3px;
+  }
+
+  .ribbon-group {
+    padding-inline: 4px;
+  }
+
+  .ribbon-row {
+    gap: 1px;
+  }
+
+  .ribbon-btn--icon {
+    width: 42px;
+  }
+
+  .ribbon-btn--tiny {
+    width: 56px;
+  }
+
+  .ribbon-btn--small {
+    min-width: 54px;
+  }
+
+  .ribbon-btn__label {
+    max-width: 42px;
+    font-size: 9px;
+  }
+}
