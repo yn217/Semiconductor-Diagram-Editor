@@ -250,6 +250,15 @@ function routeNet(
                 routingCoverage.relaxedBranches.push({ netName: net.name, branchIndex, relaxedRules });
               }
             },
+            (rules) => {
+              ctx.issues.warn({
+                scope: 'net',
+                code: 'routing-hard-constraint-unresolved',
+                message: `No route satisfies hard constraints for ${net.name} branch ${branchIndex}; retained fallback with: ${rules.join(', ')}.`,
+                action: 'fallback',
+                entityId: net.name,
+              });
+            },
           );
 
     // Priority 1: Use simplifyV2 for v2 paths to preserve keep-out-avoiding bends
@@ -874,13 +883,14 @@ function routeBranchWithCandidates(
   routingGrid = 8,
   keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }> = [],
   onRelaxed?: (rules: string[]) => void,
+  onHardFailure?: (rules: string[]) => void,
 ): Point[] {
   const a = trunk.at;
   const b = branch.at;
 
   // Router v2 パス: lead-out 制約を適用
   if (routingMode === 'v2' && trunk.normal && trunk.minimumLead && branch.normal && branch.minimumLead) {
-    return routeBranchV2(trunk, branch, trunkX, gap, frame, existingPaths, routingGrid, keepoutList, onRelaxed);
+    return routeBranchV2(trunk, branch, trunkX, gap, frame, existingPaths, routingGrid, keepoutList, onRelaxed, onHardFailure);
   }
 
   // Router v1/mixed パス: 従来通り（制約なし）
@@ -1103,6 +1113,7 @@ function routeBranchV2(
   routingGrid: number,
   keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }>,
   onRelaxed?: (rules: string[]) => void,
+  onHardFailure?: (rules: string[]) => void,
 ): Point[] {
   const trunkLeadEnd = computeLeadOutEndpoint(trunk.at, trunk.normal!, trunk.minimumLead!);
   const branchLeadEnd = computeLeadOutEndpoint(branch.at, branch.normal!, branch.minimumLead!);
@@ -1226,15 +1237,20 @@ function routeBranchV2(
     if (bfsPath) {
       const fullPath = [trunk.at, ...bfsPath, branch.at];
       const bfsScore = computeRouteScore(fullPath, keepoutList, existingPaths, bfsPath.length - 2, trunk, branch);
-      // Compare BFS result with best bend candidate
-      if (bfsScore.invalidObstacleCount === 0 && bfsScore.portDirectionViolations === 0 && compareRouteScore(bfsScore, bestCandidate.score) <= 0) {
+      // Hard-valid BFS results always win over a hard-invalid bend candidate.
+      // Soft quality differences must never force the router to retain body
+      // penetration or a wrong port direction.
+      if (bfsScore.invalidObstacleCount === 0 && bfsScore.portDirectionViolations === 0) {
         onRelaxed?.(relaxationRulesFor(bfsScore));
         return fullPath;
       }
     }
 
     // Return best bend candidate even with collisions
-    onRelaxed?.(relaxationRulesFor(bestCandidate.score));
+    onHardFailure?.([
+      ...(bestCandidate.score.invalidObstacleCount > 0 ? ['symbol-body-penetration'] : []),
+      ...(bestCandidate.score.portDirectionViolations > 0 ? ['port-direction'] : []),
+    ]);
     return bestCandidate.path;
   }
 
