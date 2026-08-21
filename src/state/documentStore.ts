@@ -391,7 +391,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     set({
       layers: nextLayers,
       loaded: rebuild(nextLayers, transient, portProvider),
-      history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay, get().layoutSnapshot) }),
+      history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay, undefined) }),
+      layoutSnapshot: undefined,
       lastAction: label,
     });
   },
@@ -409,7 +410,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       set({
         layers: nextLayers,
         loaded: rebuild(nextLayers, transient, portProvider),
-        history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay, get().layoutSnapshot) }),
+        history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay, undefined) }),
+        layoutSnapshot: undefined,
         lastAction: label,
       });
       return;
@@ -459,7 +461,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       history,
       projectPath,
       baseRead,
-      layoutSnapshot: state.layoutSnapshot,
+      layoutSnapshot: undefined,
     });
   },
 
@@ -474,7 +476,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     set({
       layers: nextLayers,
       loaded: rebuild(nextLayers, transient, portProvider),
-      history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay, get().layoutSnapshot) }),
+      history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay, undefined) }),
+      layoutSnapshot: undefined,
       lastAction: label,
     });
   },
@@ -502,7 +505,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       history: state.history,
       projectPath: state.projectPath,
       baseRead: state.baseRead,
-      layoutSnapshot: state.layoutSnapshot,
+      layoutSnapshot: undefined,
     });
   },
 
@@ -532,7 +535,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       history,
       projectPath,
       baseRead,
-      layoutSnapshot: get().layoutSnapshot,
+      layoutSnapshot: undefined,
     });
   },
 
@@ -560,7 +563,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       history,
       projectPath,
       baseRead,
-      layoutSnapshot: get().layoutSnapshot,
+      layoutSnapshot: undefined,
     });
   },
 
