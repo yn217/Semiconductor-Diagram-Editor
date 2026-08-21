@@ -798,6 +798,17 @@ body {
   pointer-events: none;
 }
 
+.layers-panel__current,
+.layers-panel__selection {
+  color: #475467;
+  font-size: 11px;
+}
+
+.layers-panel__row.is-active {
+  background: #eaf2ff;
+  outline: 1px solid #84adff;
+}
+
 /* --- ツールバー --- */
 
 .toolbar {

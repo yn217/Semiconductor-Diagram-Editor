@@ -315,6 +315,7 @@ export interface DrawingJson {
   guides?: GuideJson[];
   /** 手動編集用の独立Layer Stack。回路階層とは別の表示・編集階層。 */
   layers?: DrawingLayerJson[];
+  activeLayerId?: string;
   /** 保存済みの描画Geometry。manual modeではこの値を正本として扱う。 */
   moduleFrames?: DrawingGeometryJson[];
   symbolPlacements?: DrawingGeometryJson[];
