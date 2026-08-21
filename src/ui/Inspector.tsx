@@ -208,6 +208,25 @@ function ConstantFields({ node, editCircuitAt }: { node: LayoutNode; editCircuit
   </>;
 }
 
+function RegionFields({ node, editCircuitAt }: { node: LayoutNode; editCircuitAt: InspectorProps['editCircuitAt'] }) {
+  const properties = node.symbol.properties;
+  const update = (patch: Record<string, unknown>) => editCircuitAt(`Region編集: ${node.instanceName}`, (current) => ({
+    ...current,
+    moduleDefinitions: current.moduleDefinitions.map((module) => ({
+      ...module,
+      symbols: module.symbols.map((symbol) => symbol.id === node.id ? { ...symbol, properties: { ...(symbol.properties ?? {}), ...patch } } : symbol),
+    })),
+  }));
+  return <>
+    <Field label="Label"><input type="text" defaultValue={String(properties['label'] ?? 'Region')} onBlur={(event) => update({ label: event.target.value })} /></Field>
+    <Field label="Fill"><input type="color" value={/^#[0-9a-fA-F]{6}$/.test(String(properties['fill'] ?? '')) ? String(properties['fill']) : '#e2e8f0'} onChange={(event) => update({ fill: event.target.value })} /></Field>
+    <Field label="Opacity"><input type="number" min="0" max="1" step="0.05" defaultValue={Number(properties['opacity'] ?? 0.18)} onBlur={(event) => update({ opacity: Math.max(0, Math.min(1, Number(event.target.value) || 0)) })} /></Field>
+    <Field label="Border"><select defaultValue={String(properties['border'] ?? 'dashed')} onChange={(event) => update({ border: event.target.value })}><option value="none">None</option><option value="solid">Solid</option><option value="dashed">Dashed</option></select></Field>
+    <Field label="Border Color"><input type="color" value={/^#[0-9a-fA-F]{6}$/.test(String(properties['color'] ?? '')) ? String(properties['color']) : '#94a3b8'} onChange={(event) => update({ color: event.target.value })} /></Field>
+    <Field label="Border Width"><input type="number" min="0" step="0.5" defaultValue={Number(properties['strokeWidth'] ?? 1.6)} onBlur={(event) => update({ strokeWidth: Math.max(0, Number(event.target.value) || 0) })} /></Field>
+  </>;
+}
+
 function SymbolTab({
   node,
   edit,
@@ -256,6 +275,7 @@ function SymbolTab({
         <button type="button" onClick={() => onRotateSymbol(node.id, 90)}>↻</button>
       </Field>
       {node.symbol.type === 'constant' && <ConstantFields node={node} editCircuitAt={editCircuitAt} />}
+      {node.symbol.type === 'region' && <RegionFields node={node} editCircuitAt={editCircuitAt} />}
       {isResizableSymbolType(node.symbol.type, node.symbol.variant) ? (
         <Field label="Size">
           <span>

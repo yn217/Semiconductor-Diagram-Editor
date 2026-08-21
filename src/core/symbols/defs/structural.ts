@@ -283,12 +283,17 @@ function regionDef(): SymbolDef {
       const { w, h } = ctx.size;
       const label = str(props, 'label', 'Region');
       const color = str(props, 'color', '#94a3b8');
+      const fill = str(props, 'fill', '#e2e8f0');
+      const opacity = Math.max(0, Math.min(1, num(props, 'opacity', 0.18)));
+      const border = str(props, 'border', 'dashed');
+      const strokeWidth = Math.max(0, num(props, 'strokeWidth', style.strokeWidth));
       return g(undefined, [
         rect(0, 0, w, h, {
-          fill: 'none',
-          stroke: color,
-          'stroke-width': style.strokeWidth,
-          'stroke-dasharray': '8 5',
+          fill,
+          'fill-opacity': opacity,
+          ...(border === 'none' ? { stroke: 'none' } : { stroke: color }),
+          'stroke-width': strokeWidth,
+          ...(border === 'solid' || border === 'none' ? {} : { 'stroke-dasharray': '8 5' }),
           rx: 6,
           'vector-effect': 'non-scaling-stroke',
         }),

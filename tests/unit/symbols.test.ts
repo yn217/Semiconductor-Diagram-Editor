@@ -629,6 +629,14 @@ describe('構造系シンボル', () => {
     expect(lookup('region')!.ports({}, style)).toHaveLength(0);
   });
 
+  it('region は塗りつぶし・透明度・枠線スタイルをプロパティから描画する', () => {
+    const rendered = lookup('region')!.render({ label: 'Analog', fill: '#00aaff', opacity: 0.4, border: 'solid', color: '#123456', strokeWidth: 3 }, style, { size: { w: 240, h: 160 }, ports: [], style });
+    const body = rendered.children?.[0];
+    expect(body).toEqual(expect.objectContaining({ tag: 'rect' }));
+    expect(body?.attrs).toEqual(expect.objectContaining({ fill: '#00aaff', 'fill-opacity': 0.4, stroke: '#123456', 'stroke-width': 3 }));
+    expect(body?.attrs?.['stroke-dasharray']).toBeUndefined();
+  });
+
   it('legend も接続点を持たない', () => {
     expect(lookup('legend')!.ports({}, style)).toHaveLength(0);
   });
