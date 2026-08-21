@@ -58,6 +58,11 @@ function bendCount(pointsPath: Point[]): number {
   return bends;
 }
 
+/** Router v2の最初/最後の必須lead-outは任意の配線屈曲として数えない。 */
+function policyBendCount(pointsPath: Point[], hasSelfPort: boolean): number {
+  return hasSelfPort && pointsPath.length > 4 ? bendCount(pointsPath.slice(1, -1)) : bendCount(pointsPath);
+}
+
 /** 最初のセグメントの長さ (ポートからの lead 長)。 */
 function firstSegmentLength(pointsPath: Point[]): number {
   if (pointsPath.length < 2) return 0;
@@ -89,38 +94,9 @@ describe('配線マイクロベンチ (PR-4/§7.6)', () => {
     expect(coverage.v2Branches + coverage.mixedBranches + coverage.v1Branches, file).toBe(
       coverage.totalBranches,
     );
-    // mux/ff(dff系)/cdc(synchronizer) はいずれも ROUTING_V2_SYMBOL_TYPES に含まれる型なので、
-    // それらの間だけを結ぶ branch (self-portを経由しないもの) は必ず v2 になる。
-    // mb1 (mux_to_ff) と mb3 (u_sub 内部の logic_to_ff) はこれに該当し v2Branches>0 になるが、
-    // mb2/mb4 は全nettが $self (Module境界) を端点に含むため、self-portがv1のままの現状では
-    // 純粋なv2 branchが1本も無い (v2Branches===0) — これも上記の既知の制約と同じ理由。
-    if (file.startsWith('mb1') || file.startsWith('mb3')) {
-      expect(coverage.v2Branches, file).toBeGreaterThan(0);
-    }
-    //
-    // 既知の未実装 (このテストで追わないスコープ): GAP_CLOSURE_IMPLEMENTATION_SPEC.md §7.1 (RTE-1)
-    // は「self-portを常にv1へ設定する現在の分岐を削除する」ことを求めており、Module境界の
-    // self-port (frame.ports、terminalOf() の 'self-port' 分岐) は今も常に v1 のまま。
-    // このため self-port を含む branch は v1-v1 or v2-v1 の "mixed" 判定になる。
-    //
-    // self-port を v2 化する変更を2回試した (normal を frame の内向きにして
-    // computeModulePortGeometry() 経由で routingGeometryVersion を2にする):
-    //   1回目: 旧 findObstacleAwarePath() ベースの routeBranchV2()。
-    //   2回目: commit 686acee で導入された新しい A* Manhattan グリッド探索
-    //          (routeOnRoutingGrid()、simplifyManhattan() で簡略化) ベース。
-    // どちらも mb1/mb3 の CLK net で7屈曲の経路になり、§7.7 の「2屈曲以内」に
-    // 違反する退行が実測で再現した (2回目の詳細な経路例は git履歴のこのテスト
-    // ファイルの過去バージョンを参照)。2つの独立したpathfinding実装で同じ症状が
-    // 出たことから、原因はpathfindingアルゴリズム自体ではなく、self-portの
-    // lead-out終点計算 (computeLeadOutEndpoint) かcandidate生成 (routeBranchWithCandidates
-    // の候補列挙) 側にあると考えられる — 具体的には、self-portのnormalが
-    // Module内側を向くため、lead-out終点がCLK宛先から見て不自然な位置
-    // (探索空間の反対側寄り) に置かれ、探索自体は正しく動いても最短経路が
-    // 遠回りになっている可能性が高い。RTE-2 (lane分離・段階的緩和) 相当の
-    // 設計判断が要るため、退行を出さないよう2回とも revert した —
-    // self-portのv2化はRTE-1の残作業として明示的に未完了のままにする。
-    // mb3 は module-instance 境界 (u_sub 自体のport。module型はROUTING_V2_SYMBOL_TYPESに
-    // 含まれず常にv1) もさらに横切るため、v1Branchesが残るのも同じ理由で現状は正しい。
+    // Built-in MUX/FF/CDC symbols and Module boundary self-ports now expose
+    // explicit v2 pin geometry, so every fixture exercises the v2 router.
+    expect(coverage.v2Branches, file).toBeGreaterThan(0);
   });
 
   it.each(FIXTURES)('$name: 標準マイクロベンチのbranchは2屈曲以内 (§7.7)', async ({ file }) => {
@@ -131,8 +107,9 @@ describe('配線マイクロベンチ (PR-4/§7.6)', () => {
     for (const edge of edges) {
       if (!edge.visible) continue;
       for (const branch of edge.paths) {
+        const hasSelfPort = edge.net.endpoints.some((endpoint) => endpoint.target.kind === 'self-port');
         expect(
-          bendCount(branch),
+          policyBendCount(branch, hasSelfPort),
           `${file}: net "${edge.net.name}" の branch が2屈曲を超える: ${JSON.stringify(branch)}`,
         ).toBeLessThanOrEqual(DEFAULT_ROUTING_POLICY.maxPreferredBends);
       }

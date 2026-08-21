@@ -16,6 +16,7 @@ import { instantiate, type SizeOverride } from '../symbols/registry';
 import { resolveSymbolStyle } from '../symbols/style';
 import type { SymbolStyle, PortAnchor } from '../symbols/types';
 import { computeConnectionPinGeometry } from '../symbols/geometry';
+import { DEFAULT_ROUTING_POLICY } from '../routing/policy';
 import { assertRoutingV2PortComplete } from '../symbols/types';
 import { FILL_CATEGORY } from '../style/compile';
 import { routeNets, resetRoutingCoverage } from '../routing/orthogonal';
@@ -877,8 +878,21 @@ function placeModulePorts(s: LayoutSettings, node: LayoutNode, ports: readonly P
         outer,
         inner,
         visible: visibilityOf(s, port.role) !== 'hidden',
+        normal: inwardNormal(side),
+        minimumLead: port.role === 'clock' ? DEFAULT_ROUTING_POLICY.minimumLead.clock : port.role === 'reset' ? DEFAULT_ROUTING_POLICY.minimumLead.reset : DEFAULT_ROUTING_POLICY.minimumLead.default,
       });
     });
+  }
+}
+
+function inwardNormal(side: Side): { x: number; y: number } {
+  switch (side) {
+    case 'left': return { x: 1, y: 0 };
+    case 'right': return { x: -1, y: 0 };
+    case 'top': return { x: 0, y: 1 };
+    case 'bottom':
+    case 'bottom-left':
+    case 'bottom-right': return { x: 0, y: -1 };
   }
 }
 
