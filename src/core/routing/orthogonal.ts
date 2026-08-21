@@ -818,7 +818,6 @@ function routeBranchWithCandidates(
     (!avoidSymbols || !hasPathObstacleCollision(candidate, obstacles, endpointCorridors)) &&
     !hasPathCollision(candidate, existingPaths);
 
-
   // Router v2 パス: lead-out 制約を適用
   if (routingMode === 'v2' && trunk.normal && trunk.minimumLead && branch.normal && branch.minimumLead) {
     return routeBranchV2(trunk, branch, trunkX, gap, frame, existingPaths, routingGrid);
