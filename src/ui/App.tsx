@@ -48,6 +48,7 @@ import { getRoutingCoverage, getRoutingApplicationRate } from '../core/routing/o
 import { DebugOverlay } from '../render/DebugOverlay';
 import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
 import { addJunctionMutator, moveJunctionMutator } from '../interaction/junctionEdit';
+import { addManualWaypointMutator } from '../interaction/manualRoute';
 import { groupDrawingObjects, ungroupDrawingObject } from '../core/model/drawingGroups';
 import { moveSymbolsToModule, validateHierarchyMove } from '../interaction/hierarchyMove';
 import { connectPortsMutator, validateConnection, type ConnectionPort } from '../interaction/connection';
@@ -698,6 +699,27 @@ export function App() {
     },
     [effectiveRoot, onAddJunction],
   );
+
+  const onEdgeDoubleClick = useCallback((moduleName: string, netName: string, path: readonly Point[], event: MouseEvent<SVGPolylineElement>) => {
+    event.preventDefault();
+    const svg = event.currentTarget.ownerSVGElement;
+    const ctm = svg?.getScreenCTM();
+    if (!svg || !ctm || path.length < 2) return;
+    const point = svg.createSVGPoint(); point.x = event.clientX; point.y = event.clientY;
+    const model = point.matrixTransform(ctm.inverse());
+    let bestSegment = 0; let bestDistance = Number.POSITIVE_INFINITY; let bestPoint = path[0]!;
+    for (let i = 0; i < path.length - 1; i += 1) {
+      const a = path[i]!; const b = path[i + 1]!; const dx = b.x - a.x; const dy = b.y - a.y;
+      const lengthSquared = dx * dx + dy * dy;
+      const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((model.x - a.x) * dx + (model.y - a.y) * dy) / lengthSquared));
+      const candidate = { x: a.x + dx * t, y: a.y + dy * t }; const distance = Math.hypot(model.x - candidate.x, model.y - candidate.y);
+      if (distance < bestDistance) { bestDistance = distance; bestSegment = i; bestPoint = candidate; }
+    }
+    if (bestDistance > 12) return;
+    const grid = diagram?.settings.routingGrid ?? 5;
+    const snapped = viewPrefs.snapToGrid ? { x: Math.round(bestPoint.x / grid) * grid, y: Math.round(bestPoint.y / grid) * grid } : bestPoint;
+    void editCircuitAt(`Waypoint追加: ${netName}`, addManualWaypointMutator(moduleName || effectiveRoot, netName, bestSegment, snapped));
+  }, [diagram?.settings.routingGrid, editCircuitAt, effectiveRoot, viewPrefs.snapToGrid]);
 
   /**
    * useCanvasInteraction の右クリック hit-test 用に、表示中の net segment を
@@ -1821,6 +1843,7 @@ export function App() {
                     onModulePortPointerUp={onModulePortPointerUp}
                     modulePortPreview={modulePortPreview}
                     onEdgeContextMenu={onEdgeContextMenu}
+                    onEdgeDoubleClick={onEdgeDoubleClick}
                     onNetLabelPointerDown={onNetLabelPointerDown}
                     onNetLabelPointerMove={onNetLabelPointerMove}
                     onNetLabelPointerUp={onNetLabelPointerUp}
