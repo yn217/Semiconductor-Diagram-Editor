@@ -227,7 +227,7 @@ export function finalize(
  * overflow の扱い:
  *   expand-container … 枠を広げて余白を保つ (既定)
  *   report-conflict  … 枠を変えず、収まらないことを Issue として報告する
- *   reflow           … 未実装。expand-container に倒し、その旨を記録する
+ *   reflow           … 枠を拡張せず、子を内側領域へ決定的に再配置する
  *
  * @param preserveChildPositions R6: true の場合、子を内側余白の起点へ
  *   再パッキング (一律 translate) しない。フレームを子の現在位置に合わせて

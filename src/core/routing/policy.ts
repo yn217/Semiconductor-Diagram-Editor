@@ -34,12 +34,9 @@ export interface RoutingPolicy {
 }
 
 export const DEFAULT_ROUTING_POLICY: RoutingPolicy = {
-  // 現状の実装 (computeConnectionPinGeometry) は role を区別しないため、
-  // 3つとも同じ 14px にしてある。role別の引き上げは別変更で行う。
   minimumLead: { default: 14, clock: 18, reset: 20 },
   // computeRoutingKeepout() の既定 margin と同じ値。
   symbolClearance: 4,
-  // 仕様書の提案値。未実装 (どのコードからも参照されていない)。
   foreignPortClearance: 12,
   parallelSpacing: 8,
   nearMissThreshold: 8,

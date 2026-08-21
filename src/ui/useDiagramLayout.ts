@@ -53,15 +53,9 @@ export interface DiagramResult extends CoreDiagramResult {
    */
   runReroute: () => void;
   /**
-   * GAP_CLOSURE_IMPLEMENTATION_SPEC.md §12 (PR-10) の限定実装: reroute 1回ぶんの
-   * Undo。document store の Undo履歴 (drag/resize/JSON編集などが共有するコア機構、
-   * src/state/history.ts) には触れない — reroute はそもそも document を変更しない
-   * ("layout-only") ため、そちらへ統合するには Router を再実行させずに
-   * DiagramLayout スナップショットを復元できる仕組みへコア機構自体を拡張する
-   * 必要があり、全編集経路のUndo/Redoに対するリスクが大きいと判断し見送った。
-   * 代わりに、このhook内だけで完結する「直前のrerouteを1回だけ戻す」機能を
-   * 追加する — reroute→Undoの基本ケースを実際に動くようにする最小限の一歩。
-   * 複数回のreroute履歴やRedoはスコープ外 (未実装)。
+   * GAP_CLOSURE_IMPLEMENTATION_SPEC.md §12 (PR-10): rerouteはdocument storeの
+   * 共有履歴へlayout snapshotとして記録する。Undo/RedoはRouterを再実行せず、
+   * 保存済みDiagramLayoutを復元する。
    */
   rerouteUndo: {
     /** 戻せる reroute があるか。無ければ Undo ボタン側は通常の document Undo を使う。 */
