@@ -25,7 +25,7 @@ export interface CanvasProps {
   children?: ReactElement | ReactElement[];
   onPortClick?: (port: ConnectionPort) => void;
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
-  onPortPointerMove?: (pointerId: number, point?: Point) => void;
+  onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
   onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: MouseEvent<SVGPolylineElement>) => void;
   connectionPreview?: { source: Point; target: Point };

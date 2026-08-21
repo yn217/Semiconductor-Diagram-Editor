@@ -26,7 +26,7 @@ export interface DiagramViewProps {
   onSelect?: (id: string, additive: boolean, alt: boolean) => void;
   onPortClick?: (port: ConnectionPort) => void;
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
-  onPortPointerMove?: (pointerId: number, point?: Point) => void;
+  onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
   onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: ReactMouseEvent<SVGPolylineElement>) => void;
   connectionPreview?: { source: Point; target: Point };
@@ -71,7 +71,7 @@ function NodeView({
   onSelect?: (id: string, additive: boolean, alt: boolean) => void;
   onPortClick?: (port: ConnectionPort) => void;
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
-  onPortPointerMove?: (pointerId: number, point?: Point) => void;
+  onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
   onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: ReactMouseEvent<SVGPolylineElement>) => void;
   ownerModuleName: string;
@@ -192,17 +192,29 @@ function InstanceLabel({ node, settings }: { node: LayoutNode; settings: LayoutS
   );
 }
 
-function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp }: { node: LayoutNode; ownerModuleName: string; onPortClick?: (port: ConnectionPort) => void; onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void; onPortPointerMove?: (pointerId: number, point?: Point) => void; onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void }) {
+function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp }: { node: LayoutNode; ownerModuleName: string; onPortClick?: (port: ConnectionPort) => void; onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void; onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void; onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void }) {
   if (!onPortClick && !onPortPointerDown) return null;
   return <g className="port-hit-areas">{[...node.ports.values()].map((placement) => {
     const point = placement.outer;
     const endpoint = node.instance ? `${node.instanceName}.${placement.port.name}` : `$self.${placement.port.name}`;
     return <rect key={placement.port.name} className="port__hit-area" x={point.x - node.rect.x - 8} y={point.y - node.rect.y - 8} width={16} height={16}
       onPointerDown={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); const port = { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }; onPortPointerDown?.(port, event.pointerId, point); }}
-      onPointerMove={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); onPortPointerMove?.(event.pointerId); }}
+      onPointerMove={(event: ReactPointerEvent<SVGRectElement>) => { onPortPointerMove?.(event.pointerId, svgPointerPoint(event), { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }); }}
       onPointerUp={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); const port = { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }; onPortPointerUp?.(port, event.pointerId); }}
       onClick={(event) => event.stopPropagation()} />;
   })}</g>;
+}
+
+/** Convert a pointer event to the model coordinates used by the SVG diagram. */
+function svgPointerPoint(event: ReactPointerEvent<SVGRectElement>): Point | undefined {
+  const svg = event.currentTarget.ownerSVGElement;
+  const ctm = svg?.getScreenCTM();
+  if (!svg || !ctm) return undefined;
+  const point = svg.createSVGPoint();
+  point.x = event.clientX;
+  point.y = event.clientY;
+  const model = point.matrixTransform(ctm.inverse());
+  return { x: model.x, y: model.y };
 }
 
 // ---------------------------------------------------------------- Module 枠
@@ -226,7 +238,7 @@ function ModuleFrame({
   selected: boolean;
   onPortClick?: (port: ConnectionPort) => void;
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
-  onPortPointerMove?: (pointerId: number, point?: Point) => void;
+  onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
   ownerModuleName: string;
 }) {

@@ -687,12 +687,17 @@ export function App() {
     setConnectionPreview(undefined);
   }, [interaction.tool]);
 
-  const onPortPointerMove = useCallback((pointerId: number, point?: Point) => {
+  const onPortPointerMove = useCallback((pointerId: number, point?: Point, port?: ConnectionPort) => {
     const pending = pendingConnectionRef.current;
     if (pending?.pointerId === pointerId) {
       pending.dragging = true;
       if (pending.sourcePoint && point) setConnectionPreview({ source: pending.sourcePoint, target: point });
-      setHierarchyNotice(`接続中: ${pending.port.endpoint}`);
+      if (port) {
+        const result = validateConnection(pending.port, port);
+        setHierarchyNotice(result.ok ? `接続可能: ${port.endpoint}` : `接続不可: ${result.reason}`);
+      } else {
+        setHierarchyNotice(`接続中: ${pending.port.endpoint}`);
+      }
     }
   }, []);
 
