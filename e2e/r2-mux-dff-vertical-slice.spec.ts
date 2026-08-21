@@ -302,6 +302,23 @@ test.describe('R2 Vertical Slice: MUX -> Net -> DFF', () => {
     expect(after.layoutSize).toEqual(before.layoutSize);
   });
 
+  test('Reroute participates in the normal Undo/Redo timeline', async ({ page }) => {
+    await page.waitForTimeout(1000);
+    const scene = () => page.evaluate(() => JSON.stringify(window.__CAD_DEBUG__!.getScene()?.nets ?? []));
+    const before = await scene();
+
+    await page.getByRole('button', { name: '再配線' }).click();
+    await expect(page.getByRole('button', { name: '元に戻す' })).toBeEnabled();
+    const rerouted = await scene();
+
+    await undo(page);
+    await expect(page.getByRole('button', { name: 'やり直す' })).toBeEnabled();
+    expect(await scene()).toBe(before);
+
+    await page.getByRole('button', { name: 'やり直す' }).click();
+    expect(await scene()).toBe(rerouted);
+  });
+
   test('R8 §H: Auto Layout button runs without error and is the only source of ELK re-layout', async ({ page }) => {
     await page.waitForTimeout(1000);
 

@@ -25,6 +25,7 @@ import { buildFrom, loadProject, type FileReader, type LoadedProject } from '../
 import { updateLayout, updateStyle, type LayoutMutationOp, type StyleUpdateOp } from '../core/document/styleMutation';
 import { isPermissionError, type ProjectWorkspace } from '../core/io/workspace';
 import type { SymbolPortProvider } from '../core/model/semantic';
+import type { DiagramLayout } from '../core/layout/types';
 import type { DocumentLayer } from '../core/document/resolve';
 import { parseTolerant } from '../core/schema/tolerantParse';
 import type {
@@ -103,12 +104,13 @@ export interface DocumentLayers {
 }
 
 /** 履歴に載せる部分だけを取り出す。 */
-function snapshot(layers: DocumentLayers, fileOverlay: Record<string, string>): EditableLayers {
+function snapshot(layers: DocumentLayers, fileOverlay: Record<string, string>, layout?: DiagramLayout): EditableLayers & { layout?: DiagramLayout } {
   return {
     circuit: layers.circuit,
     drawingDefaults: layers.drawingDefaults,
     overrides: layers.overrides,
     fileOverlay,
+    ...(layout ? { layout } : {}),
   };
 }
 
@@ -153,6 +155,8 @@ export interface DocumentState {
   /** GUI 一時状態。保存されず、履歴にも残らない。 */
   transient: DocumentLayer;
   history: History;
+  /** Current layout-only history state (explicit reroute result). */
+  layoutSnapshot: DiagramLayout | undefined;
   portProvider: SymbolPortProvider | undefined;
   /** 直近の操作名。Status バーに出す。 */
   lastAction: string | undefined;
@@ -227,6 +231,8 @@ export interface DocumentState {
    * を使うこと —— v2 で `drawing.layoutConstraints` に書くのは禁止 (11.2/11.C)。
    */
   updateLayoutAt: (label: string, ops: readonly LayoutMutationOp[]) => Promise<void>;
+  /** Add an explicit layout-only transaction to the shared Undo/Redo history. */
+  recordLayoutHistory: (label: string, before: DiagramLayout, after: DiagramLayout) => void;
 
   /**
    * `fileOverlay` を実ファイルへ書き戻す (11.C/11.E)。File System Access API に
@@ -272,6 +278,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   lastValid: undefined,
   transient: {},
   history: EMPTY_HISTORY,
+  layoutSnapshot: undefined,
   portProvider: undefined,
   lastAction: undefined,
 
@@ -305,6 +312,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       loaded,
       loading: false,
       history: EMPTY_HISTORY,
+      layoutSnapshot: undefined,
       lastAction: undefined,
       lastValid: loaded.usedFallback ? lastValid : loaded,
 
@@ -338,6 +346,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       loaded,
       loading: false,
       history: EMPTY_HISTORY,
+      layoutSnapshot: undefined,
       lastAction: `Project folder を開いた: ${workspace.name}`,
       lastValid: loaded.usedFallback ? lastValid : loaded,
 
@@ -359,9 +368,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     const nextOverrides = mutate(layers.overrides);
     if (nextOverrides === layers.overrides) return;
 
-    const before = snapshot(layers, fileOverlay);
+    const before = snapshot(layers, fileOverlay, get().layoutSnapshot);
     const nextLayers = { ...layers, overrides: nextOverrides };
-    const after = snapshot(nextLayers, fileOverlay);
+    const after = snapshot(nextLayers, fileOverlay, get().layoutSnapshot);
 
     set({
       layers: nextLayers,
@@ -376,13 +385,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   editCircuit: (label, mutate) => {
     const { layers, transient, portProvider, history, fileOverlay } = get();
-    const before = snapshot(layers, fileOverlay);
+    const before = snapshot(layers, fileOverlay, get().layoutSnapshot);
     const nextLayers = { ...layers, circuit: mutate((layers.circuit ?? {}) as CircuitJson) };
 
     set({
       layers: nextLayers,
       loaded: rebuild(nextLayers, transient, portProvider),
-      history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay) }),
+      history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay, get().layoutSnapshot) }),
       lastAction: label,
     });
   },
@@ -395,12 +404,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
     const paths = state.isV2 && projectPath ? circuitPathsOf(projectPath, layers.project) : [];
     if (paths.length === 0 || !baseRead || !projectPath) {
-      const before = snapshot(layers, fileOverlay);
+      const before = snapshot(layers, fileOverlay, get().layoutSnapshot);
       const nextLayers = { ...layers, circuit: nextCircuit };
       set({
         layers: nextLayers,
         loaded: rebuild(nextLayers, transient, portProvider),
-        history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay) }),
+        history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay, get().layoutSnapshot) }),
         lastAction: label,
       });
       return;
@@ -450,12 +459,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       history,
       projectPath,
       baseRead,
+      layoutSnapshot: state.layoutSnapshot,
     });
   },
 
   editDrawing: (label, mutate) => {
     const { layers, transient, portProvider, history, fileOverlay } = get();
-    const before = snapshot(layers, fileOverlay);
+    const before = snapshot(layers, fileOverlay, get().layoutSnapshot);
     const nextLayers = {
       ...layers,
       drawingDefaults: mutate((layers.drawingDefaults ?? {}) as DrawingJson),
@@ -464,7 +474,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     set({
       layers: nextLayers,
       loaded: rebuild(nextLayers, transient, portProvider),
-      history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay) }),
+      history: pushHistory(history, { label, before, after: snapshot(nextLayers, fileOverlay, get().layoutSnapshot) }),
       lastAction: label,
     });
   },
@@ -492,6 +502,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       history: state.history,
       projectPath: state.projectPath,
       baseRead: state.baseRead,
+      layoutSnapshot: state.layoutSnapshot,
     });
   },
 
@@ -521,6 +532,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       history,
       projectPath,
       baseRead,
+      layoutSnapshot: get().layoutSnapshot,
     });
   },
 
@@ -548,6 +560,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       history,
       projectPath,
       baseRead,
+      layoutSnapshot: get().layoutSnapshot,
     });
   },
 
@@ -604,6 +617,17 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     return { ok: true };
   },
 
+  recordLayoutHistory: (label, beforeLayout, afterLayout) => {
+    const { history, layers, fileOverlay } = get();
+    const before = snapshot(layers, fileOverlay, beforeLayout);
+    const after = snapshot(layers, fileOverlay, afterLayout);
+    set({
+      history: pushHistory(history, { label, before, after, layoutBefore: beforeLayout, layoutAfter: afterLayout }),
+      layoutSnapshot: afterLayout,
+      lastAction: label,
+    });
+  },
+
   undo: async () => {
     const { history, layers, transient, portProvider, baseRead, projectPath } = get();
     const result = undoHistory(history);
@@ -619,6 +643,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         transient,
         portProvider,
         history: result.history,
+        layoutSnapshot: result.layout,
         projectPath,
         baseRead,
         skipHistoryPush: true,
@@ -629,6 +654,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       layers: nextLayers,
       loaded: rebuild(nextLayers, transient, portProvider),
       history: result.history,
+      layoutSnapshot: result.layout,
       lastAction: `元に戻す: ${result.label}`,
     });
   },
@@ -648,6 +674,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         transient,
         portProvider,
         history: result.history,
+        layoutSnapshot: result.layout,
         projectPath,
         baseRead,
         skipHistoryPush: true,
@@ -658,6 +685,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       layers: nextLayers,
       loaded: rebuild(nextLayers, transient, portProvider),
       history: result.history,
+      layoutSnapshot: result.layout,
       lastAction: `やり直す: ${result.label}`,
     });
   },
@@ -689,6 +717,7 @@ async function rebuildFromOverlay(
     history: History;
     projectPath: string;
     baseRead: FileReader;
+    layoutSnapshot?: DiagramLayout;
     skipHistoryPush?: boolean;
   },
 ): Promise<void> {
@@ -711,8 +740,8 @@ async function rebuildFromOverlay(
     ? args.history
     : pushHistory(args.history, {
         label: args.label,
-        before: snapshot(args.layers, get().fileOverlay),
-        after: snapshot(nextLayers, args.nextOverlay),
+        before: snapshot(args.layers, get().fileOverlay, get().layoutSnapshot),
+        after: snapshot(nextLayers, args.nextOverlay, get().layoutSnapshot),
       });
 
   set({
@@ -722,6 +751,7 @@ async function rebuildFromOverlay(
     fileOverlay: args.nextOverlay,
     readPaths,
     history,
+    layoutSnapshot: args.layoutSnapshot,
     lastAction: args.label,
   });
 }

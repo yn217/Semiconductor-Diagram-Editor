@@ -18,6 +18,7 @@ import { registerBuiltinSymbols } from '../../src/core/symbols/defs';
 import { createPortProvider } from '../../src/core/symbols/registry';
 import { DEFAULT_SYMBOL_STYLE } from '../../src/core/symbols/style';
 import type { CircuitJson } from '../../src/core/model/types';
+import type { DiagramLayout } from '../../src/core/layout/types';
 
 registerBuiltinSymbols();
 
@@ -157,6 +158,26 @@ describe('rename を通した編集', () => {
     expect(store().loaded!.model.modules.get('cpu_core')!.symbolsByInstanceName.has('u_ff0')).toBe(
       true,
     );
+  });
+});
+
+describe('layout-only history (Reroute)', () => {
+  it('Reroute snapshot participates in Undo/Redo without changing document layers', async () => {
+    const before = { root: {}, flat: [], size: { w: 100, h: 100 } } as unknown as DiagramLayout;
+    const after = { root: {}, flat: [], size: { w: 120, h: 100 } } as unknown as DiagramLayout;
+    const circuitBefore = JSON.stringify(store().layers.circuit);
+
+    store().recordLayoutHistory('配線再計算', before, after);
+    expect(store().layoutSnapshot).toBe(after);
+    expect(store().history.past.at(-1)?.layoutBefore).toBe(before);
+
+    await store().undo();
+    expect(store().layoutSnapshot).toBe(before);
+    expect(JSON.stringify(store().layers.circuit)).toBe(circuitBefore);
+
+    await store().redo();
+    expect(store().layoutSnapshot).toBe(after);
+    expect(JSON.stringify(store().layers.circuit)).toBe(circuitBefore);
   });
 });
 
