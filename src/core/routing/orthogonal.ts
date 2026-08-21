@@ -384,8 +384,10 @@ function routingModeFor(trunk: Terminal, branch: Terminal): 'v2' | 'v1' | 'mixed
  * Lower scores are better. Crossing avoidance takes precedence over bend and length reduction.
  */
 export interface RouteScore {
-  invalidObstacleCount: number;   // count of keep-out-violating segments
+  invalidObstacleCount: number;   // hard body-penetration violations
   portDirectionViolations: number;
+  /** Expanded symbol-clearance violations (soft; body penetration remains hard). */
+  symbolClearanceViolations?: number;
   falseConnectionRisk: number;    // Priority 3 implementation
   bendCount: number;
   /** Soft preference penalty for exceeding RoutingPolicy.maxPreferredBends. */
@@ -444,6 +446,9 @@ export function compareRouteScore(a: RouteScore, b: RouteScore): number {
   if (a.portDirectionViolations !== b.portDirectionViolations) {
     return a.portDirectionViolations - b.portDirectionViolations;
   }
+  const aClearance = a.symbolClearanceViolations ?? 0;
+  const bClearance = b.symbolClearanceViolations ?? 0;
+  if (aClearance !== bClearance) return aClearance - bClearance;
   if (a.falseConnectionRisk !== b.falseConnectionRisk) {
     return a.falseConnectionRisk - b.falseConnectionRisk;
   }
@@ -583,6 +588,7 @@ function computeRouteScore(
 ): RouteScore {
   // Count keep-out violations (segments violating keep-out)
   let invalidObstacleCount = 0;
+  let symbolClearanceViolations = 0;
   for (const item of keepoutList) {
     for (let i = 0; i < path.length - 1; i++) {
       const p1 = path[i]!;
@@ -591,7 +597,10 @@ function computeRouteScore(
       if (segmentIntersectsRect(p1, p2, item.keepout)) {
         const inCorridor = item.corridors.some((c) => segmentIntersectsRect(p1, p2, c));
         if (!inCorridor) {
-          invalidObstacleCount++;
+          // The actual symbol body is a hard obstacle. The expanded area is a
+          // quality clearance and may only be relaxed at the final RTE-2 stage.
+          if (segmentIntersectsRect(p1, p2, item.bounds)) invalidObstacleCount++;
+          else symbolClearanceViolations++;
         }
       }
     }
@@ -672,6 +681,7 @@ function computeRouteScore(
   return {
     invalidObstacleCount,
     portDirectionViolations,
+    symbolClearanceViolations,
     falseConnectionRisk,
     bendCount,
     preferredBendExcess: Math.max(0, bendCount - DEFAULT_ROUTING_POLICY.maxPreferredBends),
@@ -1145,13 +1155,36 @@ function routeBranchV2(
         }
       }
     }
-    candidates.sort((a, b) => compareRouteScore(a.score, b.score));
-    const bestCandidate = candidates[0]!;
-
-    // If best candidate is collision-free, return it
-    if (bestCandidate.score.invalidObstacleCount === 0) {
+    // RTE-2: keep body penetration and port-direction correctness hard, and
+    // relax only quality constraints in the documented order. A candidate is
+    // re-scored for each stage instead of mutating the original score, so the
+    // strict result remains available for diagnostics and later comparisons.
+    const stages: readonly { name: string; score: (score: RouteScore) => RouteScore }[] = [
+      { name: '', score: (score) => score },
+      { name: 'parallel-spacing', score: (score) => ({ ...score, falseConnectionRisk: 0 }) },
+      { name: 'preferred-bend-count', score: (score) => ({ ...score, falseConnectionRisk: 0, preferredBendExcess: 0 }) },
+      { name: 'foreign-port-clearance', score: (score) => ({ ...score, falseConnectionRisk: 0, preferredBendExcess: 0 }) },
+      { name: 'symbol-clearance', score: (score) => ({ ...score, falseConnectionRisk: 0, preferredBendExcess: 0, symbolClearanceViolations: 0 }) },
+    ];
+    let bestCandidate: { path: Point[]; score: RouteScore; bendCount: number } | undefined;
+    for (let stageIndex = 0; stageIndex < stages.length; stageIndex++) {
+      const stage = stages[stageIndex]!;
+      const viable = candidates
+        .filter((candidate) => candidate.score.invalidObstacleCount === 0
+          && candidate.score.portDirectionViolations === 0
+          && (stageIndex >= 4 || (candidate.score.symbolClearanceViolations ?? 0) === 0))
+        .map((candidate) => ({ ...candidate, score: stage.score(candidate.score) }))
+        .sort((a, b) => compareRouteScore(a.score, b.score));
+      if (viable.length === 0) continue;
+      bestCandidate = viable[0]!;
+      if (stageIndex > 0) onRelaxed?.(stages.slice(1, stageIndex + 1).map((item) => item.name));
       return bestCandidate.path;
     }
+
+    // No hard-valid candidate survived the simple bend search.
+    candidates.sort((a, b) => compareRouteScore(a.score, b.score));
+    bestCandidate = candidates[0];
+    if (!bestCandidate) return [trunk.at, trunkLeadEnd, branchLeadEnd, branch.at];
 
     // All bend candidates have keep-out collisions:
     // Priority 4: Try grid-based BFS maze router
@@ -1174,7 +1207,7 @@ function routeBranchV2(
       const fullPath = [trunk.at, ...bfsPath, branch.at];
       const bfsScore = computeRouteScore(fullPath, keepoutList, existingPaths, bfsPath.length - 2, trunk, branch);
       // Compare BFS result with best bend candidate
-      if (compareRouteScore(bfsScore, bestCandidate.score) <= 0) {
+      if (bfsScore.invalidObstacleCount === 0 && bfsScore.portDirectionViolations === 0 && compareRouteScore(bfsScore, bestCandidate.score) <= 0) {
         onRelaxed?.(relaxationRulesFor(bfsScore));
         return fullPath;
       }
@@ -1233,6 +1266,7 @@ function relaxationRulesFor(score: RouteScore): string[] {
   if ((score.preferredBendExcess ?? Math.max(0, score.bendCount - DEFAULT_ROUTING_POLICY.maxPreferredBends)) > 0) {
     rules.push('preferred-bend-count');
   }
+  if ((score.symbolClearanceViolations ?? 0) > 0) rules.push('symbol-clearance');
   return rules;
 }
 
