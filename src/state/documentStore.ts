@@ -145,6 +145,15 @@ function cloneHistoryValue<T>(value: T): T {
   return clone(value) as T;
 }
 
+function overridePathsOf(projectPath: string, project: ProjectJson | undefined): string[] {
+  const overrides = project?.drawing?.overrides;
+  if (!Array.isArray(overrides)) return [];
+  const base = dirnameOf(projectPath);
+  return overrides
+    .filter((path): path is string => typeof path === 'string' && path.length > 0)
+    .map((path) => joinPath(base, path));
+}
+
 function snapshot(layers: DocumentLayers, fileOverlay: Record<string, string>, layout?: DiagramLayout): EditableLayers & { layout?: DiagramLayout } {
   return {
     circuit: layers.circuit === undefined ? undefined : cloneHistoryValue(layers.circuit),
@@ -404,10 +413,34 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     });
   },
 
-  edit: (label, mutate, mergeKey) => {
+  edit: async (label, mutate, mergeKey) => {
     const { layers, transient, portProvider, history, fileOverlay } = get();
     const nextOverrides = mutate(layers.overrides);
     if (nextOverrides === layers.overrides) return;
+
+    const state = get();
+    const overridePath = state.isV2 && state.projectPath
+      ? overridePathsOf(state.projectPath, layers.project)[0]
+      : undefined;
+    if (overridePath && state.baseRead && state.projectPath) {
+      const nextOverlay = {
+        ...fileOverlay,
+        [overridePath]: `${JSON.stringify(nextOverrides, null, 2)}\n`,
+      };
+      const nextLayers = { ...layers, overrides: nextOverrides };
+      await rebuildFromOverlay(get, set, {
+        label,
+        nextOverlay,
+        layers: nextLayers,
+        transient,
+        portProvider,
+        history,
+        projectPath: state.projectPath,
+        baseRead: state.baseRead,
+        layoutSnapshot: undefined,
+      });
+      return;
+    }
 
     const before = snapshot(layers, fileOverlay, get().layoutSnapshot);
     const nextLayers = { ...layers, overrides: nextOverrides };
