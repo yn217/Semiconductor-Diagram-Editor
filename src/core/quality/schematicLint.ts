@@ -8,7 +8,7 @@ export interface LintDiagnostic { ruleId: string; severity: LintSeverity; target
 export interface LintSymbol { id: string; bounds: Rect; clearance?: number; }
 export interface LintLabel { id: string; bounds: Rect; }
 export interface LintPort { id: string; anchor: Point; ownerSymbolId?: string; ownerModuleId?: string; ownerModuleBounds?: Rect; }
-export interface LintNet { id: string; paths: readonly (readonly Point[])[]; source?: Point; target?: Point; allowedSymbolIds?: readonly string[]; junctions?: readonly Point[]; }
+export interface LintNet { id: string; paths: readonly (readonly Point[])[]; source?: Point; target?: Point; allowedSymbolIds?: readonly string[]; endpointPortIds?: readonly string[]; junctions?: readonly Point[]; }
 export interface SchematicLintInput { symbols: readonly LintSymbol[]; labels?: readonly LintLabel[]; ports?: readonly LintPort[]; nets: readonly LintNet[]; grid?: number; minSymbolSpacing?: number; }
 
 export function lintSchematic(input: SchematicLintInput): LintDiagnostic[] {
@@ -26,6 +26,21 @@ export function lintSchematic(input: SchematicLintInput): LintDiagnostic[] {
   for (const item of segments) {
     if (pathLength([item.segment.from, item.segment.to]) === 0) diagnostics.push({ ruleId: 'ROUTE-006', severity: 'ERROR', targetId: item.netId, message: 'Net contains a zero-length segment.' });
     for (const symbol of input.symbols) if (!input.nets.find((net) => net.id === item.netId)?.allowedSymbolIds?.includes(symbol.id) && segmentIntersectsRect(item.segment, symbol.bounds)) diagnostics.push({ ruleId: 'ROUTE-008', severity: 'ERROR', targetId: item.netId, message: `Net intersects symbol ${symbol.id}.` });
+    const net = input.nets.find((candidate) => candidate.id === item.netId);
+    const endpointPortIds = new Set(net?.endpointPortIds ?? []);
+    for (const port of input.ports ?? []) {
+      if (endpointPortIds.has(port.id)) continue;
+      const distance = pointToSegmentDistance(port.anchor, item.segment);
+      if (distance < DEFAULT_ROUTING_POLICY.foreignPortClearance) {
+        diagnostics.push({
+          ruleId: 'ROUTE-014',
+          severity: 'WARNING',
+          targetId: item.netId,
+          message: `Net passes within ${distance.toFixed(2)} of foreign port ${port.id}.`,
+          evidence: { portId: port.id, distance, recommended: DEFAULT_ROUTING_POLICY.foreignPortClearance },
+        });
+      }
+    }
     if (input.grid && (gridError(item.segment.from.x, input.grid) > 0.01 || gridError(item.segment.from.y, input.grid) > 0.01)) diagnostics.push({ ruleId: 'PLACE-004', severity: 'WARNING', targetId: item.netId, message: 'Net segment is not aligned to the routing grid.' });
   }
   for (let i = 0; i < segments.length; i++) for (let j = i + 1; j < segments.length; j++) {
@@ -44,6 +59,15 @@ export function lintSchematic(input: SchematicLintInput): LintDiagnostic[] {
     if (ratio > 2) diagnostics.push({ ruleId: 'ROUTE-004', severity: 'WARNING', targetId: net.id, message: `Net detour ratio is ${ratio.toFixed(2)}.`, evidence: { detourRatio: ratio } });
   }
   return diagnostics;
+}
+
+function pointToSegmentDistance(point: Point, segment: { from: Point; to: Point }): number {
+  const dx = segment.to.x - segment.from.x;
+  const dy = segment.to.y - segment.from.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) return Math.hypot(point.x - segment.from.x, point.y - segment.from.y);
+  const t = Math.max(0, Math.min(1, ((point.x - segment.from.x) * dx + (point.y - segment.from.y) * dy) / lengthSquared));
+  return Math.hypot(point.x - (segment.from.x + t * dx), point.y - (segment.from.y + t * dy));
 }
 
 function pointOnSegment(point: Point, segment: { from: Point; to: Point }): boolean {
@@ -66,7 +90,12 @@ export function lintDiagramLayout(layout: DiagramLayout, options: Pick<Schematic
     for (const edge of node.edges) {
       const allowedSymbolIds = edge.net.endpoints.flatMap(({ target }) => target.kind === 'symbol-port' || target.kind === 'unvalidated' ? [target.symbol.id] : [node.id]);
       const junctions = [...edge.junctions.map((junction) => junction.at), ...edge.net.junctions.flatMap((junction) => typeof junction.x === 'number' && typeof junction.y === 'number' ? [{ x: junction.x, y: junction.y }] : [])];
-      for (const path of edge.paths) nets.push({ id: `${node.id}.${edge.net.name}`, paths: [path], allowedSymbolIds, junctions });
+      const endpointPortIds = edge.net.endpoints.map(({ target }) => {
+        if (target.kind === 'symbol-port') return `${target.symbol.id}.${target.port}`;
+        if (target.kind === 'unvalidated') return `${target.symbol.id}.${target.portName}`;
+        return `${node.id}.${target.port.name}`;
+      });
+      for (const path of edge.paths) nets.push({ id: `${node.id}.${edge.net.name}`, paths: [path], allowedSymbolIds, endpointPortIds, junctions });
     }
   }
   return lintSchematic({ symbols, labels, ports, nets, ...options });

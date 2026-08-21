@@ -27,6 +27,19 @@ describe('schematic geometry lint', () => {
     ] });
     expect(result.some((d) => d.ruleId === 'ROUTE-013')).toBe(true);
   });
+  it('reports a route that passes too close to a non-endpoint port', () => {
+    const result = lintSchematic({
+      symbols: [],
+      ports: [
+        { id: 'u_source.OUT', anchor: { x: 0, y: 0 } },
+        { id: 'u_foreign.IN', anchor: { x: 20, y: 6 } },
+      ],
+      nets: [{ id: 'data', endpointPortIds: ['u_source.OUT'], paths: [[{ x: 0, y: 0 }, { x: 40, y: 0 }]] }],
+    });
+    const diagnostic = result.find((item) => item.ruleId === 'ROUTE-014');
+    expect(diagnostic?.severity).toBe('WARNING');
+    expect(diagnostic?.evidence).toMatchObject({ portId: 'u_foreign.IN', recommended: 12 });
+  });
   it('reports overlap, crossing, short geometry and detour rules', () => {
     const result = lintSchematic({
       symbols: [{ id: 'u_a', bounds: { x: 8, y: 8, w: 10, h: 10 } }, { id: 'u_b', bounds: { x: 12, y: 12, w: 10, h: 10 } }],
