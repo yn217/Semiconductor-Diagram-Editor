@@ -6,7 +6,7 @@
  * フォーカスがある間だけ入力プロファイルが効く (仕様書 §11)。
  */
 
-import type { ReactElement } from 'react';
+import type { MouseEvent, ReactElement } from 'react';
 
 import type { DiagramLayout } from '../core/layout/types';
 import type { LayoutSettings } from '../core/layout/settings';
@@ -27,6 +27,7 @@ export interface CanvasProps {
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onPortPointerMove?: (pointerId: number, point?: Point) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
+  onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: MouseEvent<SVGPolylineElement>) => void;
   connectionPreview?: { source: Point; target: Point };
 }
 
@@ -41,6 +42,7 @@ export function Canvas({
   onPortPointerDown,
   onPortPointerMove,
   onPortPointerUp,
+  onEdgeContextMenu,
   connectionPreview,
 }: CanvasProps) {
   const {
@@ -87,7 +89,7 @@ export function Canvas({
       {settings.view.showGrid && <VisualGrid spacing={settings.grid} viewport={v} />}
       {settings.view.showGuides && <PersistentGuides guides={settings.guides} viewport={v} />}
 
-      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} connectionPreview={connectionPreview} />
+      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onEdgeContextMenu={onEdgeContextMenu} connectionPreview={connectionPreview} />
 
       {snapGuides && <SnapGuideLines guides={snapGuides} viewport={v} />}
       {resizeHandles && <ResizeHandles handles={resizeHandles} viewport={v} />}

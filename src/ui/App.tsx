@@ -5,7 +5,7 @@
  *   #/catalog   シンボル一覧。仕様書 §6 の目視照合用
  */
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 
 import { useDocumentStore } from '../state/documentStore';
 import { useUiPrefs } from '../state/uiPrefs';
@@ -386,6 +386,40 @@ export function App() {
       editCircuit(`Junction 追加: ${netName}`, addJunctionMutator(moduleName, netName, segment, t));
     },
     [editCircuit],
+  );
+
+  // Rendered polyline自身のSVG変換を使うため、viewBoxの余白やnested moduleの
+  // transformに依存せず、右クリック位置を正確にsegment-relativeへ変換する。
+  const onEdgeContextMenu = useCallback(
+    (moduleName: string, netName: string, path: readonly Point[], event: MouseEvent<SVGPolylineElement>) => {
+      event.preventDefault();
+      const svg = event.currentTarget.ownerSVGElement;
+      const ctm = svg?.getScreenCTM();
+      if (!svg || !ctm || path.length < 2) return;
+      const point = svg.createSVGPoint();
+      point.x = event.clientX;
+      point.y = event.clientY;
+      const model = point.matrixTransform(ctm.inverse());
+      let bestSegment = 0;
+      let bestT = 0;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < path.length - 1; i += 1) {
+        const a = path[i]!;
+        const b = path[i + 1]!;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const lengthSquared = dx * dx + dy * dy;
+        const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((model.x - a.x) * dx + (model.y - a.y) * dy) / lengthSquared));
+        const distance = Math.hypot(model.x - (a.x + dx * t), model.y - (a.y + dy * t));
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestSegment = i;
+          bestT = t;
+        }
+      }
+      if (bestDistance <= 12) onAddJunction(moduleName || effectiveRoot, netName, bestSegment, bestT);
+    },
+    [effectiveRoot, onAddJunction],
   );
 
   /**
@@ -1230,6 +1264,7 @@ export function App() {
                     onPortPointerDown={onPortPointerDown}
                     onPortPointerMove={onPortPointerMove}
                     onPortPointerUp={onPortPointerUp}
+                    onEdgeContextMenu={onEdgeContextMenu}
                     connectionPreview={connectionPreview}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}

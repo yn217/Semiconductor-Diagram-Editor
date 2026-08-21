@@ -5,7 +5,7 @@
  * ここでレイアウト計算をしないこと——描いたものと配置結果が食い違う原因になる。
  */
 
-import { Fragment, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { Fragment, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 
 import type { DiagramLayout, LayoutEdge, LayoutNode, PortPlacement, SymbolGeometry } from '../core/layout/types';
 import type { Point } from '../core/model/types';
@@ -28,10 +28,11 @@ export interface DiagramViewProps {
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onPortPointerMove?: (pointerId: number, point?: Point) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
+  onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: ReactMouseEvent<SVGPolylineElement>) => void;
   connectionPreview?: { source: Point; target: Point };
 }
 
-export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, connectionPreview }: DiagramViewProps) {
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onEdgeContextMenu, connectionPreview }: DiagramViewProps) {
   return (
     <g className="diagram">
       <NodeView
@@ -40,7 +41,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         selection={selection}
         dragPreview={dragPreview}
         onSelect={onSelect}
-        onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp}
+        onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onEdgeContextMenu={onEdgeContextMenu}
         ownerModuleName={layout.root.moduleName ?? ''}
       />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
@@ -60,6 +61,7 @@ function NodeView({
   onPortPointerDown,
   onPortPointerMove,
   onPortPointerUp,
+  onEdgeContextMenu,
   ownerModuleName,
 }: {
   node: LayoutNode;
@@ -71,6 +73,7 @@ function NodeView({
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onPortPointerMove?: (pointerId: number, point?: Point) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
+  onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: ReactMouseEvent<SVGPolylineElement>) => void;
   ownerModuleName: string;
 }): ReactElement {
   const selected = selection?.has(node.id) ?? false;
@@ -98,7 +101,7 @@ function NodeView({
         {/* 内部配線は子ノードの下に敷く */}
         <g className="node__edges" transform={`translate(${-node.rect.x} ${-node.rect.y})`}>
           {node.edges.map((edge) => (
-            <EdgeView key={edge.net.name} edge={edge} settings={settings} />
+            <EdgeView key={edge.net.name} edge={edge} settings={settings} moduleName={node.moduleName ?? ownerModuleName} onContextMenu={onEdgeContextMenu} />
           ))}
         </g>
 
@@ -111,7 +114,7 @@ function NodeView({
               selection={selection}
               dragPreview={dragPreview}
               onSelect={onSelect}
-              onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} ownerModuleName={node.moduleName ?? ownerModuleName}
+              onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onEdgeContextMenu={onEdgeContextMenu} ownerModuleName={node.moduleName ?? ownerModuleName}
             />
           ))}
         </g>
@@ -346,7 +349,7 @@ function PortMarker({
 
 // ---------------------------------------------------------------- 配線
 
-function EdgeView({ edge, settings }: { edge: LayoutEdge; settings: LayoutSettings }) {
+function EdgeView({ edge, settings, moduleName, onContextMenu }: { edge: LayoutEdge; settings: LayoutSettings; moduleName: string; onContextMenu?: DiagramViewProps['onEdgeContextMenu'] }) {
   // hidden の Net は描かない。ただし論理接続は保持され Validation は継続する (§10)
   if (!edge.visible) return null;
 
@@ -362,6 +365,8 @@ function EdgeView({ edge, settings }: { edge: LayoutEdge; settings: LayoutSettin
           points={path.map((p) => `${p.x},${p.y}`).join(' ')}
           fill="none"
           vectorEffect="non-scaling-stroke"
+          pointerEvents="stroke"
+          onContextMenu={(event) => onContextMenu?.(moduleName, edge.net.name, path, event)}
         />
       ))}
 
