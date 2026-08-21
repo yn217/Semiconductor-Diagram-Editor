@@ -103,8 +103,8 @@ export function resolveSymbolStyle(drawing: DrawingJson | undefined): SymbolStyl
       s['logicStandard'] === 'ieee-rectangular' ? 'ieee-rectangular' : d.logicStandard,
     internalLabel: {
       show: label?.show !== false,
-      min: pickNumber(label?.fontSize?.minimum, d.internalLabel.min),
-      max: pickNumber(label?.fontSize?.maximum, d.internalLabel.max),
+      min: pickNumber(label?.fontSize?.minimum, pickNumber(s['fontSize'], d.internalLabel.min)),
+      max: pickNumber(label?.fontSize?.maximum, pickNumber(s['fontSize'], d.internalLabel.max)),
     },
     gate: pickSize(s['gate'], d.gate),
     ff: pickSize(s['ff'], d.ff),

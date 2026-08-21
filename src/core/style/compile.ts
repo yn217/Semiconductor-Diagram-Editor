@@ -309,6 +309,7 @@ function applyRuleToDrawing(
       if (num('grid-size') !== undefined) canvas['grid'] = num('grid-size');
       const symbols = obj(drawing, 'symbols');
       if (val('font-family') !== undefined) symbols['fontFamily'] = val('font-family');
+      if (num('font-size') !== undefined) symbols['fontSize'] = num('font-size');
       break;
     }
     case 'module': {

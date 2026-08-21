@@ -1316,6 +1316,11 @@ export function App() {
                 if (property === 'fill') current.fill = value;
                 else if (property === 'stroke') current.stroke = value;
                 else if (property === 'stroke-width') current.strokeWidth = Number(value);
+                else if (property === 'font-family') current.fontFamily = value;
+                else if (property === 'font-size') current.fontSize = Number(value);
+                else if (property === 'font-weight') current.fontWeight = value;
+                else if (property === 'font-style') current.fontStyle = value;
+                else if (property === 'color') current.color = value;
                 else return drawing;
                 symbolOverrides[selectedNode.id] = current;
                 return { ...drawing, symbolOverrides };

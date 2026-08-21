@@ -339,6 +339,8 @@ export interface DrawingJson {
     [k: string]: unknown;
   };
   symbols?: {
+    fontFamily?: string;
+    fontSize?: number;
     defaultSize?: { mode?: 'percent' | 'absolute'; scale?: number; w?: number; h?: number };
     aspectRatio?: { mode?: 'preserve' | 'ignore' | 'custom'; value?: number };
     logicStandard?: 'ieee-distinctive' | 'ieee-rectangular';
