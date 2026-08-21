@@ -504,6 +504,7 @@ export interface DrawingShapeJson extends DrawingGeometryJson {
   text?: string;
   textColor?: string;
   fontSize?: number;
+  fontWeight?: string | number;
   rotation?: number;
 }
 

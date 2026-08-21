@@ -364,6 +364,8 @@ export function App() {
   const selectedStyle = useMemo(() => {
     if (selection.size !== 1) return undefined;
     const id = [...selection][0]!;
+    const shape = loaded?.resolved.drawing.shapes?.find((item) => item.id === id);
+    if (shape) return { fill: shape.fill, stroke: shape.stroke, strokeWidth: shape.strokeWidth, strokeDasharray: shape.dash };
     const raw = loaded?.resolved.drawing.symbolOverrides?.[id];
     if (!raw) return undefined;
     return {
@@ -372,7 +374,7 @@ export function App() {
       strokeWidth: typeof raw.strokeWidth === 'number' ? raw.strokeWidth : undefined,
       strokeDasharray: typeof raw.strokeDasharray === 'string' ? raw.strokeDasharray : undefined,
     };
-  }, [loaded?.resolved.drawing.symbolOverrides, selection]);
+  }, [loaded?.resolved.drawing.shapes, loaded?.resolved.drawing.symbolOverrides, selection]);
 
   const onSelectionReplace = useCallback((ids: string[]) => setSelection(new Set(ids)), []);
 
@@ -1696,6 +1698,23 @@ export function App() {
             onRepeatArray={onRepeatArray}
             onCreatePortArray={onCreatePortArray}
             onApplyStyle={(property, value) => {
+              const selectedShape = (loaded?.resolved.drawing.shapes ?? []).find((shape) => selection.has(shape.id));
+              if (selectedShape) {
+                editDrawing(`Shape ${property} 変更`, (drawing) => ({
+                  ...drawing,
+                  shapes: (drawing.shapes ?? []).map((shape) => shape.id !== selectedShape.id ? shape : {
+                    ...shape,
+                    fill: property === 'fill' ? value : shape.fill,
+                    stroke: property === 'stroke' ? value : shape.stroke,
+                    strokeWidth: property === 'stroke-width' ? Number(value) : shape.strokeWidth,
+                    dash: property === 'stroke-dasharray' ? (value === 'none' ? undefined : value) : shape.dash,
+                    textColor: property === 'color' ? value : shape.textColor,
+                    fontSize: property === 'font-size' ? Number(value) : shape.fontSize,
+                    fontWeight: property === 'font-weight' ? value : shape.fontWeight,
+                  }),
+                }));
+                return;
+              }
               const selectedNode = flat.find((node) => selection.has(node.id));
               if (!selectedNode) return;
               if (isV2 && styleFilePath) {
