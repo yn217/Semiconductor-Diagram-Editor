@@ -1,6 +1,7 @@
 import type { Point, Rect } from '../model/types';
 import type { DiagramLayout } from '../layout/types';
 import { bendCount, detourRatio, expandRect, gridError, parallelSegmentDistance, pathLength, pointOnRectBoundary, rectsOverlap, segmentIntersectsRect, segmentsIntersect } from './geometryMetrics';
+import { DEFAULT_ROUTING_POLICY } from '../routing/policy';
 
 export type LintSeverity = 'ERROR' | 'WARNING' | 'INFO';
 export interface LintDiagnostic { ruleId: string; severity: LintSeverity; targetId?: string; message: string; evidence?: Record<string, unknown>; }
@@ -34,12 +35,12 @@ export function lintSchematic(input: SchematicLintInput): LintDiagnostic[] {
     if (a.netId !== b.netId && segmentsIntersect(a.segment, b.segment) && !sharesJunction) diagnostics.push({ ruleId: 'ROUTE-001', severity: 'WARNING', targetId: a.netId, message: `Net ${a.netId} crosses ${b.netId} without an explicit junction.` });
     if (a.netId !== b.netId) {
       const gap = parallelSegmentDistance(a.segment, b.segment);
-      if (gap !== undefined && gap < 8) diagnostics.push({ ruleId: 'ROUTE-013', severity: 'WARNING', targetId: a.netId, message: `Parallel nets are too close (${gap.toFixed(2)}).`, evidence: { distance: gap, recommended: 8 } });
+      if (gap !== undefined && gap < DEFAULT_ROUTING_POLICY.parallelSpacing) diagnostics.push({ ruleId: 'ROUTE-013', severity: 'WARNING', targetId: a.netId, message: `Parallel nets are too close (${gap.toFixed(2)}).`, evidence: { distance: gap, recommended: DEFAULT_ROUTING_POLICY.parallelSpacing } });
     }
   }
   for (const net of input.nets) for (const path of net.paths) {
     const bends = bendCount(path); const ratio = detourRatio(path);
-    if (bends >= 4) diagnostics.push({ ruleId: 'ROUTE-003', severity: 'WARNING', targetId: net.id, message: `Net has ${bends} bends.`, evidence: { bends } });
+    if (bends > DEFAULT_ROUTING_POLICY.maxPreferredBends) diagnostics.push({ ruleId: 'ROUTE-003', severity: 'WARNING', targetId: net.id, message: `Net has ${bends} bends.`, evidence: { bends, preferredMaximum: DEFAULT_ROUTING_POLICY.maxPreferredBends } });
     if (ratio > 2) diagnostics.push({ ruleId: 'ROUTE-004', severity: 'WARNING', targetId: net.id, message: `Net detour ratio is ${ratio.toFixed(2)}.`, evidence: { detourRatio: ratio } });
   }
   return diagnostics;
