@@ -113,6 +113,20 @@ describe('align (仕様書 §7.1)', () => {
     expect(result.applied).toBe(0);
     expect(rectOf(r, 'a').x).toBe(10);
   });
+
+  it('strong align は既存の preferred position より優先される', () => {
+    const r = root([
+      node('a', { x: 10, y: 40, w: 40, h: 20 }),
+      node('b', { x: 80, y: 120, w: 40, h: 20 }),
+    ]);
+    apply(r, [
+      { id: 'gui-position-a', type: 'position', entities: ['a'], at: { x: 10, y: 40 }, strength: 'preferred' },
+      { id: 'gui-position-b', type: 'position', entities: ['b'], at: { x: 80, y: 120 }, strength: 'preferred' },
+      { id: 'gui-align-ab', type: 'align', entities: ['a', 'b'], alignment: 'top', strength: 'strong' },
+    ]);
+    expect(rectOf(r, 'a').y).toBe(40);
+    expect(rectOf(r, 'b').y).toBe(40);
+  });
 });
 
 describe('distribute (仕様書 §7.1)', () => {
@@ -345,19 +359,19 @@ describe('avoid-overlap と重なり検出 (仕様書 §7.3)', () => {
 });
 
 describe('strength と有効・無効 (仕様書 §3.1, §7)', () => {
-  it('強い制約を先に適用する', () => {
+  it('強い制約を最後に適用し、弱い制約に上書きされない', () => {
     const r = root([
       node('a', { x: 0, y: 0, w: 20, h: 20 }),
       node('b', { x: 100, y: 0, w: 20, h: 20 }),
     ]);
 
-    // weak が先に書かれていても、required が後勝ちになるよう強い順に適用する
+    // 宣言順に関係なく、required が最終値を所有する。
     apply(r, [
       { id: 'weak', type: 'position', entities: ['b'], at: { x: 500 }, strength: 'weak' },
       { id: 'req', type: 'position', entities: ['b'], at: { x: 300 }, strength: 'required' },
     ]);
 
-    expect(rectOf(r, 'b').x).toBe(500);
+    expect(rectOf(r, 'b').x).toBe(300);
   });
 
   it('enabled: false の制約は適用しない', () => {

@@ -5,9 +5,9 @@
  * §7.1 の制約群を直接は表現できない。そこで **ELK 出力に対する決定論的な
  * ポストパス** として制約を適用する。
  *
- * 適用順は strength の強い順 (required > strong > preferred > weak)。
- * 同順位は priority、さらに同じなら宣言順。強い制約を後から弱い制約が
- * 壊さないよう、強いものを先に確定させてから弱いものを載せる。
+ * 適用順は strength の弱い順 (weak < preferred < strong < required)。
+ * 同順位は priority、さらに同じなら宣言順。強い制約を最後に適用し、
+ * 同じ座標自由度を弱い制約が後から上書きできないようにする。
  *
  * `disabled` と `enabled: false` は適用しない (仕様書 §3.1)。
  */
@@ -73,7 +73,7 @@ export function applyConstraints(
 
   const ordered = [...constraints]
     .filter((c) => isActive(c, issues))
-    .sort(byStrength);
+    .sort((a, b) => byStrength(b, a));
 
   let applied = 0;
   let skipped = 0;
