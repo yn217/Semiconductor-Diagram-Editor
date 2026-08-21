@@ -217,6 +217,12 @@ body {
 
 .tree__module {
   font-weight: 600;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
 }
 
 .tree__icon {
@@ -234,12 +240,26 @@ body {
 .tree__instance {
   color: var(--info);
   font-family: Consolas, 'Courier New', monospace;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .tree__type,
 .tree__meta {
   color: var(--muted);
   font-size: 12px;
+  flex: 0 1 auto;
+  white-space: nowrap;
+}
+
+@container (max-width: 340px) {
+  .tree__meta { display: none; }
+  .tree__type { max-width: 72px; overflow: hidden; text-overflow: ellipsis; }
+  .tree__label, .tree__node--leaf { gap: 4px; }
+  .tree__node { margin-left: 8px !important; }
 }
 
 .tag {
@@ -651,6 +671,7 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  container-type: inline-size;
 }
 
 .side-tabs {

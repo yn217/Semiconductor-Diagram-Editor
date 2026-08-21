@@ -30,7 +30,7 @@ export const DEFAULT_UI_PREFS: UiPrefs = {
   layoutSplit: 'left-right',
 };
 
-const MIN_PANEL_WIDTH = 220;
+const MIN_PANEL_WIDTH = 260;
 const MAX_PANEL_WIDTH = 800;
 
 function loadPrefs(): UiPrefs {
