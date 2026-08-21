@@ -88,6 +88,10 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
           y1={connectionPreview.source.y}
           x2={connectionPreview.current.x}
           y2={connectionPreview.current.y}
+          stroke="#175cd3"
+          strokeWidth={2}
+          strokeDasharray="6 4"
+          vectorEffect="non-scaling-stroke"
           pointerEvents="none"
         />
       )}
