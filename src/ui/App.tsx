@@ -55,6 +55,7 @@ import { registerCustomDefinition } from '../core/symbols/customRegistry';
 import { parseSymbolDefinition, parseSymbolLibrary, SYMBOL_LIBRARY_STORAGE_KEY } from '../core/symbolLibrary/storage';
 import { addGuide, moveGuide, removeGuide } from '../interaction/guides';
 import { checkAtomicLayerChange } from '../core/editing/layerPolicy';
+import { repeatSymbolMutator } from '../interaction/symbolArray';
 import '../types/debug';
 
 registerBuiltinSymbols();
@@ -519,6 +520,22 @@ export function App() {
     if (!group) return;
     editDrawing('Presentation Group解除', (drawing) => ungroupDrawingObject(drawing, group.id));
   }, [editDrawing, layers.drawingDefaults, selection]);
+
+  const onRepeatArray = useCallback(() => {
+    const selected = flat.find((node) => selection.has(node.id));
+    if (!selected) return;
+    const moduleName = selected.moduleName ?? effectiveRoot;
+    if (!moduleName) return;
+    const rows = Number(window.prompt('行数', '2'));
+    const columns = Number(window.prompt('列数', '2'));
+    const spacingX = Number(window.prompt('列間隔', '120'));
+    const spacingY = Number(window.prompt('行間隔', '80'));
+    if (![rows, columns, spacingX, spacingY].every(Number.isFinite) || rows < 1 || columns < 1) return;
+    const pattern = window.prompt('名前パターン（{n}/{row}/{col}）', `${selected.instanceName}_{n}`) ?? undefined;
+    void editCircuitAt('Symbol配列生成', repeatSymbolMutator({
+      moduleName, templateId: selected.id, rows, columns, spacingX, spacingY, namePattern: pattern,
+    }));
+  }, [editCircuitAt, effectiveRoot, flat, selection]);
 
   const onCopy = useCallback(() => {
     const placements = loaded?.resolved.drawing.symbolPlacements ?? [];
@@ -1597,6 +1614,7 @@ export function App() {
             onInsertShape={onInsertShape}
             onGroup={onGroup}
             onUngroup={onUngroup}
+            onRepeatArray={onRepeatArray}
             onApplyStyle={(property, value) => {
               const selectedNode = flat.find((node) => selection.has(node.id));
               if (!selectedNode) return;

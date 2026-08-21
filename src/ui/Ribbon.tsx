@@ -79,6 +79,7 @@ export function Ribbon({
   onPaste = () => undefined,
   onGroup = () => undefined,
   onUngroup = () => undefined,
+  onRepeatArray = () => undefined,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -140,6 +141,7 @@ export function Ribbon({
   onPaste?: () => void;
   onGroup?: () => void;
   onUngroup?: () => void;
+  onRepeatArray?: () => void;
 }) {
   const [activeTab, setActiveTab] = useState('ホーム');
 
@@ -257,6 +259,7 @@ export function Ribbon({
                   <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onPaste} title="Symbolを貼り付け">貼り付け</button>
                   <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onGroup} disabled={selection.size < 1} title="選択オブジェクトをPresentation Group化">グループ化</button>
                   <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onUngroup} disabled={selection.size < 1} title="選択中メンバーのPresentation Groupを解除">グループ解除</button>
+                  <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onRepeatArray} disabled={selection.size !== 1} title="選択したSymbolを行列状に複製">配列生成</button>
                   <button
                     type="button"
                     className={`ribbon-btn ribbon-btn--icon ${tool === 'select' ? 'ribbon-btn--active' : ''}`}
