@@ -22,7 +22,7 @@ import type { DetailLevel, GuideJson, Rect } from '../core/model/types';
 import { parseStylesheet } from '../core/style/parser';
 import type { StyleUpdateOp } from '../core/document/styleMutation';
 import { locateAllInSource, type SourceRange } from '../core/io/sourceLocate';
-import type { LayoutNode } from '../core/layout/types';
+import type { DiagramLayout, LayoutNode } from '../core/layout/types';
 import { Canvas } from './Canvas';
 import { StatusBar } from './StatusBar';
 import { CatalogPage } from './CatalogPage';
@@ -180,6 +180,8 @@ export function App() {
   const undo = useDocumentStore((s) => s.undo);
   const redo = useDocumentStore((s) => s.redo);
   const history = useDocumentStore((s) => s.history);
+  const layoutSnapshot = useDocumentStore((s) => s.layoutSnapshot);
+  const recordLayoutHistory = useDocumentStore((s) => s.recordLayoutHistory);
   const layers = useDocumentStore((s) => s.layers);
   const editCircuit = useDocumentStore((s) => s.editCircuit);
   const editCircuitAt = useDocumentStore((s) => s.editCircuitAt);
@@ -244,6 +246,12 @@ export function App() {
     () => ({ detailLevel, presentationOverrides, ...(resolvedLayoutRootModule ? { rootModule: resolvedLayoutRootModule } : {}) }),
     [detailLevel, presentationOverrides, resolvedLayoutRootModule],
   );
+  const onRerouteHistory = useCallback(
+    (before: DiagramLayout, after: DiagramLayout) => {
+      recordLayoutHistory('配線再計算', before, after);
+    },
+    [recordLayoutHistory],
+  );
   /**
    * R6: drag/resize commit の直前に true をセットし、ELK 再配置をスキップさせる
    * one-shot フラグ。`onMoveSymbols`/`onResizeSymbol` だけがセットする
@@ -269,7 +277,7 @@ export function App() {
     void undo();
   }, [forceLayoutRestoreRender, undo]);
   const layoutRestoreRef = useRef<NonNullable<ReturnType<typeof useDiagramLayout>>['layout']>(undefined);
-  const diagram = useDiagramLayout(loaded, layoutOptions, positionalEditRef, layoutRestoreRef);
+  const diagram = useDiagramLayout(loaded, layoutOptions, positionalEditRef, layoutRestoreRef, layoutSnapshot, onRerouteHistory);
 
   useEffect(() => {
     const drawing = loaded?.resolved.drawing;

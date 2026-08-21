@@ -87,6 +87,8 @@ export function useDiagramLayout(
    */
   positionalEditRef?: { current: boolean },
   restoreLayoutRef?: { current: DiagramLayout | undefined },
+  layoutOverride?: DiagramLayout,
+  onRerouteHistory?: (before: DiagramLayout, after: DiagramLayout) => void,
 ): DiagramResult | undefined {
   const key = JSON.stringify(options);
 
@@ -226,7 +228,7 @@ export function useDiagramLayout(
    * bounds は完全に不変であることが保証される。
    */
   const runReroute = useCallback(() => {
-    const current = refined ?? base;
+    const current = layoutOverride && base ? { ...(refined ?? base), layout: layoutOverride } : refined ?? base;
     if (!loaded || !current?.layout) return;
     const issues = new IssueCollector();
     issues.merge(loaded.issues);
@@ -241,10 +243,11 @@ export function useDiagramLayout(
     // Undo用に「引き直す前」のCoreDiagramResultをまるごと保存する
     // (layout/issues/cdcすべて — Undoは新たに何も計算せず、そのまま戻す)。
     rerouteSnapshot.current = { before: current, at: Date.now() };
+    onRerouteHistory?.(current.layout, layout);
     lastValidLayout.current = layout;
     setRefined({ ...current, layout, issues, cdc, qualityDiagnostics: lintDiagramLayout(layout, { grid: current.settings.routingGrid, minSymbolSpacing: 16 }) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, base, refined]);
+  }, [loaded, base, refined, layoutOverride, onRerouteHistory]);
 
   const undoReroute = useCallback(() => {
     const snapshot = rerouteSnapshot.current;
@@ -255,7 +258,11 @@ export function useDiagramLayout(
   }, []);
 
   const restored = restoreLayoutRef?.current;
-  const result = restored && base ? { ...base, layout: restored } : refined ?? base;
+  const result = layoutOverride && base
+    ? { ...base, layout: layoutOverride }
+    : restored && base
+      ? { ...base, layout: restored }
+      : refined ?? base;
   if (!result) return undefined;
   return {
     ...result,
