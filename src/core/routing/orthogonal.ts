@@ -240,7 +240,9 @@ function routeNet(
             routingMode,
             ctx.settings.routingGrid,
             (relaxedRules) => {
-              routingCoverage.relaxedBranches.push({ netName: net.name, branchIndex, relaxedRules });
+              if (relaxedRules.length > 0) {
+                routingCoverage.relaxedBranches.push({ netName: net.name, branchIndex, relaxedRules });
+              }
             },
           );
 
@@ -1182,18 +1184,33 @@ function routeBranchV2(
       const bfsScore = computeRouteScore(fullPath, keepoutList, existingPaths, bfsPath.length - 2, trunk, branch);
       // Compare BFS result with best bend candidate
       if (compareRouteScore(bfsScore, bestCandidate.score) <= 0) {
-        onRelaxed?.(['preferred-bend-count']);
+        onRelaxed?.(relaxationRulesFor(bfsScore));
         return fullPath;
       }
     }
 
     // Return best bend candidate even with collisions
+    onRelaxed?.(relaxationRulesFor(bestCandidate.score));
     return bestCandidate.path;
   }
 
   // No bend candidates could be constructed: fallback to lead-out only
   // (Practically should not reach here for orthogonal routing)
   return [trunk.at, trunkLeadEnd, branchLeadEnd, branch.at];
+}
+
+/**
+ * Convert soft quality degradation in a selected route into stable diagnostics.
+ * Obstacle and port-direction violations are deliberately excluded: they are
+ * hard constraints and must never be reported as an accepted relaxation.
+ */
+function relaxationRulesFor(score: RouteScore): string[] {
+  const rules: string[] = [];
+  if (score.falseConnectionRisk > 0) rules.push('parallel-spacing');
+  if ((score.preferredBendExcess ?? Math.max(0, score.bendCount - DEFAULT_ROUTING_POLICY.maxPreferredBends)) > 0) {
+    rules.push('preferred-bend-count');
+  }
+  return rules;
 }
 
 /**
