@@ -35,10 +35,11 @@ export interface DiagramViewProps {
   onNetLabelPointerDown?: (netId: string, labelId: string, pointerId: number) => void;
   onNetLabelPointerMove?: (pointerId: number, point: Point) => void;
   onNetLabelPointerUp?: (pointerId: number, point: Point) => void;
+  onAnnotationDoubleClick?: (annotationId: string) => void;
   connectionPreview?: { source: Point; target: Point };
 }
 
-export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, onNetLabelPointerDown, onNetLabelPointerMove, onNetLabelPointerUp, connectionPreview }: DiagramViewProps) {
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, onNetLabelPointerDown, onNetLabelPointerMove, onNetLabelPointerUp, onAnnotationDoubleClick, connectionPreview }: DiagramViewProps) {
   return (
     <g className="diagram">
       <NodeView
@@ -50,7 +51,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp}
         ownerModuleName={layout.root.moduleName ?? ''}
       />
-      <AnnotationViews annotations={settings.annotations} />
+      <AnnotationViews annotations={settings.annotations} onDoubleClick={onAnnotationDoubleClick} />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
     </g>
   );
@@ -230,8 +231,8 @@ function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, o
   })}</g>;
 }
 
-function AnnotationViews({ annotations }: { annotations: LayoutSettings['annotations'] }) {
-  return <g className="drawing-annotations" pointerEvents="none">
+function AnnotationViews({ annotations, onDoubleClick }: { annotations: LayoutSettings['annotations']; onDoubleClick?: (annotationId: string) => void }) {
+  return <g className="drawing-annotations" pointerEvents="visiblePainted">
     {annotations.filter((annotation) => annotation.visible !== false).map((annotation) => {
       const { x, y, width, height } = annotation.geometry;
       const textValue = annotation.text ?? annotation.id;
@@ -243,7 +244,7 @@ function AnnotationViews({ annotations }: { annotations: LayoutSettings['annotat
       const lineHeight = fontSize * 1.2;
       const textHeight = lines.length * lineHeight;
       const ty = annotation.verticalAlign === 'middle' ? y + (height - textHeight) / 2 + fontSize : annotation.verticalAlign === 'bottom' ? y + height - textHeight + fontSize : y + fontSize;
-      return <g key={annotation.id} className="drawing-annotation" transform={`translate(${x} ${y})`}>
+      return <g key={annotation.id} className="drawing-annotation" transform={`translate(${x} ${y})`} onDoubleClick={(event) => { event.stopPropagation(); onDoubleClick?.(annotation.id); }}>
         {annotation.callout && <line className="drawing-annotation__leader" x1={width / 2} y1={height / 2} x2={annotation.callout.x - x} y2={annotation.callout.y - y} stroke={color} strokeWidth={annotation.borderWidth ?? 1} />}
         {annotation.background && <rect className="drawing-annotation__background" x={0} y={0} width={width} height={height} rx={3} fill={annotation.background} fillOpacity={annotation.backgroundOpacity ?? 1} stroke={annotation.border ?? 'none'} strokeWidth={annotation.borderWidth ?? 1} />}
         <text x={tx - x} y={ty - y} textAnchor={anchor} fill={color} fontFamily={annotation.fontFamily ?? 'Arial, sans-serif'} fontSize={fontSize} fontWeight={annotation.fontWeight} fontStyle={annotation.fontStyle}>

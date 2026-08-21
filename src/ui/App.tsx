@@ -406,6 +406,17 @@ export function App() {
     });
   }, [editDrawing]);
 
+  const onAnnotationDoubleClick = useCallback((annotationId: string) => {
+    const annotation = (layers.drawingDefaults as DrawingJson | undefined)?.labels?.find((item) => item.id === annotationId);
+    if (!annotation) return;
+    const nextText = window.prompt('注記を編集', annotation.text ?? '');
+    if (nextText === null || nextText === annotation.text) return;
+    editDrawing('自由テキスト編集', (drawing) => ({
+      ...drawing,
+      labels: (drawing.labels ?? []).map((item) => item.id === annotationId ? { ...item, text: nextText } : item),
+    }));
+  }, [editDrawing, layers.drawingDefaults]);
+
   const onCopy = useCallback(() => {
     const placements = loaded?.resolved.drawing.symbolPlacements ?? [];
     const symbols = (loaded?.resolved.circuit.moduleDefinitions ?? []).flatMap((module) => module.symbols.filter((symbol) => selection.has(symbol.id)));
@@ -1548,6 +1559,7 @@ export function App() {
                     onNetLabelPointerDown={onNetLabelPointerDown}
                     onNetLabelPointerMove={onNetLabelPointerMove}
                     onNetLabelPointerUp={onNetLabelPointerUp}
+                    onAnnotationDoubleClick={onAnnotationDoubleClick}
                     connectionPreview={connectionPreview}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}
