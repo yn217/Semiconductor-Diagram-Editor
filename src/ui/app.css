@@ -1821,6 +1821,7 @@ body {
 
 .port__hit-area { fill: transparent; stroke: transparent; pointer-events: all; cursor: crosshair; }
 .canvas--connect .port__hit-area:hover { fill: rgba(23, 92, 211, 0.22); stroke: #175cd3; stroke-width: 1; }
+.connection-preview { stroke: #175cd3; stroke-width: 2; stroke-dasharray: 6 4; fill: none; opacity: 0.85; }
 
 .layers-panel { padding: 8px; }
 .layers-panel__toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }

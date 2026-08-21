@@ -10,7 +10,8 @@ import type { ReactElement } from 'react';
 
 import type { DiagramLayout } from '../core/layout/types';
 import type { LayoutSettings } from '../core/layout/settings';
-import type { Rect } from '../core/model/types';
+import type { Point, Rect } from '../core/model/types';
+import { clientToModel } from '../interaction/viewport';
 import { DiagramView } from '../render/DiagramView';
 import type { CanvasInteraction } from '../interaction/useCanvasInteraction';
 import type { ConnectionPort } from '../interaction/connection';
@@ -23,9 +24,10 @@ export interface CanvasProps {
   onSelect?: (id: string, additive: boolean, alt: boolean) => void;
   children?: ReactElement | ReactElement[];
   onPortClick?: (port: ConnectionPort) => void;
-  onPortPointerDown?: (port: ConnectionPort, pointerId: number) => void;
-  onPortPointerMove?: (pointerId: number) => void;
+  onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
+  onPortPointerMove?: (pointerId: number, point?: Point) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
+  connectionPreview?: { source: Point; target: Point };
 }
 
 export function Canvas({
@@ -39,6 +41,7 @@ export function Canvas({
   onPortPointerDown,
   onPortPointerMove,
   onPortPointerUp,
+  connectionPreview,
 }: CanvasProps) {
   const {
     viewport: v,
@@ -68,7 +71,7 @@ export function Canvas({
       onKeyDown={handlers.onKeyDown}
       onWheel={handlers.onWheel}
       onPointerDown={handlers.onPointerDown}
-      onPointerMove={(event) => { handlers.onPointerMove(event); onPortPointerMove?.(event.pointerId); }}
+      onPointerMove={(event) => { handlers.onPointerMove(event); onPortPointerMove?.(event.pointerId, clientToModel(v, event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY)); }}
       onPointerUp={handlers.onPointerUp}
       onContextMenu={handlers.onContextMenu}
     >
@@ -84,7 +87,7 @@ export function Canvas({
       {settings.view.showGrid && <VisualGrid spacing={settings.grid} viewport={v} />}
       {settings.view.showGuides && <PersistentGuides guides={settings.guides} viewport={v} />}
 
-      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} />
+      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} connectionPreview={connectionPreview} />
 
       {snapGuides && <SnapGuideLines guides={snapGuides} viewport={v} />}
       {resizeHandles && <ResizeHandles handles={resizeHandles} viewport={v} />}

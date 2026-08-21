@@ -18,7 +18,7 @@ import { resolveSymbolStyle } from '../core/symbols/style';
 import { useCanvasInteraction, type HierarchyDropTarget } from '../interaction/useCanvasInteraction';
 import { isTextEntryTarget } from '../interaction/bindings';
 import { positionConstraint, sizeConstraint, upsertConstraint } from '../interaction/symbolEdits';
-import type { DetailLevel, GuideJson, Rect } from '../core/model/types';
+import type { DetailLevel, GuideJson, Point, Rect } from '../core/model/types';
 import { parseStylesheet } from '../core/style/parser';
 import type { StyleUpdateOp } from '../core/document/styleMutation';
 import { locateAllInSource, type SourceRange } from '../core/io/sourceLocate';
@@ -79,7 +79,8 @@ export function App() {
   }, []);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [connectionSource, setConnectionSource] = useState<ConnectionPort | undefined>();
-  const pendingConnectionRef = useRef<{ port: ConnectionPort; pointerId: number; dragging: boolean } | undefined>(undefined);
+  const pendingConnectionRef = useRef<{ port: ConnectionPort; pointerId: number; dragging: boolean; sourcePoint?: Point } | undefined>(undefined);
+  const [connectionPreview, setConnectionPreview] = useState<{ source: Point; target: Point } | undefined>(undefined);
   const [hierarchyDrag, setHierarchyDrag] = useState<{
     ids: readonly string[];
     targetModuleName?: string;
@@ -634,15 +635,17 @@ export function App() {
     setHierarchyNotice(`接続完了: ${connectionSource.endpoint} → ${port.endpoint}`);
   }, [connectionSource, editCircuit, interaction.tool]);
 
-  const onPortPointerDown = useCallback((port: ConnectionPort, pointerId: number) => {
+  const onPortPointerDown = useCallback((port: ConnectionPort, pointerId: number, point?: Point) => {
     if (interaction.tool !== 'connect') return;
-    pendingConnectionRef.current = { port, pointerId, dragging: false };
+    pendingConnectionRef.current = { port, pointerId, dragging: false, sourcePoint: point };
+    setConnectionPreview(undefined);
   }, [interaction.tool]);
 
-  const onPortPointerMove = useCallback((pointerId: number) => {
+  const onPortPointerMove = useCallback((pointerId: number, point?: Point) => {
     const pending = pendingConnectionRef.current;
     if (pending?.pointerId === pointerId) {
       pending.dragging = true;
+      if (pending.sourcePoint && point) setConnectionPreview({ source: pending.sourcePoint, target: point });
       setHierarchyNotice(`接続中: ${pending.port.endpoint}`);
     }
   }, []);
@@ -651,6 +654,7 @@ export function App() {
     const pending = pendingConnectionRef.current;
     if (!pending || pending.pointerId !== pointerId) return;
     pendingConnectionRef.current = undefined;
+    setConnectionPreview(undefined);
     if (!pending.dragging) {
       // 従来のクリック/クリック操作はそのまま維持する。
       onPortClick(port);
@@ -675,6 +679,7 @@ export function App() {
     const cancelConnectionDrag = () => {
       if (pendingConnectionRef.current?.dragging) setHierarchyNotice('接続をキャンセルしました');
       pendingConnectionRef.current = undefined;
+      setConnectionPreview(undefined);
     };
     window.addEventListener('pointerup', cancelConnectionDrag);
     window.addEventListener('pointercancel', cancelConnectionDrag);
@@ -1223,6 +1228,7 @@ export function App() {
                     onPortPointerDown={onPortPointerDown}
                     onPortPointerMove={onPortPointerMove}
                     onPortPointerUp={onPortPointerUp}
+                    connectionPreview={connectionPreview}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}
                 </Canvas>
