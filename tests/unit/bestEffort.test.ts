@@ -68,6 +68,39 @@ describe('健全な入力', () => {
     expect(drawn(layout)).toEqual(expect.arrayContaining(['u_mux', 'u_ff', 'u_ff2']));
     expect(issues.bySeverity('error')).toHaveLength(0);
   });
+
+  it('overflow: reflow は枠を拡張せず、子を決定的に再配置する', () => {
+    const drawing: DrawingJson = {
+      ...BUILTIN_DRAWING_DEFAULTS,
+      module: { ...BUILTIN_DRAWING_DEFAULTS.module, overflow: 'reflow' },
+      layoutConstraints: [
+        {
+          id: 'fixed-top-frame',
+          type: 'size',
+          entities: ['top'],
+          size: { mode: 'absolute', width: 300, height: 300 },
+        },
+      ],
+    };
+
+    const { layout, issues } = run(healthy(), drawing);
+    const root = layout!.root;
+    const children = root.children;
+
+    expect(root.rect.w).toBe(300);
+    expect(root.rect.h).toBe(300);
+    expect(children.length).toBe(3);
+    expect(issues.has('overflow-reflow-applied')).toBe(true);
+
+    // Reflow後も枠内に収まり、入力順に並ぶことを固定する。
+    expect(children.map((child) => child.instanceName)).toEqual(['u_mux', 'u_ff', 'u_ff2']);
+    for (const child of children) {
+      expect(child.rect.x).toBeGreaterThanOrEqual(root.rect.x);
+      expect(child.rect.y).toBeGreaterThanOrEqual(root.rect.y);
+      expect(child.rect.x + child.rect.w).toBeLessThanOrEqual(root.rect.x + root.rect.w);
+      expect(child.rect.y + child.rect.h).toBeLessThanOrEqual(root.rect.y + root.rect.h);
+    }
+  });
 });
 
 describe('Symbol 単位の隔離', () => {
