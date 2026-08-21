@@ -16,6 +16,8 @@ import type { DragPreview } from '../interaction/useCanvasInteraction';
 import type { ConnectionPort } from '../interaction/connection';
 import type { Point } from '../core/model/types';
 
+let activePortDrag: { moved: boolean } | undefined;
+
 export interface DiagramViewProps {
   layout: DiagramLayout;
   settings: LayoutSettings;
@@ -49,9 +51,15 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
     if (!connectionSource) return;
     const onMove = (event: PointerEvent) => updateConnectionDrag(documentPointFromPointer(event));
     const onUp = (event: PointerEvent) => {
-      if (!event.defaultPrevented) finishConnectionDrag();
+      if (!event.defaultPrevented) {
+        activePortDrag = undefined;
+        finishConnectionDrag();
+      }
     };
-    const onCancel = () => finishConnectionDrag();
+    const onCancel = () => {
+      activePortDrag = undefined;
+      finishConnectionDrag();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') finishConnectionDrag();
     };
@@ -271,27 +279,33 @@ function PortHitArea({ node, point, port, onPortClick, onPortDragStart, onPortDr
     onPointerDown={(event) => {
       event.stopPropagation();
       moved.current = false;
+      activePortDrag = { moved: false };
       start.current = { x: event.clientX, y: event.clientY };
       onPortDragStart?.(port, point);
     }}
     onPointerMove={(event) => {
       const origin = start.current;
       if (!origin) return;
-      if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >= 4) moved.current = true;
+      if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >= 4) {
+        moved.current = true;
+        if (activePortDrag) activePortDrag.moved = true;
+      }
       if (moved.current) onPortDragMove?.(svgPointFromPointer(event));
     }}
     onPointerUp={(event) => {
       event.stopPropagation();
       event.preventDefault();
       start.current = undefined;
-      if (moved.current) onPortDragEnd?.(port);
+      if (activePortDrag?.moved || moved.current) onPortDragEnd?.(port);
       else onPortClick?.(port);
+      activePortDrag = undefined;
       moved.current = false;
     }}
     onPointerCancel={(event) => {
       event.stopPropagation();
       start.current = undefined;
-      if (moved.current) onPortDragEnd?.();
+      if (activePortDrag?.moved || moved.current) onPortDragEnd?.();
+      activePortDrag = undefined;
       moved.current = false;
     }}
     onClick={(event) => event.stopPropagation()}
