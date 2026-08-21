@@ -1093,10 +1093,26 @@ export function App() {
             onInsertSymbol={onInsertSymbol}
             onApplyStyle={(property, value) => {
               const selectedNode = flat.find((node) => selection.has(node.id));
-              if (!selectedNode || !styleFilePath) return;
-              void updateStyleAt(`Ribbon ${property} 変更`, [
-                { selector: `#${selectedNode.id}`, declarations: { [property]: value } },
-              ]);
+              if (!selectedNode) return;
+              if (isV2 && styleFilePath) {
+                void updateStyleAt(`Ribbon ${property} 変更`, [
+                  { selector: `#${selectedNode.id}`, declarations: { [property]: value } },
+                ]);
+                return;
+              }
+              // Legacy projects have no stylesheet overlay. Persist the same
+              // instance-scoped appearance through drawing.symbolOverrides so
+              // the enabled format controls never become a silent no-op.
+              editDrawing(`Ribbon ${property} 変更`, (drawing) => {
+                const symbolOverrides = { ...(drawing.symbolOverrides ?? {}) };
+                const current = { ...(symbolOverrides[selectedNode.id] ?? {}) };
+                if (property === 'fill') current.fill = value;
+                else if (property === 'stroke') current.stroke = value;
+                else if (property === 'stroke-width') current.strokeWidth = Number(value);
+                else return drawing;
+                symbolOverrides[selectedNode.id] = current;
+                return { ...drawing, symbolOverrides };
+              });
             }}
           />
           {projectWorkspace.notice && (
