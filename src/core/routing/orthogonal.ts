@@ -228,15 +228,21 @@ function routeNet(
     const path =
       ctx.settings.routing.style === 'direct'
         ? [trunk.at, b.at]
-        : routeBranchWithCandidates(trunk, b, trunkX, gap, frame, obstacles, paths, routingMode, ctx.settings.routingGrid);
+        : routeBranchWithCandidates(
+          trunk,
+          b,
+          trunkX,
+          gap,
+          frame,
+          obstacles,
+          paths,
+          routingMode,
+          ctx.settings.routingGrid,
+          ctx.settings.routing.avoidSymbols,
+        );
 
     if (ctx.settings.routing.avoidSymbols) {
-      const allowed = new Set(
-        [trunk.endpoint.endpoint?.instance, b.endpoint.endpoint?.instance].filter(
-          (name): name is string => typeof name === 'string',
-        ),
-      );
-      if (hasPathObstacleCollision(path, obstacles, allowed)) {
+      if (hasPathObstacleCollision(path, obstacles, [endpointCorridor(trunk), endpointCorridor(b)])) {
         ctx.issues.warn({
           scope: 'net',
           code: 'degraded-route-symbol-obstacle',
@@ -803,16 +809,14 @@ function routeBranchWithCandidates(
   existingPaths: Point[][],
   routingMode: 'v2' | 'v1' | 'mixed' = 'v1',
   routingGrid = 8,
+  avoidSymbols = true,
 ): Point[] {
   const a = trunk.at;
   const b = branch.at;
-  const allowedSymbolNames = new Set(
-    [trunk.endpoint.endpoint?.instance, branch.endpoint.endpoint?.instance].filter(
-      (name): name is string => typeof name === 'string',
-    ),
-  );
+  const endpointCorridors = [endpointCorridor(trunk), endpointCorridor(branch)];
   const safe = (candidate: Point[]) =>
-    !hasPathObstacleCollision(candidate, obstacles, allowedSymbolNames) && !hasPathCollision(candidate, existingPaths);
+    (!avoidSymbols || !hasPathObstacleCollision(candidate, obstacles, endpointCorridors)) &&
+    !hasPathCollision(candidate, existingPaths);
 
   // Router v2 パス: lead-out 制約を適用
   if (routingMode === 'v2' && trunk.normal && trunk.minimumLead && branch.normal && branch.minimumLead) {
@@ -850,9 +854,9 @@ function routeBranchWithCandidates(
   // Try direct doglegs around each unrelated symbol before falling back to
   // grid search. This preserves compact routes for the common one-obstacle
   // case while still honoring symbol keep-out geometry.
-  const unrelatedRects = obstacles.children
-    .filter(({ instanceName, rect }) => !allowedSymbolNames.has(instanceName) && !rectContainsPoint(rect, a) && !rectContainsPoint(rect, b))
-    .map(({ rect }) => rect);
+  const unrelatedRects = avoidSymbols
+    ? obstacles.children.map(({ rect }) => rect).filter((rect) => !rectContainsPoint(rect, a) && !rectContainsPoint(rect, b))
+    : [];
   for (const rect of unrelatedRects) {
     const margin = 8;
     for (const y of [rect.y - margin, rect.y + rect.h + margin]) {
@@ -872,12 +876,23 @@ function routeBranchWithCandidates(
     w: Math.abs(b.x - a.x) + 2 * searchMargin,
     h: Math.abs(b.y - a.y) + 2 * searchMargin,
   };
+  const endpointInstances = new Set(
+    [trunk.endpoint.endpoint?.instance, branch.endpoint.endpoint?.instance].filter(
+      (name): name is string => typeof name === 'string',
+    ),
+  );
   const obstaclePath = findObstacleAwarePath(
     a,
     b,
-    obstacles.children
-      .filter(({ instanceName }) => !allowedSymbolNames.has(instanceName))
-      .map(({ rect: keepout }) => ({ bounds: keepout, keepout, corridors: [] })),
+    avoidSymbols
+      ? obstacles.children
+        .filter(({ instanceName }) => !endpointInstances.has(instanceName))
+        .map(({ rect: keepout }) => ({
+        bounds: keepout,
+        keepout,
+        corridors: [],
+      }))
+      : [],
     searchBounds,
   );
   if (obstaclePath && safe(obstaclePath)) return obstaclePath;
@@ -1196,14 +1211,82 @@ function buildObstacleSet(frame: LayoutNode): ObstacleSet {
   return { symbolRects, children };
 }
 
-function hasPathObstacleCollision(path: Point[], obstacles: ObstacleSet, allowedSymbolNames: ReadonlySet<string>): boolean {
+interface EndpointCorridor {
+  instanceName?: string;
+  anchor: Point;
+  rect: Rect;
+}
+
+function hasPathObstacleCollision(path: Point[], obstacles: ObstacleSet, endpointCorridors: readonly EndpointCorridor[] = []): boolean {
   for (const child of obstacles.children) {
-    if (allowedSymbolNames.has(child.instanceName) || rectContainsPoint(child.rect, path[0]!) || rectContainsPoint(child.rect, path[path.length - 1]!)) continue;
+    const corridors = endpointCorridors
+      .filter(
+        (corridor) =>
+          corridor.instanceName === child.instanceName || rectContainsPoint(child.rect, corridor.anchor),
+      )
+      .map((corridor) => corridor.rect);
     for (let i = 0; i < path.length - 1; i++) {
-      if (segmentIntersectsRect(path[i]!, path[i + 1]!, child.rect)) return true;
+      if (segmentIntersectsRectOutsideCorridors(path[i]!, path[i + 1]!, child.rect, corridors)) return true;
     }
   }
   return false;
+}
+
+/**
+ * Port接続でSymbol境界を通過する短いcorridorだけを許可する。
+ * source/destination Symbol全体を名前で除外してはいけない。そうしないと、
+ * 端子から離れた本体への再侵入も見逃してしまう。
+ */
+function endpointCorridor(terminal: Terminal): EndpointCorridor {
+  const length = Math.max(terminal.minimumLead ?? 14, 14);
+  const halfWidth = 4;
+  const { x, y } = terminal.at;
+  // The corridor covers the short connection lead on both sides of the
+  // anchor. One side is inside the symbol and the other is the wire lead;
+  // neither side grants permission to traverse the rest of the body.
+  const rect = terminal.heading === 'left' || terminal.heading === 'right'
+    ? { x: x - length, y: y - halfWidth, w: length * 2, h: halfWidth * 2 }
+    : { x: x - halfWidth, y: y - length, w: halfWidth * 2, h: length * 2 };
+  return { instanceName: terminal.endpoint.endpoint?.instance, anchor: terminal.at, rect };
+}
+
+/** 線分が矩形内部へ入った範囲のうち、corridorで覆われない部分を検出する。 */
+export function segmentIntersectsRectOutsideCorridors(segmentA: Point, segmentB: Point, rect: Rect, corridors: readonly Rect[]): boolean {
+  const body = segmentInterval(segmentA, segmentB, rect);
+  if (!body) return false;
+  const covered = corridors
+    .map((corridor) => segmentInterval(segmentA, segmentB, corridor))
+    .filter((interval): interval is { start: number; end: number } => interval !== undefined)
+    .map((interval) => ({ start: Math.max(body.start, interval.start), end: Math.min(body.end, interval.end) }))
+    .filter((interval) => interval.start <= interval.end)
+    .sort((a, b) => a.start - b.start);
+  let cursor = body.start;
+  for (const interval of covered) {
+    if (interval.start > cursor + 0.0001) return true;
+    cursor = Math.max(cursor, interval.end);
+  }
+  return cursor < body.end - 0.0001;
+}
+
+function segmentInterval(a: Point, b: Point, rect: Rect): { start: number; end: number } | undefined {
+  const horizontal = Math.abs(a.y - b.y) < 0.01;
+  const vertical = Math.abs(a.x - b.x) < 0.01;
+  if (!horizontal && !vertical) return undefined;
+  const axisStart = horizontal ? a.x : a.y;
+  const axisEnd = horizontal ? b.x : b.y;
+  const fixed = horizontal ? a.y : a.x;
+  const minFixed = horizontal ? rect.y : rect.x;
+  const maxFixed = horizontal ? rect.y + rect.h : rect.x + rect.w;
+  if (fixed < minFixed - 0.01 || fixed > maxFixed + 0.01) return undefined;
+  const lo = horizontal ? rect.x : rect.y;
+  const hi = horizontal ? rect.x + rect.w : rect.y + rect.h;
+  const delta = axisEnd - axisStart;
+  if (Math.abs(delta) < 0.01) return undefined;
+  const t1 = (lo - axisStart) / delta;
+  const t2 = (hi - axisStart) / delta;
+  const start = Math.max(0, Math.min(t1, t2));
+  const end = Math.min(1, Math.max(t1, t2));
+  return start <= end ? { start, end } : undefined;
 }
 
 function rectContainsPoint(rect: Rect, point: Point): boolean {

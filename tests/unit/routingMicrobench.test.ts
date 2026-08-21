@@ -24,7 +24,7 @@ import { registerBuiltinSymbols } from '../../src/core/symbols/defs';
 import { createPortProvider } from '../../src/core/symbols/registry';
 import { DEFAULT_SYMBOL_STYLE } from '../../src/core/symbols/style';
 import { DEFAULT_ROUTING_POLICY } from '../../src/core/routing/policy';
-import { getRoutingCoverage, resetRoutingCoverage } from '../../src/core/routing/orthogonal';
+import { getRoutingCoverage, resetRoutingCoverage, segmentIntersectsRectOutsideCorridors } from '../../src/core/routing/orthogonal';
 import type { Point } from '../../src/core/model/types';
 
 registerBuiltinSymbols();
@@ -37,6 +37,19 @@ async function buildLayout(projectFile: string): Promise<DiagramLayout> {
   const loaded = await loadProject(`${FIXTURE_DIR}/${projectFile}`, read, {
     portProvider: createPortProvider(DEFAULT_SYMBOL_STYLE),
   });
+  const layout = layoutDiagram(loaded.model, loaded.resolved.drawing, loaded.issues);
+  expect(layout, `${projectFile}: layoutDiagram() が null を返した`).toBeTruthy();
+  return layout!;
+}
+
+async function buildLayoutWithAvoidSymbols(projectFile: string, avoidSymbols: boolean): Promise<DiagramLayout> {
+  const loaded = await loadProject(`${FIXTURE_DIR}/${projectFile}`, read, {
+    portProvider: createPortProvider(DEFAULT_SYMBOL_STYLE),
+  });
+  loaded.resolved.drawing.layout = {
+    ...(loaded.resolved.drawing.layout ?? {}),
+    routing: { ...(loaded.resolved.drawing.layout?.routing ?? {}), avoidSymbols },
+  };
   const layout = layoutDiagram(loaded.model, loaded.resolved.drawing, loaded.issues);
   expect(layout, `${projectFile}: layoutDiagram() が null を返した`).toBeTruthy();
   return layout!;
@@ -207,6 +220,25 @@ describe('配線マイクロベンチ (PR-4/§7.6)', () => {
       if (file.startsWith('mb3')) expect(checkedUnrelatedSymbol, file).toBe(true);
     },
   );
+
+  it('avoidSymbols=false は障害物回避を無効にし、経路選択を変更しない', async () => {
+    const withAvoidance = await buildLayoutWithAvoidSymbols('mb1-mux-dff.project.json', true);
+    const withoutAvoidance = await buildLayoutWithAvoidSymbols('mb1-mux-dff.project.json', false);
+    const pathFor = (layout: DiagramLayout) =>
+      allEdges(layout.root).flatMap((edge) => edge.paths.map((path) => path.map((point) => `${point.x},${point.y}`).join(' ')));
+
+    // This is intentionally a production layout comparison, not a synthetic
+    // candidate test: disabling the option must not silently invoke obstacle
+    // detours or alter the legacy candidate ordering.
+    expect(pathFor(withoutAvoidance)).not.toEqual(pathFor(withAvoidance));
+  });
+
+  it('source/destination SymbolはPort corridorだけ許可し、本体再侵入は衝突とする', () => {
+    const body = { x: 100, y: 100, w: 100, h: 80 };
+    const corridor = { x: 84, y: 136, w: 16, h: 8 };
+    expect(segmentIntersectsRectOutsideCorridors({ x: 100, y: 140 }, { x: 84, y: 140 }, body, [corridor])).toBe(false);
+    expect(segmentIntersectsRectOutsideCorridors({ x: 100, y: 140 }, { x: 200, y: 140 }, body, [corridor])).toBe(true);
+  });
 
   it.each(FIXTURES)(
     '$name: 端子から最初の屈曲までの長さが現行のminimumLead (14px、role区別は未実装) 以上',
