@@ -297,7 +297,9 @@ function terminalOf(
       isSource: e.target.port.direction === 'input',
       endpoint: e,
       // Module 自身のポート (self-port) は常に v1
-      routingGeometryVersion: 1,
+      routingGeometryVersion: p.normal && p.minimumLead !== undefined ? 2 : 1,
+      normal: p.normal,
+      minimumLead: p.minimumLead,
     };
   }
 
@@ -1127,6 +1129,29 @@ function routeBranchV2(
 
   // Priority 2: Pick candidate with lexicographically lowest score
   if (candidates.length > 0) {
+    // When both lead-outs face one another but an intermediate keep-out blocks
+    // every direct candidate, add explicit top/bottom doglegs. This keeps the
+    // self-port v2 path deterministic and avoids falling straight through a
+    // symbol or taking a grid maze with many incidental bends.
+    if (candidates.every((candidate) => candidate.score.invalidObstacleCount > 0)) {
+      for (const item of keepoutList) {
+        for (const y of [item.keepout.y - 1, item.keepout.y + item.keepout.h + 1]) {
+          const detour = [
+            trunk.at,
+            trunkLeadEnd,
+            { x: trunkLeadEnd.x, y },
+            { x: branchLeadEnd.x, y },
+            branchLeadEnd,
+            branch.at,
+          ];
+          candidates.push({
+            path: detour,
+            score: computeRouteScore(detour, keepoutList, existingPaths, 3, trunk, branch),
+            bendCount: 3,
+          });
+        }
+      }
+    }
     candidates.sort((a, b) => compareRouteScore(a.score, b.score));
     const bestCandidate = candidates[0]!;
 
