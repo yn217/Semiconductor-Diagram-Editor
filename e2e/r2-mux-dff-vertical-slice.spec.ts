@@ -10,7 +10,7 @@
  *       geometry (getScene()/getSymbolGeometry()/getPortGeometry()), in document
  *       coordinates, exact match expected (well under the 0.5px tolerance).
  *   9.B Routing Invariants — no keep-out violation, port-direction-correct
- *       lead-out of >= minimumLead (14px) at both ends.
+ *       lead-out of the role-specific RoutingPolicy minimumLead at both ends.
  *   9.C Interaction — dragging MUX/DFF keeps other symbols' positions, module
  *       bounds, and viewport unchanged; Undo reverts geometry exactly.
  *   9.D Visual Schematic Readability is NOT covered here (requires human/Vision
@@ -30,6 +30,7 @@ interface ConnectionPinLike {
   at: Point;
   normal?: Point;
   minimumLead?: number;
+  role?: string;
   side: string;
 }
 
@@ -75,7 +76,8 @@ test.describe('R2 Vertical Slice: MUX -> Net -> DFF', () => {
 
     for (const port of [...(mux?.ports ?? []), ...(ff?.ports ?? [])]) {
       expect(port.normal, `port ${port.name} missing normal`).toBeDefined();
-      expect(port.minimumLead, `port ${port.name} missing minimumLead`).toBe(14);
+      const expectedLead = port.role === 'clock' ? 18 : port.role === 'reset' ? 20 : 14;
+      expect(port.minimumLead, `port ${port.name} missing minimumLead`).toBe(expectedLead);
       // normal must be one of the 4 canonical unit vectors (R1 validator's contract)
       const n = port.normal!;
       const canonical =
