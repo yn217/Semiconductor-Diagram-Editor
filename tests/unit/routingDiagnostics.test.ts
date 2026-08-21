@@ -102,17 +102,18 @@ describe('getRoutingCoverage() and getRoutingApplicationRate() (RTE-3)', () => {
     expect(getRoutingApplicationRate(coverage)).toBe(0);
   });
 
-  it('should preserve relaxedBranches scaffold structure for future RTE-2 implementation', () => {
+  it('should preserve the relaxedBranches diagnostic structure', () => {
     const coverage = getRoutingCoverage();
 
-    // Verify type-compatible structure even though empty (RTE-2 not yet implemented)
+    // Verify the structure consumed by the production router diagnostics.
     const exampleRelaxedBranch = {
       netName: 'test_net',
       branchIndex: 0,
       relaxedRules: ['parallel-spacing', 'preferred-bend-count'],
     };
 
-    // This structure should be compatible with what RTE-2 will populate
+    // This is the same structure populated when the router falls back from
+    // the preferred-bend candidates to a valid grid route.
     const compatibleArray: typeof coverage.relaxedBranches = [exampleRelaxedBranch];
     expect(compatibleArray[0]?.netName).toBe('test_net');
     expect(compatibleArray[0]?.branchIndex).toBe(0);

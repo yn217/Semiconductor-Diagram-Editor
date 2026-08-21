@@ -17,6 +17,7 @@ import type {
 import { allEdges } from './types';
 import type { ConnectionPin } from '../symbols/types';
 import { computeRoutingKeepout } from '../symbols/geometry';
+import { DEFAULT_ROUTING_POLICY } from '../routing/policy';
 import { isResizableSymbolType } from '../symbols/capability';
 import type { GeometryShape, Rect } from '../model/types';
 
@@ -132,7 +133,9 @@ export function symbolGeometryOf(node: LayoutNode): SymbolGeometry {
   const ports = connectionPinsFromPorts(node.ports);
   const routingGeometryVersion = node.instance?.routingGeometryVersion ?? 1;
   const routingKeepout =
-    routingGeometryVersion === 2 ? computeRoutingKeepout(node.rect, ports, 4).keepout : undefined;
+    routingGeometryVersion === 2
+      ? computeRoutingKeepout(node.rect, ports, DEFAULT_ROUTING_POLICY.symbolClearance).keepout
+      : undefined;
 
   const boundsFallback: GeometryShape[] = [
     { kind: 'rect', rect: { x: node.rect.x, y: node.rect.y, w: node.rect.w, h: node.rect.h } },

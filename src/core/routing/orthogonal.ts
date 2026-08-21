@@ -22,6 +22,7 @@ import type { ModuleModel, NetModel, ResolvedEndpoint } from '../model/semantic'
 import type { JunctionJson, Point, Rect } from '../model/types';
 import { computeRoutingKeepout } from '../symbols/geometry';
 import { routeOnRoutingGrid } from './routingGrid';
+import { DEFAULT_ROUTING_POLICY } from './policy';
 
 /** 端点の実座標と、その端点が線を出す向き。 */
 interface Terminal {
@@ -189,7 +190,11 @@ function routeNet(
         normal: p.normal,
         minimumLead: p.minimumLead,
       }));
-      const { keepout, corridors } = computeRoutingKeepout(child.rect, childPorts, 4);
+      const { keepout, corridors } = computeRoutingKeepout(
+        child.rect,
+        childPorts,
+        DEFAULT_ROUTING_POLICY.symbolClearance,
+      );
       keepoutList.push({ bounds: child.rect, keepout, corridors });
     }
   }
@@ -228,7 +233,20 @@ function routeNet(
     const path =
       ctx.settings.routing.style === 'direct'
         ? [trunk.at, b.at]
-        : routeBranchWithCandidates(trunk, b, trunkX, gap, frame, obstacles, paths, routingMode, ctx.settings.routingGrid);
+        : routeBranchWithCandidates(
+            trunk,
+            b,
+            trunkX,
+            gap,
+            frame,
+            obstacles,
+            paths,
+            routingMode,
+            ctx.settings.routingGrid,
+            (relaxedRules) => {
+              routingCoverage.relaxedBranches.push({ netName: net.name, branchIndex, relaxedRules });
+            },
+          );
 
     // Priority 1: Use simplifyV2 for v2 paths to preserve keep-out-avoiding bends
     const simplifiedPath = routingMode === 'v2' ? simplifyV2(path, keepoutList) : simplify(path);
@@ -810,13 +828,14 @@ function routeBranchWithCandidates(
   existingPaths: Point[][],
   routingMode: 'v2' | 'v1' | 'mixed' = 'v1',
   routingGrid = 8,
+  onRelaxed?: (rules: string[]) => void,
 ): Point[] {
   const a = trunk.at;
   const b = branch.at;
 
   // Router v2 パス: lead-out 制約を適用
   if (routingMode === 'v2' && trunk.normal && trunk.minimumLead && branch.normal && branch.minimumLead) {
-    return routeBranchV2(trunk, branch, trunkX, gap, frame, existingPaths, routingGrid);
+    return routeBranchV2(trunk, branch, trunkX, gap, frame, existingPaths, routingGrid, onRelaxed);
   }
 
   // Router v1/mixed パス: 従来通り（制約なし）
@@ -1037,6 +1056,7 @@ function routeBranchV2(
   frame: LayoutNode,
   existingPaths: Point[][],
   routingGrid: number,
+  onRelaxed?: (rules: string[]) => void,
 ): Point[] {
   const trunkLeadEnd = computeLeadOutEndpoint(trunk.at, trunk.normal!, trunk.minimumLead!);
   const branchLeadEnd = computeLeadOutEndpoint(branch.at, branch.normal!, branch.minimumLead!);
@@ -1055,7 +1075,11 @@ function routeBranchV2(
         normal: p.normal,
         minimumLead: p.minimumLead,
       }));
-      const { keepout, corridors } = computeRoutingKeepout(child.rect, childPorts, 4);
+      const { keepout, corridors } = computeRoutingKeepout(
+        child.rect,
+        childPorts,
+        DEFAULT_ROUTING_POLICY.symbolClearance,
+      );
       keepoutList.push({ bounds: child.rect, keepout, corridors });
     }
   }
@@ -1128,6 +1152,7 @@ function routeBranchV2(
       const bfsScore = computeRouteScore(fullPath, keepoutList, existingPaths, bfsPath.length - 2, trunk, branch);
       // Compare BFS result with best bend candidate
       if (compareRouteScore(bfsScore, bestCandidate.score) <= 0) {
+        onRelaxed?.(['preferred-bend-count']);
         return fullPath;
       }
     }
