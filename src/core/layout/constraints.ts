@@ -126,7 +126,10 @@ function isActive(c: ConstraintJson, issues: IssueCollector): boolean {
 }
 
 function byStrength(a: ConstraintJson, b: ConstraintJson): number {
-  const s = STRENGTH_RANK[a.strength ?? 'preferred'] - STRENGTH_RANK[b.strength ?? 'preferred'];
+  // 弱い制約を先に適用し、強い制約を後に適用する。各制約は同じLayoutNodeを
+  // 直接更新するため、強い制約を先に実行すると後続のposition等に上書きされ、
+  // strengthの意味が逆転してしまう。
+  const s = STRENGTH_RANK[b.strength ?? 'preferred'] - STRENGTH_RANK[a.strength ?? 'preferred'];
   if (s !== 0) return s;
   return (b.priority ?? 0) - (a.priority ?? 0);
 }
