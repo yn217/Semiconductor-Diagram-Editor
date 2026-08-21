@@ -469,14 +469,14 @@ export interface RoutingDiagnostics {
  *
  * Detects wire segments that appear to touch visually without an explicit junction.
  * Counts collinear segment pairs (one from path, one from existingPaths) that run
- * within 4px of each other without a shared endpoint.
+ * within the configured near-miss threshold without a shared endpoint.
  *
  * @param path current path segments
  * @param existingPaths list of previously routed paths
  * @returns count of near-miss parallel runs (false-connection risk)
  */
 export function computeFalseConnectionRisk(path: Point[], existingPaths: Point[][]): number {
-  const PROXIMITY_THRESHOLD = 4;
+  const PROXIMITY_THRESHOLD = DEFAULT_ROUTING_POLICY.nearMissThreshold;
   let riskCount = 0;
 
   for (let i = 0; i < path.length - 1; i++) {
@@ -600,11 +600,12 @@ function computeRouteScore(
         const e1 = existingPath[j]!;
         const e2 = existingPath[j + 1]!;
 
-        // Simple overlap check: both horizontal or both vertical, and bounded by 4px
+        // Simple overlap check: both horizontal or both vertical, within the
+        // configured parallel spacing.
         const pHorizontal = Math.abs(p1.y - p2.y) < 0.01;
         const eHorizontal = Math.abs(e1.y - e2.y) < 0.01;
 
-        if (pHorizontal && eHorizontal && Math.abs(p1.y - e1.y) < 4) {
+        if (pHorizontal && eHorizontal && Math.abs(p1.y - e1.y) < DEFAULT_ROUTING_POLICY.parallelSpacing) {
           // Same horizontal level, check x overlap
           const pMinX = Math.min(p1.x, p2.x);
           const pMaxX = Math.max(p1.x, p2.x);
@@ -615,7 +616,7 @@ function computeRouteScore(
           if (overlapStart < overlapEnd) {
             overlapLength += overlapEnd - overlapStart;
           }
-        } else if (!pHorizontal && !eHorizontal && Math.abs(p1.x - e1.x) < 4) {
+        } else if (!pHorizontal && !eHorizontal && Math.abs(p1.x - e1.x) < DEFAULT_ROUTING_POLICY.parallelSpacing) {
           // Same vertical line, check y overlap
           const pMinY = Math.min(p1.y, p2.y);
           const pMaxY = Math.max(p1.y, p2.y);
@@ -892,7 +893,7 @@ export function findObstacleAwarePath(
   keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }>,
   searchBounds: Rect,
 ): Point[] | null {
-  const GRID_CELL = 8; // Grid cell size in pixels
+  const GRID_CELL = DEFAULT_ROUTING_POLICY.parallelSpacing;
   const MAX_ITERATIONS = 2000; // Prevent infinite loops
 
   // Grid indices for a point
