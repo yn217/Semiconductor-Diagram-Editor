@@ -51,8 +51,8 @@ const routingDiagnosticsCache = new Map<string, Map<number, RoutingDiagnostics>>
  * 「Router v2 を作っただけでは Complete ではない。Production 回路の大多数が
  * 実際に Router v2 を通っていることを確認する」(VQ-4) の計測部分だけを担う —
  * 挙動は一切変えず、routingModeFor() が既に出している判定を集計するだけ。
- * lane 分離や段階的制約緩和 (RTE-2) はまだ実装しておらず、このカウンタも
- * それらを測っていない (v2RoutedBranches はあくまで routingMode==='v2' の枝数)。
+ * lane 分離と段階的制約緩和 (RTE-2) の適用状況は別の診断フィールドで記録し、
+ * v2Branches は routingMode==='v2' の枝数として集計する。
  */
 export interface RoutingCoverage {
   totalBranches: number;
@@ -296,8 +296,8 @@ function routeNet(
  * Module 自身の Port は **内側の接続点** を使う。外側は親の図が使う点なので、
  * ここで外側を使うと線が枠を突き抜けてしまう (仕様書 §4.4)。
  *
- * R2: terminal に routingGeometryVersion, normal, minimumLead を保持（§2.3）
- * Module self-port は常に v1、Symbol instance は node.instance?.routingGeometryVersion から取得
+ * R2: terminal に routingGeometryVersion, normal, minimumLead を保持（§2.3）。
+ * Module self-portも、内側Portにnormal/minimumLeadが揃っていればv2へ参加する。
  */
 function terminalOf(
   e: ResolvedEndpoint,
@@ -313,7 +313,7 @@ function terminalOf(
       // Module の input Port は内部から見ると信号源
       isSource: e.target.port.direction === 'input',
       endpoint: e,
-      // Module 自身のポート (self-port) は常に v1
+      // Module self-portもPort geometryが完全ならRouter v2へ参加させる。
       routingGeometryVersion: p.normal && p.minimumLead !== undefined ? 2 : 1,
       normal: p.normal,
       minimumLead: p.minimumLead,
