@@ -157,10 +157,15 @@ export function SymbolEditorPage() {
     [activePrimitives, selectedId],
   );
   const port = state.definition.ports.find((p) => p.id === selectedId);
-  const update = (mutate: (d: SymbolDefinition) => SymbolDefinition) =>
+  type UpdateScope = "variant" | "base";
+  /** Variants override visual primitives only; metadata and ports stay on the base definition. */
+  const update = (
+    mutate: (d: SymbolDefinition) => SymbolDefinition,
+    scope: UpdateScope = "variant",
+  ) =>
     setState((s) =>
       editSymbol(s, (definition) => {
-        if (variantId === "base") return mutate(definition);
+        if (scope === "base" || variantId === "base") return mutate(definition);
         const variant = (definition.variants ?? []).find(
           (item) => item.id === variantId,
         );
@@ -188,6 +193,7 @@ export function SymbolEditorPage() {
         name: "New Variant",
         primitives: structuredClone(d.primitives),
       }),
+      "base",
     );
     setVariantId(id);
     setNotice("Variantを追加しました");
@@ -196,13 +202,13 @@ export function SymbolEditorPage() {
     const source = variantId === "base" ? undefined : variantId;
     if (!source) return setNotice("複製元Variantを選択してください");
     const id = `variant_${Date.now()}`;
-    update((d) => duplicateVariant(d, source, id, "Copy"));
+    update((d) => duplicateVariant(d, source, id, "Copy"), "base");
     setVariantId(id);
     setNotice("Variantを複製しました");
   };
   const deleteVisualVariant = () => {
     if (variantId === "base") return;
-    update((d) => removeVariant(d, variantId));
+    update((d) => removeVariant(d, variantId), "base");
     setVariantId("base");
     setNotice("Variantを削除しました");
   };
@@ -245,7 +251,7 @@ export function SymbolEditorPage() {
       position: { x: grid(x), y: grid(y) },
       orientation: "left",
     };
-    update((d) => ({ ...d, ports: [...d.ports, p] }));
+    update((d) => ({ ...d, ports: [...d.ports, p] }), "base");
     setSelectedId(p.id);
     setTool("select");
   };
@@ -329,12 +335,16 @@ export function SymbolEditorPage() {
       serializeSymbolLibrary(upsertSymbolLibrary(library, state.definition)),
     );
     window.dispatchEvent(new CustomEvent("symbol-definition-saved"));
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([text], { type: "application/json" }),
-    );
-    a.download = symbolFileName(state.definition);
-    a.click();
+    if (typeof URL.createObjectURL === "function") {
+      const objectUrl = URL.createObjectURL(
+        new Blob([text], { type: "application/json" }),
+      );
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = symbolFileName(state.definition);
+      a.click();
+      URL.revokeObjectURL?.(objectUrl);
+    }
     setNotice("保存しました");
   };
   const checks = testPlacement(state.definition);
@@ -492,14 +502,14 @@ export function SymbolEditorPage() {
             Symbol ID
             <input
               value={state.definition.id}
-              onChange={(e) => update((d) => ({ ...d, id: e.target.value }))}
+              onChange={(e) => update((d) => ({ ...d, id: e.target.value }), "base")}
             />
           </label>
           <label>
             Name
             <input
               value={state.definition.name}
-              onChange={(e) => update((d) => ({ ...d, name: e.target.value }))}
+              onChange={(e) => update((d) => ({ ...d, name: e.target.value }), "base")}
             />
           </label>
           <label>
@@ -507,7 +517,7 @@ export function SymbolEditorPage() {
             <input
               value={state.definition.category}
               onChange={(e) =>
-                update((d) => ({ ...d, category: e.target.value }))
+                update((d) => ({ ...d, category: e.target.value }), "base")
               }
             />
           </label>
@@ -522,7 +532,7 @@ export function SymbolEditorPage() {
                     .split(",")
                     .map((tag) => tag.trim())
                     .filter(Boolean),
-                }))
+                }), "base")
               }
             />
           </label>
@@ -531,7 +541,7 @@ export function SymbolEditorPage() {
             <textarea
               value={state.definition.description ?? ""}
               onChange={(e) =>
-                update((d) => ({ ...d, description: e.target.value }))
+                update((d) => ({ ...d, description: e.target.value }), "base")
               }
             />
           </label>
@@ -587,7 +597,7 @@ export function SymbolEditorPage() {
                           ? { ...p, name: e.target.value }
                           : p,
                       ),
-                    }))
+                    }), "base")
                   }
                 />
               </label>
@@ -607,7 +617,7 @@ export function SymbolEditorPage() {
                             }
                           : p,
                       ),
-                    }))
+                    }), "base")
                   }
                 >
                   <option value="input">Input</option>
@@ -631,7 +641,7 @@ export function SymbolEditorPage() {
                             }
                           : p,
                       ),
-                    }))
+                    }), "base")
                   }
                 >
                   <option>left</option>
