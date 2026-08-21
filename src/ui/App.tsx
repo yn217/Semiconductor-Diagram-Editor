@@ -253,7 +253,23 @@ export function App() {
    * @see R6_INTERACTION_SEPARATION_DESIGN.md
    */
   const positionalEditRef = useRef(false);
-  const diagram = useDiagramLayout(loaded, layoutOptions, positionalEditRef);
+  const positionalUndoPending = useRef(false);
+  const [, forceLayoutRestoreRender] = useState(0);
+  const resizeUndoLayoutRef = useRef<NonNullable<ReturnType<typeof useDiagramLayout>>['layout']>(undefined);
+  const undoWithLayoutPreservation = useCallback(() => {
+    if (positionalUndoPending.current) {
+      positionalEditRef.current = true;
+      if (resizeUndoLayoutRef.current) {
+        layoutRestoreRef.current = resizeUndoLayoutRef.current;
+        resizeUndoLayoutRef.current = undefined;
+        forceLayoutRestoreRender((value) => value + 1);
+      }
+      positionalUndoPending.current = false;
+    }
+    void undo();
+  }, [forceLayoutRestoreRender, undo]);
+  const layoutRestoreRef = useRef<NonNullable<ReturnType<typeof useDiagramLayout>>['layout']>(undefined);
+  const diagram = useDiagramLayout(loaded, layoutOptions, positionalEditRef, layoutRestoreRef);
 
   useEffect(() => {
     const drawing = loaded?.resolved.drawing;
@@ -427,6 +443,8 @@ export function App() {
       if (!layerResult.allowed) { setHierarchyNotice(`編集を拒否しました: ${layerResult.reason}`); return; }
       // R6: ELK 再配置をスキップさせる (drag commit は positional-only)。
       positionalEditRef.current = true;
+      layoutRestoreRef.current = undefined;
+      positionalUndoPending.current = true;
       if (isV2 && layoutFilePath) {
         void updateLayoutAt(
           '図形移動',
@@ -451,6 +469,11 @@ export function App() {
       if (!layerResult.allowed) { setHierarchyNotice(`編集を拒否しました: ${layerResult.reason}`); return; }
       // R6: ELK 再配置をスキップさせる (resize commit も positional-only)。
       positionalEditRef.current = true;
+      layoutRestoreRef.current = undefined;
+      if (!positionalUndoPending.current && diagram?.layout) {
+        resizeUndoLayoutRef.current = diagram.layout;
+      }
+      positionalUndoPending.current = true;
       if (isV2 && layoutFilePath) {
         void updateLayoutAt('図形リサイズ', [{ op: 'resize', entityId: id, width: rect.w, height: rect.h }]);
         return;
@@ -461,7 +484,7 @@ export function App() {
         `drag:resize:${id}`,
       );
     },
-    [edit, isV2, layers.drawingDefaults, layoutFilePath, updateLayoutAt],
+    [diagram?.layout, edit, isV2, layers.drawingDefaults, layoutFilePath, updateLayoutAt],
   );
 
   const validateHierarchyTarget = useCallback(
@@ -541,7 +564,7 @@ export function App() {
     profile: loaded?.resolved.drawing.inputProfile,
     contentRect,
     selectionRects,
-    undo,
+    undo: undoWithLayoutPreservation,
     redo,
     clearSelection,
     flat,
@@ -1026,7 +1049,7 @@ export function App() {
             zoomIn={interaction.zoomIn}
             zoomOut={interaction.zoomOut}
             fitAll={interaction.fitAll}
-            undo={undo}
+            undo={undoWithLayoutPreservation}
             redo={redo}
             history={history}
             profile={loaded?.resolved.drawing.inputProfile}

@@ -86,6 +86,7 @@ export function useDiagramLayout(
    * @see R6_INTERACTION_SEPARATION_DESIGN.md
    */
   positionalEditRef?: { current: boolean },
+  restoreLayoutRef?: { current: DiagramLayout | undefined },
 ): DiagramResult | undefined {
   const key = JSON.stringify(options);
 
@@ -181,7 +182,11 @@ export function useDiagramLayout(
     if (positionalEditRef?.current) positionalEditRef.current = false;
     generation.current += 1;
     setRefined(undefined);
-  }, [loaded, key, base?.layout, positionalEditRef]);
+    const restore = restoreLayoutRef?.current;
+    if (restore && base?.layout) {
+      setRefined({ ...base, layout: restore });
+    }
+  }, [loaded, key, base?.layout, positionalEditRef, restoreLayoutRef, base]);
 
   /**
    * R6/R8 (docs/10_ACCEPTANCE_TESTS.md §H): 明示的な Auto Layout 操作。
@@ -249,7 +254,8 @@ export function useDiagramLayout(
     setRefined(snapshot.before);
   }, []);
 
-  const result = refined ?? base;
+  const restored = restoreLayoutRef?.current;
+  const result = restored && base ? { ...base, layout: restored } : refined ?? base;
   if (!result) return undefined;
   return {
     ...result,
