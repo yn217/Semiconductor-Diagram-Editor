@@ -396,13 +396,14 @@ export function App() {
    */
   const edgeSegments = useMemo(
     () =>
-      flat.flatMap((node) =>
-        node.moduleName && node.edges.length > 0
+      flat.flatMap((node) => {
+        const moduleName = node.moduleName ?? (node.id.startsWith('$module:') ? node.instanceName : undefined);
+        return moduleName && node.edges.length > 0
           ? node.edges
               .filter((edge) => edge.paths[0] && edge.paths[0].length >= 2)
-              .map((edge) => ({ moduleName: node.moduleName!, netName: edge.net.name, path: edge.paths[0]! }))
-          : [],
-      ),
+              .map((edge) => ({ moduleName, netName: edge.net.name, path: edge.paths[0]! }))
+          : [];
+      }),
     [flat],
   );
 
@@ -413,18 +414,19 @@ export function App() {
    */
   const junctionTargets = useMemo(
     () =>
-      flat.flatMap((node) =>
-        node.moduleName && node.edges.length > 0
+      flat.flatMap((node) => {
+        const moduleName = node.moduleName ?? (node.id.startsWith('$module:') ? node.instanceName : undefined);
+        return moduleName && node.edges.length > 0
           ? node.edges.flatMap((edge) =>
               edge.junctions.map((j) => ({
-                moduleName: node.moduleName!,
+                moduleName,
                 netName: edge.net.name,
                 junctionId: j.id,
                 at: j.at,
               })),
             )
-          : [],
-      ),
+          : [];
+      }),
     [flat],
   );
 
