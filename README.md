@@ -94,6 +94,22 @@ project.json ─┬─ circuit.json
 
 **既知の未達 (詳細は `SPEC_IMPLEMENTATION_GAP_REVIEW.md` / `GAP_CLOSURE_IMPLEMENTATION_SPEC.md` 参照):**
 
+### 最新ステータス (2026-08-21)
+
+上記の履歴的な調査メモには、後続PRで解消済みの項目も含まれる。現在の判定は次の通り。
+
+| 項目 | Implemented | Verified | Visually Approved | 根拠 |
+|---|---:|---:|---:|---|
+| Module resize Undo | ✅ | ✅ | 未承認 | `e2e/module-resize.spec.ts` |
+| Rerouteの共有Undo/Redo | ✅ | ✅ | 未承認 | `src/state/documentStore.ts`, `e2e/r2-mux-dff-vertical-slice.spec.ts` |
+| Module self-port Router v2 | ✅ | ✅ | 未承認 | `src/core/routing/orthogonal.ts`, `tests/unit/routingMicrobench.test.ts` |
+| File System Access API fallback | ✅ | ✅ | N/A | `src/ui/useProjectWorkspace.ts`, `tests/unit/documentStoreWorkspace.test.ts` |
+| RoutingPolicy clearances / role lead | 一部 | ✅ | N/A | `src/core/routing/policy.ts`, `tests/unit/schematicLint.test.ts` |
+| 必須6 Golden | ✅ | ✅ | 未承認 | `tests/golden/manifest.json` |
+
+`Implemented` はこのブランチでコードが存在すること、`Verified` は自動テストが通ることを意味する。
+人による画像確認を行っていない項目は、VerifiedだけでVisually Approvedとは扱わない。
+
 - 描画・配線・選択・当たり判定が単一の Geometry を共有する移行 (PR-2、
   `GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §5.5 の4項目) は完了。
   `SymbolDef.geometry()` と実座標化 (`symbolGeometryOf()`) は必須Golden6記号

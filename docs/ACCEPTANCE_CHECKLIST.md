@@ -1,8 +1,9 @@
 # Acceptance Checklist
 
-> 2026-08-17: 全項目を既存の単体テスト (`tests/unit/*.test.ts`, 848件) と
-> 実ブラウザでの手動検証で裏取りした上でチェック済みにした。各項目のあとに
-> 根拠となるテストファイルを付記する。テストが無かった2項目
+> 2026-08-21: このチェックリストの基礎機能項目は、既存の単体テスト
+> (`tests/unit/*.test.ts`, 1436件) と実ブラウザでの検証記録を根拠としている。
+> 後続IssueのImplemented / Verified / Visually Approved状態はREADMEの最新ステータス表を正本とする。
+> 各項目のあとに根拠となるテストファイルを付記する。テストが無かった2項目
 > (Module への任意数 Port 追加 / 内部への FF・Logic・Memory・下位 Module 配置)
 > は `tests/unit/arbitraryScale.test.ts` を新規に書いて確認した。
 
@@ -75,4 +76,3 @@
 - [x] Error PlaceholderまたはSkip — `bestEffort.test.ts`
 - [x] Last valid render保持 — `useDiagramLayout.ts` の `preserveLastValidRender`、`bestEffort.test.ts` renderPolicy
 - [x] 件数と処理結果をProblems/Statusへ表示 — `IssueCollector.summary()`、`StatusBar.tsx`/`ProblemsPanel.tsx`
-
