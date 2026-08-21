@@ -107,7 +107,42 @@ export interface DocumentLayers {
 function cloneHistoryValue<T>(value: T): T {
   // History entries must be immutable snapshots. Sharing circuit/drawing object
   // references makes a later mutation rewrite the `before` state as well.
-  return structuredClone(value);
+  // DiagramLayout also contains renderer callbacks from the symbol registry;
+  // structuredClone cannot clone functions. Preserve function references while
+  // recursively copying the data containers used by the layout tree.
+  const seen = new WeakMap<object, unknown>();
+  const clone = (current: unknown): unknown => {
+    if (current === null || typeof current !== 'object') return current;
+    const existing = seen.get(current);
+    if (existing !== undefined) return existing;
+    if (current instanceof Date) return new Date(current.getTime());
+    if (current instanceof Map) {
+      const result = new Map<unknown, unknown>();
+      seen.set(current, result);
+      for (const [key, item] of current) result.set(clone(key), clone(item));
+      return result;
+    }
+    if (current instanceof Set) {
+      const result = new Set<unknown>();
+      seen.set(current, result);
+      for (const item of current) result.add(clone(item));
+      return result;
+    }
+    if (Array.isArray(current)) {
+      const result: unknown[] = [];
+      seen.set(current, result);
+      for (const item of current) result.push(clone(item));
+      return result;
+    }
+    const result = Object.create(Object.getPrototypeOf(current)) as Record<PropertyKey, unknown>;
+    seen.set(current, result);
+    for (const key of Reflect.ownKeys(current)) {
+      const descriptor = Object.getOwnPropertyDescriptor(current, key);
+      if (descriptor?.enumerable) result[key] = clone((current as Record<PropertyKey, unknown>)[key]);
+    }
+    return result;
+  };
+  return clone(value) as T;
 }
 
 function snapshot(layers: DocumentLayers, fileOverlay: Record<string, string>, layout?: DiagramLayout): EditableLayers & { layout?: DiagramLayout } {
