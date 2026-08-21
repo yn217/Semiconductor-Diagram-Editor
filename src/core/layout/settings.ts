@@ -5,7 +5,7 @@
  * px も 1:1、% は与えられた基準値に対する割合として解く。
  */
 
-import type { DrawingJson, EdgeMeasures, GuideJson, Measure, Point, SignalVisibility } from '../model/types';
+import type { DrawingJson, DrawingNetLabelJson, EdgeMeasures, GuideJson, Measure, Point, SignalVisibility } from '../model/types';
 
 export interface Edges {
   top: number;
@@ -50,6 +50,7 @@ export interface LayoutSettings {
   /** Manual Module self-port anchors keyed by `${moduleName}.${portName}`. */
   portPlacements: Record<string, Point>;
   symbolRotations: Record<string, number>;
+  netLabels: Record<string, DrawingNetLabelJson[]>;
 
   /** 配置の間隔。 */
   spacing: { node: number; layer: number; edge: number };
@@ -122,6 +123,7 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
     symbolRotations: Object.fromEntries(
       (d.symbolPlacements ?? []).filter((placement) => typeof placement.id === 'string' && Number.isFinite(placement.geometry?.rotation)).map((placement) => [placement.instanceId ?? placement.id, normalizeRotation(placement.geometry.rotation!)]),
     ),
+    netLabels: groupNetLabels(d.netLabels),
 
     spacing: {
       node: pickNumber(spacing['node'], 48),
@@ -144,6 +146,15 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
 
     signalVisibility: { ...(d.signalVisibility ?? {}) },
   };
+}
+
+function groupNetLabels(labels: DrawingNetLabelJson[] | undefined): Record<string, DrawingNetLabelJson[]> {
+  const out: Record<string, DrawingNetLabelJson[]> = {};
+  for (const label of labels ?? []) {
+    if (!label || typeof label.id !== 'string' || typeof label.netId !== 'string') continue;
+    (out[label.netId] ??= []).push(label);
+  }
+  return out;
 }
 
 function normalizeRotation(value: number): number {

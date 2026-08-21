@@ -783,6 +783,16 @@ body {
   fill: #111827;
 }
 
+.edge__label {
+  fill: #111827;
+  font-size: 11px;
+  font-family: Arial, sans-serif;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
 /* --- ツールバー --- */
 
 .toolbar {

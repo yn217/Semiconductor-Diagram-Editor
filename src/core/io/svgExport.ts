@@ -217,5 +217,15 @@ function edge(e: LayoutEdge, settings: LayoutSettings): SvgNode {
     );
   }
 
+  const labels = settings.netLabels[e.net.name] ?? [{ id: `auto-label-${e.net.name}`, netId: e.net.name }];
+  labels.filter((label) => label.visible !== false).forEach((label, index) => {
+    const path = e.paths[index % Math.max(1, e.paths.length)] ?? [];
+    const middle = path[Math.floor(path.length / 2)] ?? path[0];
+    if (!middle) return;
+    const anchor = label.anchor ?? middle;
+    const textValue = label.text ?? `${e.net.name}${typeof e.net.width === 'number' && e.net.width > 1 ? `[${e.net.width - 1}:0]` : ''}`;
+    children.push(text(anchor.x, anchor.y - 5, textValue, { class: 'edge__label', anchor: 'middle' }));
+  });
+
   return g({ class: `edge edge--${e.net.role ?? 'data'}` }, children);
 }

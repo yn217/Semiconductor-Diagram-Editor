@@ -397,6 +397,15 @@ function EdgeView({ edge, settings, moduleName, onContextMenu }: { edge: LayoutE
         />
       ))}
 
+      {(settings.netLabels[edge.net.name] ?? [{ id: `auto-label-${edge.net.name}`, netId: edge.net.name }]).filter((label) => label.visible !== false).map((label, index) => {
+        const path = edge.paths[index % Math.max(1, edge.paths.length)] ?? [];
+        const middle = path[Math.floor(path.length / 2)] ?? path[0];
+        if (!middle) return null;
+        const anchor = label.anchor ?? { x: middle.x, y: middle.y };
+        const text = label.text ?? `${edge.net.name}${typeof edge.net.width === 'number' && edge.net.width > 1 ? `[${edge.net.width - 1}:0]` : ''}`;
+        return <text key={label.id} className="edge__label" x={anchor.x} y={anchor.y - 5} textAnchor="middle" pointerEvents="none">{text}</text>;
+      })}
+
       {/* 丸を描くのは明示 Junction だけ。交差点には置かない (§7.4) */}
       {edge.junctions.map((j) => (
         <Fragment key={j.id}>

@@ -319,6 +319,8 @@ export interface DrawingJson {
   portPlacements?: DrawingPortPlacementJson[];
   netRoutes?: DrawingNetRouteJson[];
   labels?: DrawingGeometryJson[];
+  /** Net/signal labels are presentation-only and never affect connectivity. */
+  netLabels?: DrawingNetLabelJson[];
   module?: {
     contentPadding?: EdgeMeasures;
     labels?: { showModuleName?: boolean; showInstanceName?: boolean; [k: string]: unknown };
@@ -439,6 +441,16 @@ export interface DrawingNetRouteJson {
   layerId?: string;
   nodes: DrawingRouteNodeJson[];
   segments: { id: string; from: string; to: string }[];
+}
+
+export interface DrawingNetLabelJson {
+  id: string;
+  netId: string;
+  text?: string;
+  visible?: boolean;
+  anchor?: Point;
+  offset?: Point;
+  layerId?: string;
 }
 
 export interface GuideJson {
