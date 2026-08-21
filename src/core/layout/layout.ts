@@ -293,13 +293,15 @@ function refitModules(
   }
 
   if (!fits && settings.overflow === 'reflow') {
+    reflowChildren(node, settings);
     issues.info({
       scope: 'module',
-      code: 'overflow-reflow-unsupported',
-      message: `overflow: reflow は未実装のため expand-container として扱った ("${node.moduleName ?? node.instanceName}")`,
-      action: 'fallback',
+      code: 'overflow-reflow-applied',
+      message: `Module "${node.moduleName ?? node.instanceName}" の内容を既存の枠内へ再配置した`,
+      action: 'none',
       entityId: node.id,
     });
+    return;
   }
 
   // 子を内側余白の起点へ寄せ直し、枠をその大きさに合わせる
@@ -317,6 +319,29 @@ function refitModules(
   const ports = [...node.ports.values()].map((p) => p.port);
   node.ports.clear();
   placeModulePorts(settings, node, ports);
+}
+
+/** Reflow children inside an existing Module frame without resizing the frame. */
+function reflowChildren(node: LayoutNode, settings: LayoutSettings): void {
+  const pad = settings.contentPadding;
+  const left = node.rect.x + pad.left;
+  const top = node.rect.y + node.headerHeight + pad.top;
+  const right = node.rect.x + node.rect.w - pad.right;
+  const gap = settings.spacing.node;
+
+  let x = left;
+  let y = top;
+  let rowHeight = 0;
+  for (const child of node.children) {
+    if (x > left && x + child.rect.w > right + 0.01) {
+      x = left;
+      y += rowHeight + gap;
+      rowHeight = 0;
+    }
+    translate(child, x - child.rect.x, y - child.rect.y);
+    x += child.rect.w + gap;
+    rowHeight = Math.max(rowHeight, child.rect.h);
+  }
 }
 
 /** 全階層の配線を引き直す。 */
