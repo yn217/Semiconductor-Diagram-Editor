@@ -48,6 +48,7 @@ import { getRoutingCoverage, getRoutingApplicationRate } from '../core/routing/o
 import { DebugOverlay } from '../render/DebugOverlay';
 import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
 import { addJunctionMutator, moveJunctionMutator } from '../interaction/junctionEdit';
+import { groupDrawingObjects } from '../core/model/drawingGroups';
 import { moveSymbolsToModule, validateHierarchyMove } from '../interaction/hierarchyMove';
 import { connectPortsMutator, validateConnection, type ConnectionPort } from '../interaction/connection';
 import { registerCustomDefinition } from '../core/symbols/customRegistry';
@@ -505,6 +506,12 @@ export function App() {
       }],
     }));
   }, [editDrawing]);
+
+  const onGroup = useCallback(() => {
+    const ids = [...selection];
+    if (ids.length === 0) return;
+    editDrawing('Presentation Group化', (drawing) => groupDrawingObjects(drawing, `group_${Date.now()}`, ids, 'Presentation Group'));
+  }, [editDrawing, selection]);
 
   const onCopy = useCallback(() => {
     const placements = loaded?.resolved.drawing.symbolPlacements ?? [];
@@ -1581,6 +1588,7 @@ export function App() {
             onInsertSharedBus={onInsertSharedBus}
             onInsertStageSpan={onInsertStageSpan}
             onInsertShape={onInsertShape}
+            onGroup={onGroup}
             onApplyStyle={(property, value) => {
               const selectedNode = flat.find((node) => selection.has(node.id));
               if (!selectedNode) return;
