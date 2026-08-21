@@ -199,6 +199,20 @@ describe('layout-only history (Reroute)', () => {
     expect(store().layoutSnapshot).toBe(rerouted);
     expect(store().loaded!.resolved.drawing.junctions?.show).toBe(false);
   });
+
+  it('回路編集は古い派生layoutを保持せず、Undo時に編集前snapshotを復元する', async () => {
+    const before = { root: {}, flat: [], size: { w: 100, h: 100 } } as unknown as DiagramLayout;
+    const rerouted = { root: {}, flat: [], size: { w: 140, h: 100 } } as unknown as DiagramLayout;
+    store().recordLayoutHistory('配線再計算', before, rerouted);
+
+    store().editCircuit('Junction 移動', (circuit) => ({ ...circuit }));
+    expect(store().layoutSnapshot).toBeUndefined();
+
+    await store().undo();
+    expect(store().layoutSnapshot).toBe(rerouted);
+    await store().redo();
+    expect(store().layoutSnapshot).toBeUndefined();
+  });
 });
 
 describe('GUI 一時状態', () => {
