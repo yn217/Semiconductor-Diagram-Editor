@@ -447,6 +447,24 @@ export function App() {
     input.click();
   }, [editDrawing]);
 
+  const onInsertSharedBus = useCallback(() => {
+    editDrawing('Shared Bus挿入', (drawing) => ({
+      ...drawing,
+      sharedBuses: [...(drawing.sharedBuses ?? []), {
+        id: `shared_bus_${Date.now()}`,
+        layerId: drawing.activeLayerId ?? 'default',
+        geometry: { x: 120, y: 260, width: 520, height: 24 },
+        orientation: 'horizontal',
+        stroke: '#2563eb',
+        strokeWidth: 6,
+        label: 'AHB',
+        widthLabel: '64-bit',
+        arrow: 'end',
+        taps: [],
+      }],
+    }));
+  }, [editDrawing]);
+
   const onCopy = useCallback(() => {
     const placements = loaded?.resolved.drawing.symbolPlacements ?? [];
     const symbols = (loaded?.resolved.circuit.moduleDefinitions ?? []).flatMap((module) => module.symbols.filter((symbol) => selection.has(symbol.id)));
@@ -1519,6 +1537,7 @@ export function App() {
             onInsertSymbol={onInsertSymbol}
             onInsertAnnotation={onInsertAnnotation}
             onInsertAsset={onInsertAsset}
+            onInsertSharedBus={onInsertSharedBus}
             onApplyStyle={(property, value) => {
               const selectedNode = flat.find((node) => selection.has(node.id));
               if (!selectedNode) return;

@@ -327,6 +327,8 @@ export interface DrawingJson {
   labels?: DrawingAnnotationJson[];
   /** Embedded/local presentation assets. Assets never create circuit connectivity. */
   assets?: DrawingAssetJson[];
+  /** Presentation-only shared bus/backplane objects. */
+  sharedBuses?: DrawingSharedBusJson[];
   /** Net/signal labels are presentation-only and never affect connectivity. */
   netLabels?: DrawingNetLabelJson[];
   module?: {
@@ -452,6 +454,16 @@ export interface DrawingAssetJson extends DrawingGeometryJson {
   preserveAspectRatio?: boolean;
   opacity?: number;
   alt?: string;
+}
+
+export interface DrawingSharedBusJson extends DrawingGeometryJson {
+  orientation?: 'horizontal' | 'vertical';
+  stroke?: string;
+  strokeWidth?: number;
+  label?: string;
+  widthLabel?: string;
+  arrow?: 'none' | 'start' | 'end' | 'both';
+  taps?: Array<{ id: string; position: number; length?: number; direction?: 'in' | 'out' | 'both' }>;
 }
 
 export interface DrawingPortPlacementJson {

@@ -45,6 +45,7 @@ export function exportSvg(
   children.push(rect(-margin, -margin, fullW, fullH, { fill: settings.background }));
   children.push(renderNode(layout.root, settings));
   children.push(...settings.assets.filter((asset) => asset.visible !== false).map((asset) => imageNode(asset)));
+  children.push(...settings.sharedBuses.filter((bus) => bus.visible !== false).map(renderSharedBus));
   children.push(...settings.annotations.filter((annotation) => annotation.visible !== false).map(renderAnnotation));
 
   const root = node(
@@ -234,6 +235,27 @@ function edge(e: LayoutEdge, settings: LayoutSettings): SvgNode {
   });
 
   return g({ class: `edge edge--${e.net.role ?? 'data'}` }, children);
+}
+
+function renderSharedBus(bus: LayoutSettings['sharedBuses'][number]): SvgNode {
+  const { x, y, width, height } = bus.geometry;
+  const vertical = bus.orientation === 'vertical';
+  const cx = vertical ? x + width / 2 : x;
+  const cy = vertical ? y : y + height / 2;
+  const endX = vertical ? cx : x + width;
+  const endY = vertical ? y + height : cy;
+  const stroke = bus.stroke ?? '#2563eb';
+  const strokeWidth = bus.strokeWidth ?? 5;
+  const children: SvgNode[] = [line(cx, cy, endX, endY, { stroke, 'stroke-width': strokeWidth, 'stroke-linecap': 'round' })];
+  for (const tap of bus.taps ?? []) {
+    const tx = vertical ? cx : x + tap.position;
+    const ty = vertical ? y + tap.position : cy;
+    const length = tap.length ?? 24;
+    children.push(line(tx, ty, vertical ? tx + length : tx, vertical ? ty : ty + length, { stroke, 'stroke-width': Math.max(1, strokeWidth / 2) }));
+    children.push(circle(tx, ty, Math.max(2, strokeWidth / 2), { fill: stroke }));
+  }
+  if (bus.label || bus.widthLabel) children.push(text(vertical ? cx + 8 : x + 8, vertical ? y + 16 : cy - strokeWidth - 5, [bus.label, bus.widthLabel].filter(Boolean).join(' '), { fill: stroke, size: 12, family: 'Arial, sans-serif' }));
+  return g({ class: 'drawing-shared-bus' }, children);
 }
 
 function imageNode(asset: LayoutSettings['assets'][number]): SvgNode {

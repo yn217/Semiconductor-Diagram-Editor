@@ -55,6 +55,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         ownerModuleName={layout.root.moduleName ?? ''}
       />
       <AssetViews assets={settings.assets} />
+      <SharedBusViews buses={settings.sharedBuses} />
       <AnnotationViews annotations={settings.annotations} onDoubleClick={onAnnotationDoubleClick} onPointerDown={onAnnotationPointerDown} onPointerMove={onAnnotationPointerMove} onPointerUp={onAnnotationPointerUp} />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
     </g>
@@ -233,6 +234,42 @@ function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, o
       onPointerUp={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); const port = { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }; onPortPointerUp?.(port, event.pointerId); if (endpoint.startsWith('$self.')) onModulePortPointerUp?.(port, event.pointerId, svgPointerPoint(event)); }}
       onClick={(event) => event.stopPropagation()} />;
   })}</g>;
+}
+
+function SharedBusViews({ buses }: { buses: LayoutSettings['sharedBuses'] }) {
+  return <g className="drawing-shared-buses" pointerEvents="none">
+    {buses.filter((bus) => bus.visible !== false).map((bus) => {
+      const { x, y, width, height } = bus.geometry;
+      const vertical = bus.orientation === 'vertical';
+      const cx = vertical ? x + width / 2 : x;
+      const cy = vertical ? y : y + height / 2;
+      const endX = vertical ? cx : x + width;
+      const endY = vertical ? y + height : cy;
+      const stroke = bus.stroke ?? '#2563eb';
+      const strokeWidth = bus.strokeWidth ?? 5;
+      const taps = bus.taps ?? [];
+      return <g key={bus.id} className="drawing-shared-bus">
+        <line x1={cx} y1={cy} x2={endX} y2={endY} stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" />
+        {bus.arrow !== 'none' && bus.arrow && <BusArrow x={bus.arrow === 'start' || bus.arrow === 'both' ? (vertical ? cx : x) : endX} y={bus.arrow === 'start' || bus.arrow === 'both' ? (vertical ? y : cy) : endY} vertical={vertical} reverse={bus.arrow === 'start'} color={stroke} />}
+        {taps.map((tap) => {
+          const position = tap.position;
+          const tx = vertical ? cx : x + position;
+          const ty = vertical ? y + position : cy;
+          const length = tap.length ?? 24;
+          return <g key={tap.id}><line x1={tx} y1={ty} x2={vertical ? tx + length : tx} y2={vertical ? ty : ty + length} stroke={stroke} strokeWidth={Math.max(1, strokeWidth / 2)} /><circle cx={tx} cy={ty} r={Math.max(2, strokeWidth / 2)} fill={stroke} /></g>;
+        })}
+        {(bus.label || bus.widthLabel) && <text x={vertical ? cx + 8 : x + 8} y={vertical ? y + 16 : cy - strokeWidth - 5} fill={stroke} fontSize={12} fontFamily="Arial, sans-serif">{[bus.label, bus.widthLabel].filter(Boolean).join(' ')}</text>}
+      </g>;
+    })}
+  </g>;
+}
+
+function BusArrow({ x, y, vertical, reverse, color }: { x: number; y: number; vertical: boolean; reverse: boolean; color: string }) {
+  const s = 7;
+  const points = vertical
+    ? `${x},${y} ${x - s},${y + (reverse ? s : -s)} ${x + s},${y + (reverse ? s : -s)}`
+    : `${x},${y} ${x + (reverse ? s : -s)},${y - s} ${x + (reverse ? s : -s)},${y + s}`;
+  return <polygon points={points} fill={color} />;
 }
 
 function AssetViews({ assets }: { assets: LayoutSettings['assets'] }) {
