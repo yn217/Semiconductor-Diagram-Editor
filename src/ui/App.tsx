@@ -774,6 +774,57 @@ export function App() {
     setHierarchyNotice(`接続完了: ${pending.port.endpoint} → ${port.endpoint}`);
   }, [editCircuitAt, interaction.tool, onPortClick]);
 
+  // Port の hit-area を離れている間も、接続ドラッグの仮配線を Canvas 全体へ
+  // 追従させる。Canvas の外へ出た/空白で離した場合は未確定の接続を破棄する。
+  useEffect(() => {
+    if (interaction.tool !== 'connect') return;
+    const modelPoint = (event: PointerEvent): Point | undefined => {
+      const svg = document.querySelector('.canvas svg') as SVGSVGElement | null;
+      const ctm = svg?.getScreenCTM();
+      if (!svg || !ctm) return undefined;
+      const point = svg.createSVGPoint();
+      point.x = event.clientX;
+      point.y = event.clientY;
+      const model = point.matrixTransform(ctm.inverse());
+      return { x: model.x, y: model.y };
+    };
+    const onMove = (event: PointerEvent) => {
+      const pending = pendingConnectionRef.current;
+      if (!pending || pending.pointerId !== event.pointerId) return;
+      const point = modelPoint(event);
+      if (!point || !pending.sourcePoint) return;
+      pending.dragging = true;
+      setConnectionPreview({ source: pending.sourcePoint, target: point });
+      if (!(event.target instanceof Element && event.target.closest('.port__hit-area'))) {
+        setHierarchyNotice(`接続中: ${pending.port.endpoint}`);
+      }
+    };
+    const cancel = (event: PointerEvent) => {
+      const pending = pendingConnectionRef.current;
+      if (!pending || pending.pointerId !== event.pointerId) return;
+      if (event.type === 'pointerup' && event.target instanceof Element && event.target.closest('.port__hit-area')) return;
+      pendingConnectionRef.current = undefined;
+      setConnectionPreview(undefined);
+      setConnectionSource(undefined);
+      setHierarchyNotice('接続をキャンセルしました');
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', cancel);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', () => {
+      if (pendingConnectionRef.current) {
+        pendingConnectionRef.current = undefined;
+        setConnectionPreview(undefined);
+        setConnectionSource(undefined);
+      }
+    });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', cancel);
+      window.removeEventListener('pointercancel', cancel);
+    };
+  }, [interaction.tool]);
+
   const onModulePortPointerDown = useCallback((port: ConnectionPort, pointerId: number, point?: Point) => {
     if (interaction.tool !== 'select' || !point || !port.endpoint.startsWith('$self.')) return;
     pendingModulePortRef.current = { endpoint: port.endpoint, moduleName: port.moduleName, pointerId, start: point, current: point };
