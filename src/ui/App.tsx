@@ -601,6 +601,23 @@ export function App() {
     setHierarchyNotice(`接続完了: ${connectionSource.endpoint} → ${port.endpoint}`);
   }, [connectionSource, editCircuit, interaction.tool]);
 
+  const onPortDragDrop = useCallback((source: ConnectionPort, destination: ConnectionPort) => {
+    if (interaction.tool !== 'connect') return;
+    const result = validateConnection(source, destination);
+    if (!result.ok) {
+      setHierarchyNotice(`接続不可: ${result.reason}`);
+      return;
+    }
+    editCircuit(`接続: ${source.endpoint} → ${destination.endpoint}`, connectPortsMutator(source, destination));
+    setConnectionSource(undefined);
+    setHierarchyNotice(`接続完了: ${source.endpoint} → ${destination.endpoint}`);
+  }, [editCircuit, interaction.tool]);
+
+  const onPortDragCancel = useCallback(() => {
+    setConnectionSource(undefined);
+    if (interaction.tool === 'connect') setHierarchyNotice('接続をキャンセルしました');
+  }, [interaction.tool]);
+
   useEffect(() => {
     if (interaction.tool !== 'connect') setConnectionSource(undefined);
   }, [interaction.tool]);
@@ -1125,6 +1142,8 @@ export function App() {
                   selection={selection}
                     onSelect={select}
                     onPortClick={onPortClick}
+                    onPortDragDrop={onPortDragDrop}
+                    onPortDragCancel={onPortDragCancel}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}
                 </Canvas>
