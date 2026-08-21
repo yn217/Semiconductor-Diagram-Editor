@@ -129,7 +129,7 @@ describe('配線マイクロベンチ (PR-4/§7.6)', () => {
   });
 
   it.each(FIXTURES)(
-    '$name: 端子から最初の屈曲までの長さが現行のminimumLead (14px、role区別は未実装) 以上',
+    '$name: 端子から最初の屈曲までの長さがrole別minimumLead以上',
     async ({ file }) => {
       const layout = await buildLayout(file);
       const edges = allEdges(layout.root);
