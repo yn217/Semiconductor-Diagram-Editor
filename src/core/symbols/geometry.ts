@@ -11,8 +11,11 @@ import { DEFAULT_ROUTING_POLICY } from '../routing/policy';
 
 export interface PortSpec {
   name: string;
+  displayName?: string;
   direction: Direction;
   role?: PortRole;
+  side?: Side;
+  order?: number;
   activeLevel?: 'high' | 'low';
   width?: number | string;
   label?: string;

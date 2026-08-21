@@ -119,32 +119,41 @@ function junctionDef(): SymbolDef {
  * collapsed / blackbox のときに使う箱を提供する。
  */
 function moduleDef(): SymbolDef {
-  const portsOf = (props: SymbolProps): { left: PortSpec[]; right: PortSpec[] } => {
+  const portsOf = (props: SymbolProps): { left: PortSpec[]; right: PortSpec[]; top: PortSpec[]; bottom: PortSpec[] } => {
     const declared = props['ports'];
     if (Array.isArray(declared)) {
       const left: PortSpec[] = [];
       const right: PortSpec[] = [];
-      for (const p of declared as { name?: string; direction?: string; width?: number | string }[]) {
+      const top: PortSpec[] = [];
+      const bottom: PortSpec[] = [];
+      for (const p of declared as { name?: string; displayName?: string; direction?: string; width?: number | string; role?: PortSpec['role']; side?: PortSpec['side']; order?: number }[]) {
         if (typeof p?.name !== 'string') continue;
         const spec: PortSpec = {
           name: p.name,
+          displayName: p.displayName,
           direction: p.direction === 'output' ? 'output' : p.direction === 'inout' ? 'inout' : 'input',
           width: p.width ?? 1,
+          role: p.role,
+          order: p.order,
         };
-        (spec.direction === 'output' ? right : left).push(spec);
+        const side = p.side ?? (spec.direction === 'output' ? 'right' : 'left');
+        (side === 'top' ? top : side === 'bottom' ? bottom : side === 'right' ? right : left).push({ ...spec, side });
       }
-      return { left, right };
+      const ordered = (items: PortSpec[]) => items.map((item, index) => ({ item, index })).sort((a, b) => (a.item.order ?? a.index) - (b.item.order ?? b.index)).map(({ item }) => item);
+      return { left: ordered(left), right: ordered(right), top: ordered(top), bottom: ordered(bottom) };
     }
     // Port が渡されない場合の最小構成
     return {
       left: [{ name: 'A', direction: 'input', width: 1 }],
-      right: [{ name: 'Y', direction: 'output', width: 1 }],
+      right: [{ name: 'Y', direction: 'output', width: 1, side: 'right' }],
+      top: [],
+      bottom: [],
     };
   };
 
   const measure = (props: SymbolProps, style: SymbolStyle) => {
-    const { left, right } = portsOf(props);
-    return minimumBox({ left: left.length, right: right.length }, style.portPitch, { w: 120, h: 72 });
+    const { left, right, top, bottom } = portsOf(props);
+    return minimumBox({ left: left.length, right: right.length, top: top.length, bottom: bottom.length }, style.portPitch, { w: 120, h: 72 });
   };
 
   return {
@@ -155,8 +164,13 @@ function moduleDef(): SymbolDef {
     measure,
     ports: (props, style) => {
       const size = measure(props, style);
-      const { left, right } = portsOf(props);
-      return [...distributeOnSide(left, 'left', size), ...distributeOnSide(right, 'right', size)];
+      const { left, right, top, bottom } = portsOf(props);
+      return [
+        ...distributeOnSide(left, 'left', size),
+        ...distributeOnSide(right, 'right', size),
+        ...distributeOnSide(top, 'top', size),
+        ...distributeOnSide(bottom, 'bottom', size),
+      ];
     },
     render: (props, style, ctx) => {
       const { w, h } = ctx.size;
@@ -204,7 +218,11 @@ function moduleDef(): SymbolDef {
         children.push(
           p.side === 'left'
             ? path(`M0 ${r2(p.at.y - tab / 2)} h${tab} v${tab} h${-tab}`, wire)
-            : path(`M${r2(w)} ${r2(p.at.y - tab / 2)} h${-tab} v${tab} h${tab}`, wire),
+            : p.side === 'right'
+              ? path(`M${r2(w)} ${r2(p.at.y - tab / 2)} h${-tab} v${tab} h${tab}`, wire)
+              : p.side === 'top'
+                ? path(`M${r2(p.at.x - tab / 2)} 0 v${tab} h${tab} v${-tab}`, wire)
+                : path(`M${r2(p.at.x - tab / 2)} ${r2(h)} v${-tab} h${tab} v${tab}`, wire),
         );
       }
 

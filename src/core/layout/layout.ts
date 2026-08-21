@@ -660,7 +660,15 @@ function modulePropsFor(symbol: SymbolModel, blackbox = false): Record<string, u
     instanceName: symbol.instanceName,
     // blackbox は「中身を見せない」の意思表示なので、箱にもそれと分かる印を出す
     blackbox,
-    ports: symbol.ports.map((p) => ({ name: p.name, direction: p.direction, width: p.width })),
+    ports: symbol.ports.map((p) => ({
+      name: p.name,
+      displayName: p.displayName,
+      direction: p.direction,
+      width: p.width,
+      role: p.role,
+      side: p.side,
+      order: p.order,
+    })),
   };
 }
 

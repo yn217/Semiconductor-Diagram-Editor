@@ -67,6 +67,24 @@ function build(c: CircuitJson, options: Parameters<typeof layoutDiagram>[3] = {}
 const names = (root: LayoutNode) => flatten(root).map((n) => n.instanceName);
 
 describe('表示モード (仕様書 §5.1)', () => {
+  it('collapsed Module は明示した side/order を全4方向で保持する', () => {
+    const c = circuit('collapsed');
+    c.moduleDefinitions[1]!.ports = [
+      { name: 'A', direction: 'input', side: 'top', order: 1 },
+      { name: 'B', direction: 'input', side: 'top', order: 0 },
+      { name: 'S', direction: 'output', side: 'bottom', order: 0 },
+      { name: 'Cin', direction: 'input', side: 'right', order: 0 },
+      { name: 'Cout', direction: 'output', side: 'left', order: 0 },
+    ];
+    const { layout } = build(c);
+    const leaf = flatten(layout.root).find((n) => n.instanceName === 'u_leaf')!;
+    expect(leaf.instance?.ports.map((p) => [p.name, p.side])).toEqual([
+      ['Cout', 'left'], ['Cin', 'right'], ['B', 'top'], ['A', 'top'], ['S', 'bottom'],
+    ]);
+    expect(leaf.instance?.ports.find((p) => p.name === 'A')?.at.y).toBe(0);
+    expect(leaf.instance?.ports.find((p) => p.name === 'S')?.at.y).toBe(leaf.rect.h);
+  });
+
   it('collapsed は中身を展開しない', () => {
     const { layout } = build(circuit('collapsed'));
     const leaf = flatten(layout.root).find((n) => n.instanceName === 'u_leaf')!;
