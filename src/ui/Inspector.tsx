@@ -91,6 +91,7 @@ export function Inspector({
           isV2={isV2}
           onResizeSymbol={onResizeSymbol}
           onRotateSymbol={onRotateSymbol}
+          editCircuitAt={editCircuitAt}
         />
       )}
     </section>
@@ -191,6 +192,22 @@ function ModulePortEditor({ moduleName, circuit, editCircuitAt }: { moduleName: 
   </div>;
 }
 
+function ConstantFields({ node, editCircuitAt }: { node: LayoutNode; editCircuitAt: InspectorProps['editCircuitAt'] }) {
+  const properties = node.symbol.properties;
+  const update = (patch: Record<string, unknown>) => editCircuitAt(`定数編集: ${node.instanceName}`, (current) => ({
+    ...current,
+    moduleDefinitions: current.moduleDefinitions.map((module) => ({
+      ...module,
+      symbols: module.symbols.map((symbol) => symbol.id === node.id ? { ...symbol, properties: { ...(symbol.properties ?? {}), ...patch } } : symbol),
+    })),
+  }));
+  return <>
+    <Field label="Constant Value"><input className="inspector__number" type="text" defaultValue={String(properties['value'] ?? 0)} onBlur={(event) => update({ value: event.target.value })} /></Field>
+    <Field label="Width"><input className="inspector__number" type="number" min="1" defaultValue={Number(properties['width'] ?? 1)} onBlur={(event) => update({ width: Math.max(1, Number(event.target.value) || 1) })} /></Field>
+    <Field label="Radix"><select defaultValue={String(properties['radix'] ?? 'dec')} onChange={(event) => update({ radix: event.target.value })}><option value="dec">Decimal</option><option value="hex">Hex</option><option value="bin">Binary</option></select></Field>
+  </>;
+}
+
 function SymbolTab({
   node,
   edit,
@@ -198,6 +215,7 @@ function SymbolTab({
   isV2,
   onResizeSymbol,
   onRotateSymbol,
+  editCircuitAt,
 }: {
   node: LayoutNode;
   edit: InspectorProps['edit'];
@@ -205,6 +223,7 @@ function SymbolTab({
   isV2: boolean;
   onResizeSymbol: (id: string, rect: Rect) => void;
   onRotateSymbol: InspectorProps['onRotateSymbol'];
+  editCircuitAt: InspectorProps['editCircuitAt'];
 }) {
   // v2: Canvas drag/resize と全く同じ経路 (updateLayoutAt → layout.json) を通す。
   // aspect ratio 保持は今のところ v1 の constraint 専用の概念で、
@@ -236,6 +255,7 @@ function SymbolTab({
         <button type="button" onClick={() => onRotateSymbol(node.id, -90)}>↺</button>
         <button type="button" onClick={() => onRotateSymbol(node.id, 90)}>↻</button>
       </Field>
+      {node.symbol.type === 'constant' && <ConstantFields node={node} editCircuitAt={editCircuitAt} />}
       {isResizableSymbolType(node.symbol.type, node.symbol.variant) ? (
         <Field label="Size">
           <span>
