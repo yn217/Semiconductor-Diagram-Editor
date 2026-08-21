@@ -419,14 +419,33 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     if (nextOverrides === layers.overrides) return;
 
     const state = get();
-    const overridePath = state.isV2 && state.projectPath
+    const existingOverridePath = state.isV2 && state.projectPath
       ? overridePathsOf(state.projectPath, layers.project)[0]
+      : undefined;
+    const overridePath = state.isV2 && state.projectPath
+      ? existingOverridePath ?? joinPath(dirnameOf(state.projectPath), 'user-overrides.json')
       : undefined;
     if (overridePath && state.baseRead && state.projectPath) {
       const nextOverlay = {
         ...fileOverlay,
         [overridePath]: `${JSON.stringify(nextOverrides, null, 2)}\n`,
       };
+      if (!existingOverridePath) {
+        const projectText = await overlayReader(state.baseRead, fileOverlay)(state.projectPath).catch(() => undefined);
+        const parsedProject = projectText === undefined ? undefined : parseTolerant<ProjectJson>(projectText);
+        if (parsedProject?.ok) {
+          const relativeOverridePath = overridePath.slice(dirnameOf(state.projectPath).length + (dirnameOf(state.projectPath) ? 1 : 0));
+          const currentOverrides = parsedProject.value.drawing?.overrides ?? [];
+          const projectDrawing = parsedProject.value.drawing ?? {};
+          nextOverlay[state.projectPath] = `${JSON.stringify({
+            ...parsedProject.value,
+            drawing: {
+              ...projectDrawing,
+              overrides: [...currentOverrides, relativeOverridePath],
+            },
+          }, null, 2)}\n`;
+        }
+      }
       const nextLayers = { ...layers, overrides: nextOverrides };
       await rebuildFromOverlay(get, set, {
         label,
@@ -806,6 +825,23 @@ async function rebuildFromOverlay(
     lastValid,
   });
 
+  // Overlay-only files do not exist on disk yet. Excluding those paths from
+  // the pre-save external-change baseline prevents a newly-created override
+  // file from looking like an external modification before the first save.
+  const revisionReadPaths: string[] = [];
+  for (const path of readPaths) {
+    if (!Object.prototype.hasOwnProperty.call(args.nextOverlay, path)) {
+      revisionReadPaths.push(path);
+      continue;
+    }
+    try {
+      await args.baseRead(path);
+      revisionReadPaths.push(path);
+    } catch {
+      // New overlay-only path; it will enter the revision set after save.
+    }
+  }
+
   const nextLayers: DocumentLayers = {
     ...args.layers,
     project: loaded.project,
@@ -826,7 +862,7 @@ async function rebuildFromOverlay(
     loaded,
     lastValid: loaded.usedFallback ? lastValid : loaded,
     fileOverlay: args.nextOverlay,
-    readPaths,
+    readPaths: revisionReadPaths,
     history,
     layoutSnapshot: args.layoutSnapshot,
     lastAction: args.label,

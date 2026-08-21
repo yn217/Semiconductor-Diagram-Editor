@@ -118,6 +118,20 @@ describe('documentStore: v2 ProjectWorkspace persistence (Production, 実 fs)', 
     expect(s.loaded?.model.modules.has('cpu_core')).toBe(true);
   });
 
+  it('overrideファイルの無いv2でもPresentation編集を新規overrideへ保存できる', async () => {
+    const ws = createNodeWorkspace(dir);
+    await store().openWorkspace(ws, 'project.json');
+    await store().edit('Net label edit', (current) => ({
+      ...current,
+      drawing: { ...(current.drawing ?? {}), netLabels: [{ id: 'l1', netId: 'clk', anchor: { x: 40, y: 50 } }] },
+    }));
+    expect((await store().saveToDirectory()).ok).toBe(true);
+    const project = JSON.parse(await readFile(path.join(dir, 'project.json'), 'utf8')) as { drawing?: { overrides?: string[] } };
+    expect(project.drawing?.overrides).toEqual(['user-overrides.json']);
+    const overrides = JSON.parse(await readFile(path.join(dir, 'user-overrides.json'), 'utf8')) as { drawing?: { netLabels?: unknown[] } };
+    expect(overrides.drawing?.netLabels).toEqual([{ id: 'l1', netId: 'clk', anchor: { x: 40, y: 50 } }]);
+  });
+
   it('v2 Junction追加・移動をsourceへ保存し、Undo/Redoで同じIDと座標を復元する', async () => {
     const ws = createNodeWorkspace(dir);
     await store().openWorkspace(ws, 'project.json');
