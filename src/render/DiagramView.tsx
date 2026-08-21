@@ -32,10 +32,13 @@ export interface DiagramViewProps {
   onModulePortPointerMove?: (pointerId: number, point?: Point) => void;
   onModulePortPointerUp?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: ReactMouseEvent<SVGPolylineElement>) => void;
+  onNetLabelPointerDown?: (netId: string, labelId: string, pointerId: number) => void;
+  onNetLabelPointerMove?: (pointerId: number, point: Point) => void;
+  onNetLabelPointerUp?: (pointerId: number, point: Point) => void;
   connectionPreview?: { source: Point; target: Point };
 }
 
-export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, connectionPreview }: DiagramViewProps) {
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, onNetLabelPointerDown, onNetLabelPointerMove, onNetLabelPointerUp, connectionPreview }: DiagramViewProps) {
   return (
     <g className="diagram">
       <NodeView
@@ -44,7 +47,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         selection={selection}
         dragPreview={dragPreview}
         onSelect={onSelect}
-        onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu}
+        onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp}
         ownerModuleName={layout.root.moduleName ?? ''}
       />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
@@ -68,6 +71,9 @@ function NodeView({
   onModulePortPointerMove,
   onModulePortPointerUp,
   onEdgeContextMenu,
+  onNetLabelPointerDown,
+  onNetLabelPointerMove,
+  onNetLabelPointerUp,
   ownerModuleName,
 }: {
   node: LayoutNode;
@@ -83,6 +89,9 @@ function NodeView({
   onModulePortPointerMove?: (pointerId: number, point?: Point) => void;
   onModulePortPointerUp?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: ReactMouseEvent<SVGPolylineElement>) => void;
+  onNetLabelPointerDown?: DiagramViewProps['onNetLabelPointerDown'];
+  onNetLabelPointerMove?: DiagramViewProps['onNetLabelPointerMove'];
+  onNetLabelPointerUp?: DiagramViewProps['onNetLabelPointerUp'];
   ownerModuleName: string;
 }): ReactElement {
   const selected = selection?.has(node.id) ?? false;
@@ -110,7 +119,7 @@ function NodeView({
         {/* 内部配線は子ノードの下に敷く */}
         <g className="node__edges" transform={`translate(${-node.rect.x} ${-node.rect.y})`}>
           {node.edges.map((edge) => (
-            <EdgeView key={edge.net.name} edge={edge} settings={settings} moduleName={node.moduleName ?? ownerModuleName} onContextMenu={onEdgeContextMenu} />
+            <EdgeView key={edge.net.name} edge={edge} settings={settings} moduleName={node.moduleName ?? ownerModuleName} onContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp} />
           ))}
         </g>
 
@@ -123,7 +132,7 @@ function NodeView({
               selection={selection}
               dragPreview={dragPreview}
               onSelect={onSelect}
-              onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} ownerModuleName={node.moduleName ?? ownerModuleName}
+              onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp} ownerModuleName={node.moduleName ?? ownerModuleName}
             />
           ))}
         </g>
@@ -376,7 +385,7 @@ function PortMarker({
 
 // ---------------------------------------------------------------- 配線
 
-function EdgeView({ edge, settings, moduleName, onContextMenu }: { edge: LayoutEdge; settings: LayoutSettings; moduleName: string; onContextMenu?: DiagramViewProps['onEdgeContextMenu'] }) {
+function EdgeView({ edge, settings, moduleName, onContextMenu, onNetLabelPointerDown, onNetLabelPointerMove, onNetLabelPointerUp }: { edge: LayoutEdge; settings: LayoutSettings; moduleName: string; onContextMenu?: DiagramViewProps['onEdgeContextMenu']; onNetLabelPointerDown?: DiagramViewProps['onNetLabelPointerDown']; onNetLabelPointerMove?: DiagramViewProps['onNetLabelPointerMove']; onNetLabelPointerUp?: DiagramViewProps['onNetLabelPointerUp'] }) {
   // hidden の Net は描かない。ただし論理接続は保持され Validation は継続する (§10)
   if (!edge.visible) return null;
 
@@ -403,7 +412,7 @@ function EdgeView({ edge, settings, moduleName, onContextMenu }: { edge: LayoutE
         if (!middle) return null;
         const anchor = label.anchor ?? { x: middle.x, y: middle.y };
         const text = label.text ?? `${edge.net.name}${typeof edge.net.width === 'number' && edge.net.width > 1 ? `[${edge.net.width - 1}:0]` : ''}`;
-        return <text key={label.id} className="edge__label" x={anchor.x} y={anchor.y - 5} textAnchor="middle" pointerEvents="none">{text}</text>;
+        return <text key={label.id} className="edge__label" x={anchor.x} y={anchor.y - 5} textAnchor="middle" pointerEvents="all" onPointerDown={(event) => { event.stopPropagation(); onNetLabelPointerDown?.(edge.net.name, label.id, event.pointerId); event.currentTarget.setPointerCapture?.(event.pointerId); }} onPointerMove={(event) => { const point = svgPointerPointFromEvent(event); if (point) onNetLabelPointerMove?.(event.pointerId, point); }} onPointerUp={(event) => { const point = svgPointerPointFromEvent(event); if (point) onNetLabelPointerUp?.(event.pointerId, point); }}>{text}</text>;
       })}
 
       {/* 丸を描くのは明示 Junction だけ。交差点には置かない (§7.4) */}
@@ -424,4 +433,15 @@ function EdgeView({ edge, settings, moduleName, onContextMenu }: { edge: LayoutE
       ))}
     </g>
   );
+}
+
+function svgPointerPointFromEvent(event: ReactPointerEvent<SVGTextElement>): Point | undefined {
+  const svg = event.currentTarget.ownerSVGElement;
+  const ctm = svg?.getScreenCTM();
+  if (!svg || !ctm) return undefined;
+  const point = svg.createSVGPoint();
+  point.x = event.clientX;
+  point.y = event.clientY;
+  const model = point.matrixTransform(ctm.inverse());
+  return { x: model.x, y: model.y };
 }

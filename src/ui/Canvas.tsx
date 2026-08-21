@@ -32,6 +32,9 @@ export interface CanvasProps {
   onModulePortPointerUp?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   modulePortPreview?: Point;
   onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: MouseEvent<SVGPolylineElement>) => void;
+  onNetLabelPointerDown?: (netId: string, labelId: string, pointerId: number) => void;
+  onNetLabelPointerMove?: (pointerId: number, point: Point) => void;
+  onNetLabelPointerUp?: (pointerId: number, point: Point) => void;
   connectionPreview?: { source: Point; target: Point };
 }
 
@@ -51,6 +54,9 @@ export function Canvas({
   onModulePortPointerUp,
   modulePortPreview,
   onEdgeContextMenu,
+  onNetLabelPointerDown,
+  onNetLabelPointerMove,
+  onNetLabelPointerUp,
   connectionPreview,
 }: CanvasProps) {
   const {
@@ -97,7 +103,7 @@ export function Canvas({
       {settings.view.showGrid && <VisualGrid spacing={settings.grid} viewport={v} />}
       {settings.view.showGuides && <PersistentGuides guides={settings.guides} viewport={v} />}
 
-      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} connectionPreview={connectionPreview} />
+      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp} connectionPreview={connectionPreview} />
 
       {snapGuides && <SnapGuideLines guides={snapGuides} viewport={v} />}
       {resizeHandles && <ResizeHandles handles={resizeHandles} viewport={v} />}

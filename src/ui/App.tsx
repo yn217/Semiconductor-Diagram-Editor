@@ -82,6 +82,7 @@ export function App() {
   const pendingConnectionRef = useRef<{ port: ConnectionPort; pointerId: number; dragging: boolean; sourcePoint?: Point } | undefined>(undefined);
   const [connectionPreview, setConnectionPreview] = useState<{ source: Point; target: Point } | undefined>(undefined);
   const pendingModulePortRef = useRef<{ endpoint: string; moduleName: string; pointerId: number; start: Point; current: Point } | undefined>(undefined);
+  const pendingNetLabelRef = useRef<{ netId: string; labelId: string; pointerId: number; point?: Point } | undefined>(undefined);
   const [modulePortPreview, setModulePortPreview] = useState<Point | undefined>(undefined);
   const [hierarchyDrag, setHierarchyDrag] = useState<{
     ids: readonly string[];
@@ -791,6 +792,29 @@ export function App() {
     });
   }, [diagram?.layout, editDrawing]);
 
+  const onNetLabelPointerDown = useCallback((netId: string, labelId: string, pointerId: number) => {
+    pendingNetLabelRef.current = { netId, labelId, pointerId };
+  }, []);
+  const onNetLabelPointerMove = useCallback((pointerId: number, point: Point) => {
+    const pending = pendingNetLabelRef.current;
+    if (pending?.pointerId === pointerId) pending.point = point;
+  }, []);
+  const onNetLabelPointerUp = useCallback((pointerId: number, point: Point) => {
+    const pending = pendingNetLabelRef.current;
+    pendingNetLabelRef.current = undefined;
+    if (!pending || pending.pointerId !== pointerId) return;
+    const grid = diagram?.settings.routingGrid ?? 5;
+    const snap = viewPrefs.snapToGrid;
+    const anchor = snap ? { x: Math.round(point.x / grid) * grid, y: Math.round(point.y / grid) * grid } : point;
+    editDrawing(`Netラベル移動: ${pending.netId}`, (drawing) => {
+      const labels = [...(drawing.netLabels ?? [])];
+      const index = labels.findIndex((label) => label.id === pending.labelId && label.netId === pending.netId);
+      if (index >= 0) labels[index] = { ...labels[index]!, anchor };
+      else labels.push({ id: pending.labelId, netId: pending.netId, anchor });
+      return { ...drawing, netLabels: labels };
+    });
+  }, [diagram?.settings.routingGrid, editDrawing, viewPrefs.snapToGrid]);
+
   useEffect(() => {
     if (interaction.tool !== 'connect') setConnectionSource(undefined);
   }, [interaction.tool]);
@@ -1364,6 +1388,9 @@ export function App() {
                     onModulePortPointerUp={onModulePortPointerUp}
                     modulePortPreview={modulePortPreview}
                     onEdgeContextMenu={onEdgeContextMenu}
+                    onNetLabelPointerDown={onNetLabelPointerDown}
+                    onNetLabelPointerMove={onNetLabelPointerMove}
+                    onNetLabelPointerUp={onNetLabelPointerUp}
                     connectionPreview={connectionPreview}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}
