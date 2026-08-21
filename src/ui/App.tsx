@@ -48,7 +48,7 @@ import { getRoutingCoverage, getRoutingApplicationRate } from '../core/routing/o
 import { DebugOverlay } from '../render/DebugOverlay';
 import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
 import { addJunctionMutator, moveJunctionMutator } from '../interaction/junctionEdit';
-import { groupDrawingObjects } from '../core/model/drawingGroups';
+import { groupDrawingObjects, ungroupDrawingObject } from '../core/model/drawingGroups';
 import { moveSymbolsToModule, validateHierarchyMove } from '../interaction/hierarchyMove';
 import { connectPortsMutator, validateConnection, type ConnectionPort } from '../interaction/connection';
 import { registerCustomDefinition } from '../core/symbols/customRegistry';
@@ -512,6 +512,13 @@ export function App() {
     if (ids.length === 0) return;
     editDrawing('Presentation Group化', (drawing) => groupDrawingObjects(drawing, `group_${Date.now()}`, ids, 'Presentation Group'));
   }, [editDrawing, selection]);
+
+  const onUngroup = useCallback(() => {
+    const selected = new Set(selection);
+    const group = (layers.drawingDefaults as DrawingJson | undefined)?.groups?.find((candidate) => candidate.memberIds.some((id) => selected.has(id)));
+    if (!group) return;
+    editDrawing('Presentation Group解除', (drawing) => ungroupDrawingObject(drawing, group.id));
+  }, [editDrawing, layers.drawingDefaults, selection]);
 
   const onCopy = useCallback(() => {
     const placements = loaded?.resolved.drawing.symbolPlacements ?? [];
@@ -1589,6 +1596,7 @@ export function App() {
             onInsertStageSpan={onInsertStageSpan}
             onInsertShape={onInsertShape}
             onGroup={onGroup}
+            onUngroup={onUngroup}
             onApplyStyle={(property, value) => {
               const selectedNode = flat.find((node) => selection.has(node.id));
               if (!selectedNode) return;
