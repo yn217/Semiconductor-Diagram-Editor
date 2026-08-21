@@ -1158,14 +1158,16 @@ export function App() {
     const grid = diagram?.settings.routingGrid ?? 5;
     const snap = viewPrefs.snapToGrid;
     const anchor = snap ? { x: Math.round(point.x / grid) * grid, y: Math.round(point.y / grid) * grid } : point;
-    editDrawing(`Netラベル移動: ${pending.netId}`, (drawing) => {
+    if (isV2) {
+      void updateLayoutAt(`Netラベル移動: ${pending.netId}`, [{ op: 'set-net-label-anchor', netId: pending.netId, labelId: pending.labelId, x: anchor.x, y: anchor.y }]);
+    } else editDrawing(`Netラベル移動: ${pending.netId}`, (drawing) => {
       const labels = [...(drawing.netLabels ?? [])];
       const index = labels.findIndex((label) => label.id === pending.labelId && label.netId === pending.netId);
       if (index >= 0) labels[index] = { ...labels[index]!, anchor };
       else labels.push({ id: pending.labelId, netId: pending.netId, anchor });
       return { ...drawing, netLabels: labels };
     });
-  }, [diagram?.settings.routingGrid, editDrawing, viewPrefs.snapToGrid]);
+  }, [diagram?.settings.routingGrid, editDrawing, isV2, updateLayoutAt, viewPrefs.snapToGrid]);
 
   const onAnnotationPointerDown = useCallback((annotationId: string, pointerId: number, point: Point) => {
     pendingAnnotationRef.current = { annotationId, pointerId, start: point, current: point };

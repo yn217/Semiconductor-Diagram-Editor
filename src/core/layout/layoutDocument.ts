@@ -9,7 +9,7 @@
  * これを @constraint 由来の制約より後ろ (=強い) に置くことで満たす。
  */
 
-import type { ConstraintJson, GuideJson, Point } from '../model/types';
+import type { ConstraintJson, DrawingNetLabelJson, GuideJson, Point } from '../model/types';
 
 export interface LayoutMeasure2D {
   x: number;
@@ -53,6 +53,8 @@ export interface LayoutJson {
   nets?: Record<string, LayoutNetEntry>;
   /** Module boundary Port anchors, keyed by `moduleName.portName`. */
   portPlacements?: Record<string, LayoutMeasure2D>;
+  /** Presentation-only net labels whose anchors are persisted with the v2 layout. */
+  netLabels?: DrawingNetLabelJson[];
   extensions?: Record<string, unknown>;
   /** GUI表示補助。回路論理とは分離してlayout.jsonへ保存する。 */
   view?: Record<string, unknown>;
@@ -67,6 +69,12 @@ export function layoutPortPlacements(layout: LayoutJson): Record<string, { x: nu
     }
   }
   return out;
+}
+
+export function layoutNetLabels(layout: LayoutJson): DrawingNetLabelJson[] {
+  return (layout.netLabels ?? []).filter((label) =>
+    typeof label?.id === 'string' && typeof label.netId === 'string'
+  ).map((label) => ({ ...label, ...(label.anchor ? { anchor: { ...label.anchor } } : {}) }));
 }
 
 /** layout.json 由来の制約が使う priority。@constraint (通常 0 前後) より必ず強くする。 */

@@ -15,7 +15,7 @@ import { mergeLayers } from '../merge/merge';
 import { parseStylesheet } from '../style/parser';
 import { compileConstraints, compileToDrawingJson, type StyleSource } from '../style/compile';
 import type { CascadeIssue } from '../style/cascade';
-import { compileLayoutConstraints, layoutModulePresentation, layoutNetWaypoints, layoutPortPlacements, type LayoutJson } from '../layout/layoutDocument';
+import { compileLayoutConstraints, layoutModulePresentation, layoutNetLabels, layoutNetWaypoints, layoutPortPlacements, type LayoutJson } from '../layout/layoutDocument';
 import { resolveDocument, type DocumentLayer, type ResolvedDocument } from './resolve';
 
 /** パスを受け取りテキストを返す。相対パスは project.json からの相対で渡される。 */
@@ -161,6 +161,7 @@ async function loadProjectV2(
   let viewSettings: DrawingJson['view'];
   let guides: DrawingJson['guides'];
   let portPlacements: DrawingPortPlacementJson[] | undefined;
+  let netLabels: DrawingJson['netLabels'];
 
   if (project.layout) {
     const layout = await readJson<LayoutJson>(join(base, project.layout), 'layout', read, issues);
@@ -180,6 +181,8 @@ async function loadProjectV2(
           anchor,
         }));
       }
+      const labels = layoutNetLabels(layout);
+      if (labels.length > 0) netLabels = labels;
     }
   }
 
@@ -199,6 +202,7 @@ async function loadProjectV2(
     ...(viewSettings ? { view: viewSettings } : {}),
     ...(guides ? { guides } : {}),
     ...(portPlacements ? { portPlacements } : {}),
+    ...(netLabels ? { netLabels } : {}),
   };
 
   const userOverrides: UserOverridesJson[] = [];

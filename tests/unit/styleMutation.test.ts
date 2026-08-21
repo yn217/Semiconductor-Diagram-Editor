@@ -273,6 +273,13 @@ describe('updateLayout', () => {
     expect(out.portPlacements).toEqual({ 'child.IN': { x: 120, y: 240 } });
   });
 
+  it('set-net-label-anchor でNetラベルをlayout.jsonへ保存する', () => {
+    const out = updateLayout({}, [
+      { op: 'set-net-label-anchor', netId: 'data', labelId: 'auto-label-data', x: 80, y: 120 },
+    ]);
+    expect(out.netLabels).toEqual([{ id: 'auto-label-data', netId: 'data', anchor: { x: 80, y: 120 } }]);
+  });
+
   it('move で新規 Entity の position を設定する', () => {
     const out = updateLayout({ symbols: {} }, [{ op: 'move', entityId: 'ff-001', x: 10, y: 20 }]);
     expect((out.symbols as Record<string, unknown>)['ff-001']).toEqual({ position: { x: 10, y: 20 } });

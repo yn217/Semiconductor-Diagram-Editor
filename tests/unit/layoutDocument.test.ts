@@ -4,6 +4,7 @@ import {
   layoutJunctionPositions,
   layoutModulePresentation,
   layoutNetWaypoints,
+  layoutNetLabels,
   layoutPortPlacements,
   type LayoutJson,
 } from '../../src/core/layout/layoutDocument';
@@ -14,6 +15,12 @@ describe('layoutDocument: layout.json → ConstraintJson[]', () => {
     expect(layoutPortPlacements({ portPlacements: { 'child.IN': { x: 32, y: 64 } } })).toEqual({
       'child.IN': { x: 32, y: 64 },
     });
+  });
+
+  it('layout.jsonのNetラベルをDrawing labelへ変換する', () => {
+    expect(layoutNetLabels({ netLabels: [{ id: 'l1', netId: 'data', anchor: { x: 4, y: 8 } }] })).toEqual([
+      { id: 'l1', netId: 'data', anchor: { x: 4, y: 8 } },
+    ]);
   });
 
   const layout: LayoutJson = {
