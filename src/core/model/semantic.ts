@@ -15,6 +15,7 @@
 
 import type { IssueCollector } from '../issues/issues';
 import { parseEndpoint, SELF, type Endpoint } from './endpoints';
+import { validateBusComposition } from './busComposition';
 import type {
   BusCompositionJson,
   CircuitJson,
@@ -349,6 +350,19 @@ function buildModule(
   }
 
   const inCycle = [...cyclicEdges].some((e) => e.startsWith(`${name}>`) || e.endsWith(`>${name}`));
+
+  for (const composition of def.busCompositions ?? []) {
+    for (const diagnostic of validateBusComposition(composition)) {
+      issues.warn({
+        scope: 'module',
+        code: `bus-composition-${diagnostic.code}`,
+        message: diagnostic.message,
+        action: 'none',
+        entityId: composition.id,
+        moduleName: name,
+      });
+    }
+  }
 
   return {
     name,
