@@ -228,9 +228,12 @@ function routeNet(
       mixedModeDiagnosticEmitted = true;
     }
 
+    const routeStyle = net.routeStyle ?? ctx.settings.routing.style;
     const path =
-      ctx.settings.routing.style === 'direct'
+      routeStyle === 'direct'
         ? [trunk.at, b.at]
+        : routeStyle === 'polyline' && net.waypoints && net.waypoints.length > 0
+          ? [trunk.at, ...net.waypoints, b.at]
         : routeBranchWithCandidates(
             trunk,
             b,
@@ -266,7 +269,7 @@ function routeNet(
   }
 
   // 手動 Waypoint があれば最初の経路に差し込む (仕様書 §7.4)
-  if (net.waypoints && net.waypoints.length > 0 && paths[0]) {
+  if (net.routeStyle !== 'polyline' && net.waypoints && net.waypoints.length > 0 && paths[0]) {
     paths[0] = simplify(insertWaypoints(paths[0], net.waypoints));
   }
 

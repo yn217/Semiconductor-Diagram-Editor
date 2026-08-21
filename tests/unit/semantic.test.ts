@@ -30,6 +30,25 @@ const ffProvider: SymbolPortProvider = {
   },
 };
 
+describe('per-net route style', () => {
+  it('keeps direct/polyline style on the semantic NetModel', () => {
+    const { model } = build({
+      topModule: 'top',
+      moduleDefinitions: [{
+        moduleName: 'top',
+        ports: [],
+        symbols: [],
+        nets: [
+          { name: 'diag', routeStyle: 'direct', endpoints: ['$self.a', '$self.b'] },
+          { name: 'manual', routeStyle: 'polyline', waypoints: [{ x: 10, y: 20 }], endpoints: ['$self.a', '$self.b'] },
+        ],
+      }],
+    });
+    expect(model.modules.get('top')?.nets.map((net) => net.routeStyle)).toEqual(['direct', 'polyline']);
+    expect(model.modules.get('top')?.nets[1]?.waypoints).toEqual([{ x: 10, y: 20 }]);
+  });
+});
+
 describe('循環参照 (仕様書 §4.1, §8)', () => {
   it('直接の自己参照を検出し、他の描画は継続する', () => {
     const { model, issues } = build({

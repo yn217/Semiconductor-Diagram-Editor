@@ -174,6 +174,8 @@ export interface NetJson {
   endpoints: string[];
   /** 手動 Waypoint (仕様書 §7.4)。 */
   waypoints?: Point[];
+  /** Per-net visual route style; absent uses drawing.layout.routing.style. */
+  routeStyle?: 'orthogonal' | 'direct' | 'polyline';
   junctions?: JunctionJson[];
   $delete?: boolean;
   enabled?: boolean;

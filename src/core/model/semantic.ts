@@ -97,6 +97,7 @@ export interface NetModel {
   /** 解決できず除外した端点。残りの端点だけで描画を続ける (§8)。 */
   dropped: DroppedEndpoint[];
   waypoints?: { x: number; y: number }[];
+  routeStyle?: NetJson['routeStyle'];
   junctions: NonNullable<NetJson['junctions']>;
   enabled: boolean;
   arrow?: NetJson['arrow'];
@@ -658,6 +659,7 @@ function buildNet(
   if (raw.width !== undefined) net.width = raw.width;
   if (raw.role !== undefined) net.role = raw.role;
   if (raw.waypoints !== undefined) net.waypoints = raw.waypoints;
+  if (raw.routeStyle !== undefined) net.routeStyle = raw.routeStyle;
   if (raw.arrow !== undefined) net.arrow = raw.arrow;
   if (raw.arrowSize !== undefined) net.arrowSize = raw.arrowSize;
   return net;
