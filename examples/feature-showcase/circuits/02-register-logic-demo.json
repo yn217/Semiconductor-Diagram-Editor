@@ -1,0 +1,39 @@
+{
+  "$schema": "../../../assets/schemas/circuit.schema.json",
+  "format": "semiconductor-circuit",
+  "version": "1.1",
+  "sampleId": "register-logic-demo",
+  "topModule": "register_logic_demo",
+  "moduleDefinitions": [
+    {
+      "moduleName": "register_logic_demo",
+      "displayName": "Register / Logic Datapath",
+      "ports": [
+        { "name": "In_a", "direction": "input", "width": 8, "side": "left" },
+        { "name": "In_b", "direction": "input", "width": 8, "side": "left" },
+        { "name": "sel", "direction": "input", "width": 1, "side": "left" },
+        { "name": "clk", "direction": "input", "width": 1, "role": "clock", "side": "bottom" },
+        { "name": "Y", "direction": "output", "width": 8, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "reg-a", "type": "ff", "variant": "default", "instanceName": "reg_a", "properties": { "width": 8 } },
+        { "id": "reg-b", "type": "ff", "variant": "default", "instanceName": "reg_b", "properties": { "width": 8 } },
+        { "id": "reg-sel", "type": "ff", "variant": "default", "instanceName": "reg_sel", "properties": { "width": 1 } },
+        { "id": "gate-a", "type": "logic", "variant": "and", "instanceName": "and_a", "properties": { "width": 8 } },
+        { "id": "gate-b", "type": "logic", "variant": "nand", "instanceName": "nand_b", "properties": { "width": 8 } },
+        { "id": "gate-y", "type": "logic", "variant": "or", "instanceName": "or_y", "properties": { "width": 8 } }
+      ],
+      "nets": [
+        { "id": "n-in-a", "name": "In_a[7:0]", "width": 8, "endpoints": ["$self.In_a", "reg_a.D"] },
+        { "id": "n-in-b", "name": "In_b[7:0]", "width": 8, "endpoints": ["$self.In_b", "reg_b.D"] },
+        { "id": "n-sel", "name": "sel", "width": 1, "endpoints": ["$self.sel", "reg_sel.D"] },
+        { "id": "n-clk", "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.clk", "reg_a.CLK", "reg_b.CLK", "reg_sel.CLK"] },
+        { "id": "n-a", "name": "a[7:0]", "width": 8, "endpoints": ["reg_a.Q", "and_a.I0", "and_a.I1"] },
+        { "id": "n-b", "name": "b[7:0]", "width": 8, "endpoints": ["reg_b.Q", "nand_b.I0", "nand_b.I1"] },
+        { "id": "n-d", "name": "d[7:0]", "width": 8, "endpoints": ["and_a.Y", "or_y.I0"] },
+        { "id": "n-e", "name": "e[7:0]", "width": 8, "endpoints": ["nand_b.Y", "or_y.I1"] },
+        { "id": "n-y", "name": "Y[7:0]", "width": 8, "endpoints": ["or_y.Y", "$self.Y"] }
+      ]
+    }
+  ]
+}

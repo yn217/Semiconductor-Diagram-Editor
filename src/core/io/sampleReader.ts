@@ -92,6 +92,12 @@ const SAMPLE_META: Record<string, SampleMeta> = {
     features: ['ICG', 'Display Mode', 'Instance CSS'],
     featured: true,
   },
+  'feature-showcase/register-logic-demo': {
+    label: 'Register / Logic Datapath',
+    description: '3段のRegister、共有CLK、AND/NAND/ORによる8bitデータパスを確認する。',
+    features: ['Datapath', 'Register', 'Bus Width', 'Shared Clock'],
+    featured: true,
+  },
 };
 
 function makeEntry(id: string, projectPath: string): SampleEntry {
