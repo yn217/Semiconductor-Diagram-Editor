@@ -81,7 +81,7 @@ export function Canvas({
       {settings.view.showGrid && <VisualGrid spacing={settings.grid} viewport={v} />}
       {settings.view.showGuides && <PersistentGuides guides={settings.guides} viewport={v} />}
 
-      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortDragDrop={onPortDragDrop} onPortDragCancel={onPortDragCancel} />
+      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} tool={tool} onSelect={onSelect} onPortClick={onPortClick} onPortDragDrop={onPortDragDrop} onPortDragCancel={onPortDragCancel} />
 
       {snapGuides && <SnapGuideLines guides={snapGuides} viewport={v} />}
       {resizeHandles && <ResizeHandles handles={resizeHandles} viewport={v} />}

@@ -15,6 +15,7 @@ import { SvgTree } from './SvgTree';
 import type { DragPreview } from '../interaction/useCanvasInteraction';
 import type { ConnectionPort } from '../interaction/connection';
 import type { Point } from '../core/model/types';
+import type { Tool } from '../interaction/useCanvasInteraction';
 
 let activePortDrag: { moved: boolean } | undefined;
 
@@ -29,9 +30,10 @@ export interface DiagramViewProps {
   onPortClick?: (port: ConnectionPort) => void;
   onPortDragDrop?: (source: ConnectionPort, destination: ConnectionPort) => void;
   onPortDragCancel?: () => void;
+  tool?: Tool;
 }
 
-export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortDragDrop, onPortDragCancel }: DiagramViewProps) {
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortDragDrop, onPortDragCancel, tool }: DiagramViewProps) {
   const [connectionPreview, setConnectionPreview] = useState<{ source: Point; current: Point }>();
   const [connectionSource, setConnectionSource] = useState<{ port: ConnectionPort; at: Point }>();
   const beginConnectionDrag = (port: ConnectionPort, at: Point) => {
@@ -74,6 +76,9 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [connectionSource]);
+  useEffect(() => {
+    if (tool !== 'connect' && connectionSource) finishConnectionDrag();
+  }, [tool, connectionSource]);
   return (
     <g className="diagram">
       {connectionPreview && (
