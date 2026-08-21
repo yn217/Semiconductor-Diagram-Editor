@@ -15,6 +15,7 @@ import { useCallback, useState } from 'react';
 
 import { isFileSystemAccessSupported, pickProjectWorkspace } from '../core/io/browserWorkspace';
 import { generateNewV2Project } from '../core/io/createProject';
+import { saveFile } from '../core/io/fileSystem';
 import type { ProjectWorkspace, WorkspaceFile } from '../core/io/workspace';
 import { useDocumentStore } from '../state/documentStore';
 
@@ -37,6 +38,7 @@ async function resolveEntryFile(ws: ProjectWorkspace): Promise<{ ok: true; path:
 
 export function useProjectWorkspace() {
   const openWorkspace = useDocumentStore((s) => s.openWorkspace);
+  const open = useDocumentStore((s) => s.open);
   const saveToDirectory = useDocumentStore((s) => s.saveToDirectory);
   const workspace = useDocumentStore((s) => s.workspace);
   const isV2 = useDocumentStore((s) => s.isV2);
@@ -91,6 +93,29 @@ export function useProjectWorkspace() {
       try {
         const ws = await pickProjectWorkspace();
         if (!ws) {
+          if (!isFileSystemAccessSupported()) {
+            const generated = generateNewV2Project(projectName, topModuleName);
+            const files = Object.entries(generated);
+            for (const [path, content] of files) {
+              await saveFile({
+                suggestedName: path,
+                contents: content,
+                mimeType: path.endsWith('.css') ? 'text/css' : 'application/json',
+                extension: path.endsWith('.css') ? '.css' : '.json',
+                description: path.endsWith('.css') ? 'CSS' : 'JSON',
+              });
+            }
+            const fileMap = new Map(files.map(([path, content]) => [path.replace(/^\.\//, ''), content]));
+            await open('project.json', async (path) => {
+              const normalized = path.replace(/^\.\//, '');
+              const content = fileMap.get(normalized);
+              if (content === undefined) throw new Error(`Generated project file not found: ${path}`);
+              return content;
+            });
+            onCreated?.();
+            setNotice({ kind: 'info', message: 'File System Access API非対応のため、ファイルをダウンロードしメモリ上で開いた' });
+            return;
+          }
           setNotice({
             kind: 'error',
             message: 'フォルダの選択がキャンセルされたか、この環境は File System Access API に対応していない (Chromium 系ブラウザが必要)',
@@ -119,7 +144,7 @@ export function useProjectWorkspace() {
         });
       }
     },
-    [openWorkspace],
+    [open, openWorkspace],
   );
 
   return {
