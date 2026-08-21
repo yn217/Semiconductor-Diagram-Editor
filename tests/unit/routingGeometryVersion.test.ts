@@ -19,6 +19,7 @@ import {
 import { assertRoutingV2PortComplete } from '../../src/core/symbols/types';
 import type { PortAnchor } from '../../src/core/symbols/types';
 import { registerBuiltinSymbols } from '../../src/core/symbols/defs';
+import { DEFAULT_ROUTING_POLICY } from '../../src/core/routing/policy';
 
 registerBuiltinSymbols();
 
@@ -94,7 +95,7 @@ describe('GeometryEngine - ConnectionPin Geometry (§3)', () => {
       };
       const geom = computeConnectionPinGeometry(anchor);
       expect(geom.normal).toEqual({ x: -1, y: 0 });
-      expect(geom.minimumLead).toBe(14);
+      expect(geom.minimumLead).toBe(DEFAULT_ROUTING_POLICY.minimumLead.default);
     });
 
     it('should compute normal vector for right side', () => {
@@ -107,6 +108,20 @@ describe('GeometryEngine - ConnectionPin Geometry (§3)', () => {
       const geom = computeConnectionPinGeometry(anchor);
       expect(geom.normal).toEqual({ x: 1, y: 0 });
       expect(geom.minimumLead).toBe(14);
+    });
+
+    it('should resolve role-specific minimum leads while preserving explicit values', () => {
+      const base: PortAnchor = { name: 'P', direction: 'input', side: 'left', at: { x: 0, y: 0 } };
+      expect(computeConnectionPinGeometry({ ...base, role: 'clock' }).minimumLead).toBe(
+        DEFAULT_ROUTING_POLICY.minimumLead.clock,
+      );
+      expect(computeConnectionPinGeometry({ ...base, role: 'reset' }).minimumLead).toBe(
+        DEFAULT_ROUTING_POLICY.minimumLead.reset,
+      );
+      expect(computeConnectionPinGeometry({ ...base, role: 'data' }).minimumLead).toBe(
+        DEFAULT_ROUTING_POLICY.minimumLead.default,
+      );
+      expect(computeConnectionPinGeometry({ ...base, role: 'clock', minimumLead: 7 }).minimumLead).toBe(7);
     });
 
     it('should compute normal vector for top side', () => {
@@ -457,7 +472,13 @@ describe('Layout Integration - collapsedNode Port Geometry', () => {
     for (const port of instance!.ports) {
       const geom = computeConnectionPinGeometry(port);
       expect(geom.normal).toBeDefined();
-      expect(geom.minimumLead).toBe(14);
+      const expectedLead =
+        port.role === 'clock'
+          ? DEFAULT_ROUTING_POLICY.minimumLead.clock
+          : port.role === 'reset'
+            ? DEFAULT_ROUTING_POLICY.minimumLead.reset
+            : DEFAULT_ROUTING_POLICY.minimumLead.default;
+      expect(geom.minimumLead).toBe(expectedLead);
 
       const pin = { ...port, ...geom };
       expect(() => assertRoutingV2PortComplete(pin)).not.toThrow();

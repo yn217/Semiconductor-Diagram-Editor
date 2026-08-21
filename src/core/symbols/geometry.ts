@@ -277,16 +277,21 @@ const SIDE_TO_NORMAL: Record<'left' | 'right' | 'top' | 'bottom', PortNormal> = 
  * @returns normal（出射方向の単位ベクトル）と minimumLead（ポート出射距離）
  *
  * normal は anchor.side から機械的に決定し、minimumLead は RoutingPolicy
- * (routing/policy.ts) の minimumLead.default から読む — role別 (clock/reset)
- * の値は宣言済みだが、現状は default と同じ値なので実質まだ一律 14px
- * (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §7.2、routing/policy.ts のコメント参照)。
+ * (routing/policy.ts) の role別値から解決する。明示された anchor.minimumLead
+ * はライブラリ／手動定義の値として優先する。
  */
 export function computeConnectionPinGeometry(
   anchor: PortAnchor,
 ): { normal: PortNormal; minimumLead: number } {
   const side = anchor.side as 'left' | 'right' | 'top' | 'bottom';
   const normal = anchor.normal ?? SIDE_TO_NORMAL[side] ?? { x: 0, y: 0 };
-  const minimumLead = anchor.minimumLead ?? DEFAULT_ROUTING_POLICY.minimumLead.default;
+  const minimumLead =
+    anchor.minimumLead ??
+    (anchor.role === 'clock'
+      ? DEFAULT_ROUTING_POLICY.minimumLead.clock
+      : anchor.role === 'reset'
+        ? DEFAULT_ROUTING_POLICY.minimumLead.reset
+        : DEFAULT_ROUTING_POLICY.minimumLead.default);
   return { normal, minimumLead };
 }
 

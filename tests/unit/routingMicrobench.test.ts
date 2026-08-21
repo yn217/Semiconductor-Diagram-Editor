@@ -5,11 +5,8 @@
  * tests/fixtures/microbench/ に固定 fixture として置き、§7.7 の受入れ条件のうち
  * 静的に検査できるものを確認する。
  *
- * 実装済みでない受入れ条件 (§7.7 の parallel spacing/lane分離/foreign port clearance の
- * 積極的な強制、role別 minimumLead 18/20px への引き上げ) は routing/policy.ts の
- * コメントが明示する通り RTE-2 未実装のため、ここでは「現状の実装が単純な回路で
- * 偶然満たしている値」を確認するに留め、実装されていない強制ロジックがあるかのような
- * 誤った主張はしない。
+ * lane分離・foreign port clearance の積極的な強制と段階的緩和は別のRTE-2検証対象で
+ * あり、ここでは単純な回路での幾何学的不変条件を確認する。
  */
 
 import { readFile } from 'node:fs/promises';
