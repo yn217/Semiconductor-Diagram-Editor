@@ -22,6 +22,47 @@ test('GUI improvements: right-clicking a rendered net adds and undoes a Junction
   await expect.poll(() => page.locator('.edge__junction').count()).toBe(before);
 });
 
+test('GUI improvements: Junction drag survives Undo and Redo', async ({ page }) => {
+  await openFeaturedSample(page, /配線とJunction/);
+  const point = await page.locator('.edge__line').nth(1).evaluate((element) => {
+    const line = element as SVGPolylineElement;
+    const points = Array.from(line.points).map((p) => ({ x: p.x, y: p.y }));
+    const p = { x: (points[0]!.x + points[1]!.x) / 2, y: (points[0]!.y + points[1]!.y) / 2 };
+    const screen = new DOMPoint(p.x, p.y).matrixTransform(line.getScreenCTM()!);
+    return { x: screen.x, y: screen.y };
+  });
+  const before = await page.locator('.edge__junction').count();
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  await expect.poll(() => page.locator('.edge__junction').count()).toBe(before + 1);
+
+  const marker = page.locator('.edge__junction').last();
+  const original = await marker.boundingBox();
+  expect(original).not.toBeNull();
+  const moved = { x: original!.x + 26, y: original!.y + 18 };
+  await page.mouse.move(original!.x + original!.width / 2, original!.y + original!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(moved.x, moved.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('.status')).toContainText('Junction 移動');
+  await expect.poll(() => page.locator('.edge__junction').count()).toBe(before + 1);
+
+  await page.getByRole('button', { name: '元に戻す' }).click();
+  await expect.poll(() => page.locator('.edge__junction').count()).toBe(before + 1);
+  const afterUndo = await page.locator('.edge__junction').last().boundingBox();
+  expect(afterUndo).not.toBeNull();
+  expect(Math.abs(afterUndo!.x - original!.x)).toBeLessThan(3);
+  expect(Math.abs(afterUndo!.y - original!.y)).toBeLessThan(3);
+
+  await page.getByRole('button', { name: 'やり直す' }).click();
+  await expect(page.locator('.status')).toContainText('やり直す: Junction 移動');
+  const afterRedo = await page.locator('.edge__junction').last().boundingBox();
+  expect(afterRedo).not.toBeNull();
+  // The displayed junction is re-resolved against the routed path, so its
+  // final pixel position can differ from the pointer target. It must,
+  // however, be restored to the moved state rather than the original state.
+  expect(Math.hypot(afterRedo!.x - original!.x, afterRedo!.y - original!.y)).toBeGreaterThan(8);
+});
+
 test('GUI improvements: CSS editor, zoom controls, persistent Zoom Area', async ({ page }) => {
   await openFeaturedSample(page, /CSSカスケードとテーマ/);
 
