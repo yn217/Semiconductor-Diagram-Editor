@@ -894,9 +894,10 @@ function placeModulePorts(s: LayoutSettings, node: LayoutNode, ports: readonly P
       (a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER),
     );
 
+    const positions = modulePortPositions(s, node.rect, side, sorted.length, node.headerHeight);
+
     sorted.forEach((port, i) => {
-      const t = (i + 1) / (sorted.length + 1);
-      const { outer, inner } = portPoints(node.rect, side, t, depth + gap, node.headerHeight);
+      const { outer, inner } = portPoints(node.rect, side, positions[i]!, depth + gap);
       node.ports.set(port.name, {
         port,
         side,
@@ -915,6 +916,44 @@ function placeModulePorts(s: LayoutSettings, node: LayoutNode, ports: readonly P
       });
     });
   }
+}
+
+/**
+ * Return deterministic positions along one module edge.
+ *
+ * Module ports are layout anchors, not free-floating symbols: when snapping is
+ * enabled their coordinate along the edge must be on the routing grid, while
+ * the edge coordinate itself must remain exactly on the frame.  `portPitch`
+ * is treated as the requested minimum spacing; dense groups are compressed
+ * only when the available edge cannot accommodate that spacing.
+ */
+function modulePortPositions(
+  s: LayoutSettings,
+  rect: Rect,
+  side: Side,
+  count: number,
+  headerHeight: number,
+): number[] {
+  if (count === 0) return [];
+
+  const along = side === 'left' || side === 'right' ? rect.h - headerHeight : rect.w;
+  const origin = side === 'left' || side === 'right' ? headerHeight : 0;
+  const absoluteOrigin = (side === 'left' || side === 'right' ? rect.y : rect.x) + origin;
+  const grid = Math.max(0.0001, s.routingGrid);
+  const pitch = Math.max(grid, s.portPitch);
+  const margin = Math.min(pitch, along / (count + 1));
+  const usable = Math.max(0, along - margin * 2);
+  const requestedStep = count > 1 ? Math.min(pitch, usable / (count - 1)) : 0;
+
+  return Array.from({ length: count }, (_, i) => {
+    const raw = count === 1 ? origin + along / 2 : origin + margin + requestedStep * i;
+    // Snap the coordinate along the edge only. The perpendicular coordinate
+    // is still supplied by portPoints() as the exact frame boundary.
+    const snapped = s.view.snapToGrid ? Math.round((absoluteOrigin + raw - origin) / grid) * grid - (absoluteOrigin - origin) : raw;
+    const min = origin;
+    const max = origin + along;
+    return Math.min(max, Math.max(min, snapped));
+  });
 }
 
 function inwardNormal(side: Side): { x: number; y: number } {
@@ -940,17 +979,14 @@ function defaultSide(port: PortModel): Side {
 function portPoints(
   rect: Rect,
   side: Side,
-  t: number,
+  alongPosition: number,
   inset: number,
-  headerHeight: number,
 ): { outer: Point; inner: Point } {
   // rect は図全体の座標系。枠を測り直した後にも呼ばれるので原点を足す
   const ox = rect.x;
   const oy = rect.y;
-  const top = headerHeight;
-  const usableH = rect.h - top;
-  const y = oy + top + usableH * t;
-  const x = ox + rect.w * t;
+  const y = oy + alongPosition;
+  const x = ox + alongPosition;
 
   switch (side) {
     case 'left':
@@ -963,13 +999,13 @@ function portPoints(
       return { outer: { x, y: oy + rect.h }, inner: { x, y: oy + rect.h - inset } };
     case 'bottom-left':
       return {
-        outer: { x: ox + rect.w * 0.25, y: oy + rect.h },
-        inner: { x: ox + rect.w * 0.25, y: oy + rect.h - inset },
+        outer: { x: ox + alongPosition, y: oy + rect.h },
+        inner: { x: ox + alongPosition, y: oy + rect.h - inset },
       };
     case 'bottom-right':
       return {
-        outer: { x: ox + rect.w * 0.75, y: oy + rect.h },
-        inner: { x: ox + rect.w * 0.75, y: oy + rect.h - inset },
+        outer: { x: ox + alongPosition, y: oy + rect.h },
+        inner: { x: ox + alongPosition, y: oy + rect.h - inset },
       };
   }
 }

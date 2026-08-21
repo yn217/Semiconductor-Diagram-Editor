@@ -18,6 +18,7 @@ import { IssueCollector } from '../../src/core/issues/issues';
 import { loadProject, type FileReader } from '../../src/core/document/load';
 import { layoutDiagram } from '../../src/core/layout/layout';
 import { flatten } from '../../src/core/layout/types';
+import { resolveLayoutSettings } from '../../src/core/layout/settings';
 import { registerBuiltinSymbols } from '../../src/core/symbols/defs';
 import { createPortProvider } from '../../src/core/symbols/registry';
 import { DEFAULT_SYMBOL_STYLE } from '../../src/core/symbols/style';
@@ -34,7 +35,7 @@ async function build() {
   });
   const issues = new IssueCollector();
   const layout = layoutDiagram(loaded.model, loaded.resolved.drawing, issues)!;
-  return { layout, issues };
+  return { layout, issues, settings: resolveLayoutSettings(loaded.resolved.drawing) };
 }
 
 const EPS = 0.02; // 経路座標は出力安定のため小数2桁へ丸めてある
@@ -102,5 +103,33 @@ describe('Port Anchor の一貫性 (全 Module / 全 Net)', () => {
         }
       }
     }
+  });
+
+  it('Module self-port は境界上にあり、snap有効時はrouting gridに整列する', async () => {
+    const { layout, settings } = await build();
+    const mismatches: string[] = [];
+    const eps = 0.02;
+
+    for (const node of flatten(layout.root)) {
+      if (node.kind !== 'module-expanded') continue;
+      for (const placement of node.ports.values()) {
+        const { side, outer } = placement;
+        const onBoundary =
+          (side === 'left' && Math.abs(outer.x - node.rect.x) < eps) ||
+          (side === 'right' && Math.abs(outer.x - (node.rect.x + node.rect.w)) < eps) ||
+          (side === 'top' && Math.abs(outer.y - node.rect.y) < eps) ||
+          ((side === 'bottom' || side === 'bottom-left' || side === 'bottom-right') &&
+            Math.abs(outer.y - (node.rect.y + node.rect.h)) < eps);
+        if (!onBoundary) mismatches.push(`${node.id}.${placement.port.name}: off boundary`);
+
+        if (settings.view.snapToGrid) {
+          const coordinate = side === 'left' || side === 'right' ? outer.y : outer.x;
+          const remainder = Math.abs(coordinate / settings.routingGrid - Math.round(coordinate / settings.routingGrid));
+          if (remainder > eps) mismatches.push(`${node.id}.${placement.port.name}: ${coordinate} off routing grid`);
+        }
+      }
+    }
+
+    expect(mismatches, mismatches.join('\n')).toHaveLength(0);
   });
 });
