@@ -66,6 +66,8 @@ export interface LayoutNode {
   moduleName?: string;
   /** Header の高さ。content-padding はこの下から測る (§5.1)。 */
   headerHeight: number;
+  /** Drawing-only orthogonal rotation. Semantic ports remain unchanged. */
+  rotation?: 0 | 90 | 180 | 270;
 }
 
 /** 明示 Junction の描画位置 (仕様書 §7.4)。 */

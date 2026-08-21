@@ -776,6 +776,21 @@ export function App() {
     setHierarchyNotice(`Port移動完了: ${port.endpoint}`);
   }, [diagram?.layout, diagram?.settings.routingGrid, editDrawing, viewPrefs.snapToGrid]);
 
+  const onRotateSymbol = useCallback((id: string, delta: 90 | -90) => {
+    editDrawing('シンボル回転', (drawing) => {
+      const placements = [...(drawing.symbolPlacements ?? [])];
+      const index = placements.findIndex((placement) => placement.instanceId === id || placement.id === id);
+      const current = index >= 0 ? placements[index]!.geometry.rotation ?? 0 : 0;
+      const rotation = ((current + delta) % 360 + 360) % 360;
+      if (index >= 0) placements[index] = { ...placements[index]!, geometry: { ...placements[index]!.geometry, rotation } };
+      else {
+        const node = diagram?.layout?.flat.find((candidate) => candidate.id === id);
+        placements.push({ id: `symbol-placement-${id}`, instanceId: id, geometry: { x: node?.rect.x ?? 0, y: node?.rect.y ?? 0, width: node?.rect.w ?? 1, height: node?.rect.h ?? 1, rotation } });
+      }
+      return { ...drawing, symbolPlacements: placements };
+    });
+  }, [diagram?.layout, editDrawing]);
+
   useEffect(() => {
     if (interaction.tool !== 'connect') setConnectionSource(undefined);
   }, [interaction.tool]);
@@ -1462,6 +1477,7 @@ export function App() {
               editDrawing={editDrawing}
               circuit={layers.circuit as CircuitJson | undefined}
               editCircuitAt={(label, mutate) => { void editCircuitAt(label, mutate); }}
+              onRotateSymbol={onRotateSymbol}
             />
             )}
           </div>

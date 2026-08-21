@@ -141,7 +141,7 @@ export function symbolGeometryOf(node: LayoutNode): SymbolGeometry {
     { kind: 'rect', rect: { x: node.rect.x, y: node.rect.y, w: node.rect.w, h: node.rect.h } },
   ];
 
-  const local = node.instance?.localGeometry;
+  const local = node.rotation ? undefined : node.instance?.localGeometry;
   const scale = node.instance?.scale ?? { x: 1, y: 1 };
   const visualOutline = local
     ? local.visualOutline.map((s) => transformShape(s, node.rect.x, node.rect.y, scale.x, scale.y))

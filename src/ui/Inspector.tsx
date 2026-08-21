@@ -34,6 +34,7 @@ export interface InspectorProps {
   onResizeSymbol: (id: string, rect: Rect) => void;
   circuit: CircuitJson | undefined;
   editCircuitAt: (label: string, mutate: (current: CircuitJson) => CircuitJson) => void;
+  onRotateSymbol: (id: string, delta: 90 | -90) => void;
 }
 
 const PRESENTATION_MODES: ModulePresentationMode[] = [
@@ -55,6 +56,7 @@ export function Inspector({
   onResizeSymbol,
   circuit,
   editCircuitAt,
+  onRotateSymbol,
 }: InspectorProps) {
   const selectedNodes = useMemo(
     () => flat.filter((n) => selection.has(n.id)),
@@ -88,6 +90,7 @@ export function Inspector({
           onJumpToJson={onJumpToJson}
           isV2={isV2}
           onResizeSymbol={onResizeSymbol}
+          onRotateSymbol={onRotateSymbol}
         />
       )}
     </section>
@@ -194,12 +197,14 @@ function SymbolTab({
   onJumpToJson,
   isV2,
   onResizeSymbol,
+  onRotateSymbol,
 }: {
   node: LayoutNode;
   edit: InspectorProps['edit'];
   onJumpToJson: (node: LayoutNode) => void;
   isV2: boolean;
   onResizeSymbol: (id: string, rect: Rect) => void;
+  onRotateSymbol: InspectorProps['onRotateSymbol'];
 }) {
   // v2: Canvas drag/resize と全く同じ経路 (updateLayoutAt → layout.json) を通す。
   // aspect ratio 保持は今のところ v1 の constraint 専用の概念で、
@@ -226,7 +231,11 @@ function SymbolTab({
       <Field label="instanceName">{node.instanceName}</Field>
       <Field label="moduleName">{node.moduleName ?? '—'}</Field>
       <Field label="id">{node.id}</Field>
-      <Field label="Position">{`x=${round(node.rect.x)}, y=${round(node.rect.y)}`}</Field>
+        <Field label="Position">{`x=${round(node.rect.x)}, y=${round(node.rect.y)}`}</Field>
+      <Field label="回転">
+        <button type="button" onClick={() => onRotateSymbol(node.id, -90)}>↺</button>
+        <button type="button" onClick={() => onRotateSymbol(node.id, 90)}>↻</button>
+      </Field>
       {isResizableSymbolType(node.symbol.type, node.symbol.variant) ? (
         <Field label="Size">
           <span>

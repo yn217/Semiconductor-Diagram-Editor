@@ -50,6 +50,7 @@ export interface SidePanelTabsProps {
   editDrawing: (label: string, mutate: (current: DrawingJson) => DrawingJson) => void;
   circuit: CircuitJson | undefined;
   editCircuitAt: (label: string, mutate: (current: CircuitJson) => CircuitJson) => void;
+  onRotateSymbol: (id: string, delta: 90 | -90) => void;
 }
 
 export function SidePanelTabs({
@@ -83,6 +84,7 @@ export function SidePanelTabs({
   editDrawing,
   circuit,
   editCircuitAt,
+  onRotateSymbol,
 }: SidePanelTabsProps) {
   const [activeTab, setActiveTab] = useState<TabId>('hierarchy');
 
@@ -165,6 +167,7 @@ export function SidePanelTabs({
             onResizeSymbol={onResizeSymbol}
             circuit={circuit}
             editCircuitAt={editCircuitAt}
+            onRotateSymbol={onRotateSymbol}
           />
         )}
 

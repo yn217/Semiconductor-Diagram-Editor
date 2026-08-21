@@ -12,7 +12,7 @@
 import type { IssueCollector } from '../issues/issues';
 import type { ModuleModel, PortModel, SemanticModel, SymbolModel } from '../model/semantic';
 import type { DetailLevel, DrawingJson, ModulePresentationMode, Point, Rect, Side } from '../model/types';
-import { instantiate, type SizeOverride } from '../symbols/registry';
+import { instantiate, type SizeOverride, type SymbolInstance } from '../symbols/registry';
 import { resolveSymbolStyle } from '../symbols/style';
 import type { SymbolStyle, PortAnchor } from '../symbols/types';
 import { computeConnectionPinGeometry } from '../symbols/geometry';
@@ -601,18 +601,22 @@ function collapsedNode(
     return placeholderNode(ctx, symbol, depth);
   }
 
+  const rotation = (ctx.settings.symbolRotations[symbol.id] ?? 0) as 0 | 90 | 180 | 270;
+  const renderedInstance = rotateSymbolInstance(instance, rotation);
+
   const node: LayoutNode = {
     id: symbol.id,
     instanceName: symbol.instanceName,
     kind: symbol.type === 'module' ? 'module-collapsed' : 'symbol',
     symbol,
-    rect: { x: 0, y: 0, w: instance.size.w, h: instance.size.h },
+    rect: { x: 0, y: 0, w: renderedInstance.size.w, h: renderedInstance.size.h },
     depth,
-    instance,
+    instance: renderedInstance,
     ports: new Map(),
     children: [],
     edges: [],
     headerHeight: 0,
+    rotation,
   };
   if (symbol.moduleName) node.moduleName = symbol.moduleName;
   if (mode) node.symbol = { ...symbol, presentation: { ...symbol.presentation, mode } };
@@ -620,12 +624,12 @@ function collapsedNode(
   // Symbol ライブラリのアンカーをそのまま配置とする。
   // collapsed なので inner と outer は同一点。
   // Routing v2 symbols は computeConnectionPinGeometry で normal/minimumLead を計算する。
-  for (const anchor of instance.ports) {
+  for (const anchor of renderedInstance.ports) {
     const port = symbol.portsByName.get(anchor.name);
     if (!port) continue;
 
     const geometry =
-      instance.routingGeometryVersion === 2
+      renderedInstance.routingGeometryVersion === 2
         ? computeConnectionPinGeometry(anchor)
         : undefined;
 
@@ -920,6 +924,35 @@ function placeModulePorts(s: LayoutSettings, node: LayoutNode, ports: readonly P
       });
     });
   }
+}
+
+function rotateSymbolInstance(instance: SymbolInstance, rotation: 0 | 90 | 180 | 270): SymbolInstance {
+  if (rotation === 0) return instance;
+  const w = instance.size.w;
+  const h = instance.size.h;
+  const point = (p: Point): Point => {
+    switch (rotation) {
+      case 90: return { x: h - p.y, y: p.x };
+      case 180: return { x: w - p.x, y: h - p.y };
+      case 270: return { x: p.y, y: w - p.x };
+    }
+  };
+  const side = (value: Side): Side => {
+    const sides: Side[] = ['left', 'top', 'right', 'bottom'];
+    const index = sides.indexOf(value);
+    return index < 0 ? value : sides[(index + rotation / 90) % 4]!;
+  };
+  const transform = rotation === 90
+    ? `translate(${h} 0) rotate(90)`
+    : rotation === 180
+      ? `translate(${w} ${h}) rotate(180)`
+      : `translate(0 ${w}) rotate(270)`;
+  return {
+    ...instance,
+    size: rotation === 90 || rotation === 270 ? { w: h, h: w } : instance.size,
+    ports: instance.ports.map((port) => ({ ...port, at: point(port.at), side: side(port.side) })),
+    node: { tag: 'g', attrs: { transform }, children: [instance.node] },
+  };
 }
 
 /**

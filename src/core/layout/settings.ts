@@ -49,6 +49,7 @@ export interface LayoutSettings {
   portPitch: number;
   /** Manual Module self-port anchors keyed by `${moduleName}.${portName}`. */
   portPlacements: Record<string, Point>;
+  symbolRotations: Record<string, number>;
 
   /** 配置の間隔。 */
   spacing: { node: number; layer: number; edge: number };
@@ -118,6 +119,9 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
     portPlacements: Object.fromEntries(
       (d.portPlacements ?? []).filter((placement) => typeof placement.portRef === 'string' && Number.isFinite(placement.anchor?.x) && Number.isFinite(placement.anchor?.y)).map((placement) => [placement.portRef, { ...placement.anchor }]),
     ),
+    symbolRotations: Object.fromEntries(
+      (d.symbolPlacements ?? []).filter((placement) => typeof placement.id === 'string' && Number.isFinite(placement.geometry?.rotation)).map((placement) => [placement.instanceId ?? placement.id, normalizeRotation(placement.geometry.rotation!)]),
+    ),
 
     spacing: {
       node: pickNumber(spacing['node'], 48),
@@ -140,6 +144,11 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
 
     signalVisibility: { ...(d.signalVisibility ?? {}) },
   };
+}
+
+function normalizeRotation(value: number): number {
+  const normalized = ((Math.round(value / 90) * 90) % 360 + 360) % 360;
+  return normalized;
 }
 
 /**

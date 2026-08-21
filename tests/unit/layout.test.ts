@@ -46,6 +46,24 @@ function findNode(root: LayoutNode, instanceName: string): LayoutNode | undefine
   return flatten(root).find((n) => n.instanceName === instanceName);
 }
 
+describe('Symbol rotation', () => {
+  it('90度回転は描画サイズとPort anchorを同時に変換する', async () => {
+    const { loaded } = await build();
+    const target = loaded.resolved.circuit.moduleDefinitions.flatMap((module) => module.symbols).find((symbol) => symbol.type === 'logic');
+    expect(target).toBeTruthy();
+    const drawing = structuredClone(loaded.resolved.drawing);
+    drawing.symbolPlacements = [{ id: `rotation-${target!.id}`, instanceId: target!.id, geometry: { x: 0, y: 0, width: 80, height: 60, rotation: 90 } }];
+    const rotated = layoutDiagram(loaded.model, drawing, new IssueCollector())!;
+    const node = rotated.flat.find((item) => item.id === target!.id)!;
+    expect(node.rotation).toBe(90);
+    expect(node.rect.w).toBeGreaterThan(0);
+    expect(node.rect.h).toBeGreaterThan(0);
+    const port = node.ports.values().next().value;
+    expect(port?.outer.x).toBeGreaterThanOrEqual(node.rect.x);
+    expect(port?.outer.y).toBeGreaterThanOrEqual(node.rect.y);
+  });
+});
+
 describe('配置の基本', () => {
   it('同一入力から同一配置を生成し、Module Portを境界へ置く', async () => {
     const first = await build();
