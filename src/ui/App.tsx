@@ -18,7 +18,7 @@ import { resolveSymbolStyle } from '../core/symbols/style';
 import { useCanvasInteraction, type HierarchyDropTarget } from '../interaction/useCanvasInteraction';
 import { isTextEntryTarget } from '../interaction/bindings';
 import { positionConstraint, sizeConstraint, upsertConstraint } from '../interaction/symbolEdits';
-import type { DetailLevel, GuideJson, Point, Rect, SymbolJson } from '../core/model/types';
+import type { DetailLevel, DrawingAnnotationJson, GuideJson, Point, Rect, SymbolJson } from '../core/model/types';
 import { parseStylesheet } from '../core/style/parser';
 import type { StyleUpdateOp } from '../core/document/styleMutation';
 import { locateAllInSource, type SourceRange } from '../core/io/sourceLocate';
@@ -386,6 +386,25 @@ export function App() {
     },
     [editCircuitAt, effectiveRoot],
   );
+
+  const onInsertAnnotation = useCallback(() => {
+    editDrawing('自由テキスト挿入', (drawing) => {
+      const labels = drawing.labels ?? [];
+      const id = `annotation_${Date.now()}`;
+      const activeLayerId = drawing.activeLayerId ?? 'default';
+      const annotation: DrawingAnnotationJson = {
+        id,
+        layerId: activeLayerId,
+        text: '新しい注記',
+        geometry: { x: 120, y: 120, width: 180, height: 44 },
+        fontSize: 16,
+        textColor: '#1f2937',
+        textAlign: 'left',
+        verticalAlign: 'top',
+      };
+      return { ...drawing, labels: [...labels, annotation] };
+    });
+  }, [editDrawing]);
 
   const onCopy = useCallback(() => {
     const placements = loaded?.resolved.drawing.symbolPlacements ?? [];
@@ -1430,6 +1449,7 @@ export function App() {
             onAutoLayout={diagram?.runAutoLayout}
             onReroute={diagram?.runReroute}
             onInsertSymbol={onInsertSymbol}
+            onInsertAnnotation={onInsertAnnotation}
             onApplyStyle={(property, value) => {
               const selectedNode = flat.find((node) => selection.has(node.id));
               if (!selectedNode) return;
