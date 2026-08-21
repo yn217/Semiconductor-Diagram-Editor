@@ -346,6 +346,8 @@ export interface DrawingJson {
   sharedBuses?: DrawingSharedBusJson[];
   /** Presentation-only PowerPoint-like shapes. */
   shapes?: DrawingShapeJson[];
+  /** Presentation grouping, independent from circuit hierarchy. */
+  groups?: DrawingGroupJson[];
   /** Net/signal labels are presentation-only and never affect connectivity. */
   netLabels?: DrawingNetLabelJson[];
   module?: {
@@ -501,6 +503,13 @@ export interface DrawingShapeJson extends DrawingGeometryJson {
   textColor?: string;
   fontSize?: number;
   rotation?: number;
+}
+
+export interface DrawingGroupJson extends DrawingGeometryJson {
+  name?: string;
+  memberIds: string[];
+  parentId?: string;
+  locked?: boolean;
 }
 
 export interface DrawingPortPlacementJson {
