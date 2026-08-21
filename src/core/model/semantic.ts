@@ -102,6 +102,10 @@ export interface NetModel {
   enabled: boolean;
   arrow?: NetJson['arrow'];
   arrowSize?: number;
+  throughput?: string;
+  visualStrokeWidth?: number;
+  visualStroke?: string;
+  throughputOffset?: { x: number; y: number };
 }
 
 export interface ModuleModel {
@@ -662,6 +666,10 @@ function buildNet(
   if (raw.routeStyle !== undefined) net.routeStyle = raw.routeStyle;
   if (raw.arrow !== undefined) net.arrow = raw.arrow;
   if (raw.arrowSize !== undefined) net.arrowSize = raw.arrowSize;
+  if (raw.throughput !== undefined) net.throughput = raw.throughput;
+  if (raw.visualStrokeWidth !== undefined) net.visualStrokeWidth = raw.visualStrokeWidth;
+  if (raw.visualStroke !== undefined) net.visualStroke = raw.visualStroke;
+  if (raw.throughputOffset !== undefined) net.throughputOffset = raw.throughputOffset;
   return net;
 }
 

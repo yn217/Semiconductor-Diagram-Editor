@@ -181,6 +181,11 @@ export interface NetJson {
   enabled?: boolean;
   arrow?: 'none' | 'start' | 'end' | 'both';
   arrowSize?: number;
+  /** Presentation-only high-bandwidth link styling. */
+  throughput?: string;
+  visualStrokeWidth?: number;
+  visualStroke?: string;
+  throughputOffset?: Point;
   [k: string]: unknown;
 }
 

@@ -487,6 +487,7 @@ function EdgeView({ edge, settings, moduleName, onContextMenu, onNetLabelPointer
 
   const cls = `edge edge--${edge.net.role ?? 'data'}`;
   const bus = typeof edge.net.width === 'number' && edge.net.width > 1;
+  const visualWidth = edge.net.visualStrokeWidth ?? (bus ? 2.4 : 1.3);
 
   return (
     <g className={cls}>
@@ -497,11 +498,19 @@ function EdgeView({ edge, settings, moduleName, onContextMenu, onNetLabelPointer
           points={path.map((p) => `${p.x},${p.y}`).join(' ')}
           fill="none"
           vectorEffect="non-scaling-stroke"
+          stroke={edge.net.visualStroke}
+          strokeWidth={visualWidth}
           pointerEvents="stroke"
           onContextMenu={(event) => onContextMenu?.(moduleName, edge.net.name, path, event)}
         />
       ))}
       {edge.paths.map((path, i) => <ArrowHeads key={`arrow-${i}`} path={path} mode={edge.net.arrow ?? 'none'} size={edge.net.arrowSize ?? 8} />)}
+
+      {edge.net.throughput && edge.paths.map((path, i) => {
+        const middle = path[Math.floor(path.length / 2)] ?? path[0];
+        if (!middle) return null;
+        return <text key={`throughput-${i}`} className="edge__throughput" x={middle.x + (edge.net.throughputOffset?.x ?? 0)} y={middle.y + (edge.net.throughputOffset?.y ?? -8)} textAnchor="middle" pointerEvents="none">{edge.net.throughput}</text>;
+      })}
 
       {(settings.netLabels[edge.net.name] ?? [{ id: `auto-label-${edge.net.name}`, netId: edge.net.name }]).filter((label) => label.visible !== false).map((label, index) => {
         const path = edge.paths[index % Math.max(1, edge.paths.length)] ?? [];

@@ -79,6 +79,7 @@ function styleNode(): SvgNode {
 .node__instance-name{font-size:8.5px;fill:#175cd3;font-family:Consolas,monospace}
 .edge__line{stroke:#1f2937;stroke-width:1.3;fill:none;stroke-linejoin:round}
 .edge__line--bus{stroke-width:2.4}
+.edge__throughput{fill:#1d4ed8;font-size:11px;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
 .edge--clock .edge__line{stroke:#2166bb}
 .edge--reset .edge__line{stroke:#c0392b}
 .edge__junction{fill:#111827}
@@ -203,10 +204,13 @@ function edge(e: LayoutEdge, settings: LayoutSettings): SvgNode {
   if (!e.visible) return g(undefined, []);
 
   const bus = typeof e.net.width === 'number' && e.net.width > 1;
+  const visualWidth = e.net.visualStrokeWidth ?? (bus ? 2.4 : 1.3);
   const children: SvgNode[] = e.paths.map((path) =>
     node('polyline', {
       class: `edge__line${bus ? ' edge__line--bus' : ''}`,
       points: path.map((p) => `${r2(p.x)},${r2(p.y)}`).join(' '),
+      ...(e.net.visualStroke ? { stroke: e.net.visualStroke } : {}),
+      'stroke-width': visualWidth,
     }),
   );
 
@@ -218,6 +222,13 @@ function edge(e: LayoutEdge, settings: LayoutSettings): SvgNode {
           })
         : circle(j.at.x, j.at.y, j.diameter / 2, { class: 'edge__junction' }),
     );
+  }
+
+  if (e.net.throughput) {
+    for (const path of e.paths) {
+      const middle = path[Math.floor(path.length / 2)] ?? path[0];
+      if (middle) children.push(text(middle.x + (e.net.throughputOffset?.x ?? 0), middle.y + (e.net.throughputOffset?.y ?? -8), e.net.throughput, { class: 'edge__throughput', anchor: 'middle', weight: 700 }));
+    }
   }
   for (const path of e.paths) {
     if (e.net.arrow === 'end' || e.net.arrow === 'both') children.push(arrow(path[path.length - 2], path[path.length - 1], e.net.arrowSize ?? 8));
