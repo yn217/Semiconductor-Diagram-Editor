@@ -79,6 +79,7 @@ export function App() {
   }, []);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [connectionSource, setConnectionSource] = useState<ConnectionPort | undefined>();
+  const pendingConnectionRef = useRef<{ port: ConnectionPort; pointerId: number; dragging: boolean } | undefined>(undefined);
   const [hierarchyDrag, setHierarchyDrag] = useState<{
     ids: readonly string[];
     targetModuleName?: string;
@@ -633,9 +634,55 @@ export function App() {
     setHierarchyNotice(`接続完了: ${connectionSource.endpoint} → ${port.endpoint}`);
   }, [connectionSource, editCircuit, interaction.tool]);
 
+  const onPortPointerDown = useCallback((port: ConnectionPort, pointerId: number) => {
+    if (interaction.tool !== 'connect') return;
+    pendingConnectionRef.current = { port, pointerId, dragging: false };
+  }, [interaction.tool]);
+
+  const onPortPointerMove = useCallback((pointerId: number) => {
+    const pending = pendingConnectionRef.current;
+    if (pending?.pointerId === pointerId) {
+      pending.dragging = true;
+      setHierarchyNotice(`接続中: ${pending.port.endpoint}`);
+    }
+  }, []);
+
+  const onPortPointerUp = useCallback((port: ConnectionPort, pointerId: number) => {
+    const pending = pendingConnectionRef.current;
+    if (!pending || pending.pointerId !== pointerId) return;
+    pendingConnectionRef.current = undefined;
+    if (!pending.dragging) {
+      // 従来のクリック/クリック操作はそのまま維持する。
+      onPortClick(port);
+      return;
+    }
+    if (interaction.tool !== 'connect') return;
+    const result = validateConnection(pending.port, port);
+    if (!result.ok) {
+      setHierarchyNotice(`接続不可: ${result.reason}`);
+      return;
+    }
+    editCircuit(`接続: ${pending.port.endpoint} → ${port.endpoint}`, connectPortsMutator(pending.port, port));
+    setConnectionSource(undefined);
+    setHierarchyNotice(`接続完了: ${pending.port.endpoint} → ${port.endpoint}`);
+  }, [editCircuit, interaction.tool, onPortClick]);
+
   useEffect(() => {
     if (interaction.tool !== 'connect') setConnectionSource(undefined);
   }, [interaction.tool]);
+
+  useEffect(() => {
+    const cancelConnectionDrag = () => {
+      if (pendingConnectionRef.current?.dragging) setHierarchyNotice('接続をキャンセルしました');
+      pendingConnectionRef.current = undefined;
+    };
+    window.addEventListener('pointerup', cancelConnectionDrag);
+    window.addEventListener('pointercancel', cancelConnectionDrag);
+    return () => {
+      window.removeEventListener('pointerup', cancelConnectionDrag);
+      window.removeEventListener('pointercancel', cancelConnectionDrag);
+    };
+  }, []);
 
   useEffect(() => {
     const onHash = () => setRoute(currentRoute());
@@ -1173,6 +1220,9 @@ export function App() {
                   selection={selection}
                     onSelect={select}
                     onPortClick={onPortClick}
+                    onPortPointerDown={onPortPointerDown}
+                    onPortPointerMove={onPortPointerMove}
+                    onPortPointerUp={onPortPointerUp}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}
                 </Canvas>

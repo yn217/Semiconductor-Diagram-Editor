@@ -23,6 +23,9 @@ export interface CanvasProps {
   onSelect?: (id: string, additive: boolean, alt: boolean) => void;
   children?: ReactElement | ReactElement[];
   onPortClick?: (port: ConnectionPort) => void;
+  onPortPointerDown?: (port: ConnectionPort, pointerId: number) => void;
+  onPortPointerMove?: (pointerId: number) => void;
+  onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
 }
 
 export function Canvas({
@@ -33,6 +36,9 @@ export function Canvas({
   onSelect,
   children,
   onPortClick,
+  onPortPointerDown,
+  onPortPointerMove,
+  onPortPointerUp,
 }: CanvasProps) {
   const {
     viewport: v,
@@ -62,7 +68,7 @@ export function Canvas({
       onKeyDown={handlers.onKeyDown}
       onWheel={handlers.onWheel}
       onPointerDown={handlers.onPointerDown}
-      onPointerMove={handlers.onPointerMove}
+      onPointerMove={(event) => { handlers.onPointerMove(event); onPortPointerMove?.(event.pointerId); }}
       onPointerUp={handlers.onPointerUp}
       onContextMenu={handlers.onContextMenu}
     >
@@ -78,7 +84,7 @@ export function Canvas({
       {settings.view.showGrid && <VisualGrid spacing={settings.grid} viewport={v} />}
       {settings.view.showGuides && <PersistentGuides guides={settings.guides} viewport={v} />}
 
-      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} />
+      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} />
 
       {snapGuides && <SnapGuideLines guides={snapGuides} viewport={v} />}
       {resizeHandles && <ResizeHandles handles={resizeHandles} viewport={v} />}
