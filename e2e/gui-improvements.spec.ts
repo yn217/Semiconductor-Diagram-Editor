@@ -112,6 +112,24 @@ test('GUI improvements: Ctrl multi-select, alignment, one-step Undo', async ({ p
   await expect(page.locator('.status')).toContainText('元に戻す: 整列');
 });
 
+test('GUI improvements: Arrange preserves zoom and pan viewport', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('既存サンプルを開く').click();
+  await page.getByRole('button', { name: /標準サンプル/ }).click();
+  const canvas = page.locator('svg.canvas');
+  await expect(canvas).toBeVisible();
+
+  await page.getByRole('button', { name: 'Zoom In' }).click();
+  const before = await canvas.getAttribute('viewBox');
+  expect(before).toBeTruthy();
+
+  const symbols = page.locator('g.node--symbol');
+  await symbols.nth(0).click();
+  await symbols.nth(1).click({ modifiers: ['Control'] });
+  await page.getByRole('button', { name: '左揃え' }).click();
+  await expect(canvas).toHaveAttribute('viewBox', before!);
+});
+
 test('GUI improvements: marquee selects fully-contained objects', async ({ page }) => {
   await page.goto('/');
   await page.getByText('既存サンプルを開く').click();
