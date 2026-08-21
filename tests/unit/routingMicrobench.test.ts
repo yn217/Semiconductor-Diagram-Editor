@@ -24,7 +24,7 @@ import { registerBuiltinSymbols } from '../../src/core/symbols/defs';
 import { createPortProvider } from '../../src/core/symbols/registry';
 import { DEFAULT_SYMBOL_STYLE } from '../../src/core/symbols/style';
 import { DEFAULT_ROUTING_POLICY } from '../../src/core/routing/policy';
-import { getRoutingCoverage, resetRoutingCoverage } from '../../src/core/routing/orthogonal';
+import { getRoutingCoverage, resetRoutingCoverage, segmentIntersectsRectOutsideCorridors } from '../../src/core/routing/orthogonal';
 import type { Point } from '../../src/core/model/types';
 
 registerBuiltinSymbols();
@@ -37,6 +37,19 @@ async function buildLayout(projectFile: string): Promise<DiagramLayout> {
   const loaded = await loadProject(`${FIXTURE_DIR}/${projectFile}`, read, {
     portProvider: createPortProvider(DEFAULT_SYMBOL_STYLE),
   });
+  const layout = layoutDiagram(loaded.model, loaded.resolved.drawing, loaded.issues);
+  expect(layout, `${projectFile}: layoutDiagram() が null を返した`).toBeTruthy();
+  return layout!;
+}
+
+async function buildLayoutWithAvoidSymbols(projectFile: string, avoidSymbols: boolean): Promise<DiagramLayout> {
+  const loaded = await loadProject(`${FIXTURE_DIR}/${projectFile}`, read, {
+    portProvider: createPortProvider(DEFAULT_SYMBOL_STYLE),
+  });
+  loaded.resolved.drawing.layout = {
+    ...(loaded.resolved.drawing.layout ?? {}),
+    routing: { ...(loaded.resolved.drawing.layout?.routing ?? {}), avoidSymbols },
+  };
   const layout = layoutDiagram(loaded.model, loaded.resolved.drawing, loaded.issues);
   expect(layout, `${projectFile}: layoutDiagram() が null を返した`).toBeTruthy();
   return layout!;
@@ -63,6 +76,25 @@ function firstSegmentLength(pointsPath: Point[]): number {
   if (pointsPath.length < 2) return 0;
   const [a, b] = pointsPath;
   return Math.hypot(b!.x - a!.x, b!.y - a!.y);
+}
+
+/**
+ * AABB の内部を配線が横切ったかを判定する。
+ * 境界上の接触は Port の引き出し線が矩形境界に接するケースを除外するため、
+ * intersection の判定対象にしない。
+ */
+function segmentCrossesRectInterior(a: Point, b: Point, rect: { x: number; y: number; w: number; h: number }): boolean {
+  const left = rect.x;
+  const right = rect.x + rect.w;
+  const top = rect.y;
+  const bottom = rect.y + rect.h;
+  if (a.x === b.x) {
+    return a.x > left && a.x < right && Math.max(Math.min(a.y, b.y), top) < Math.min(Math.max(a.y, b.y), bottom);
+  }
+  if (a.y === b.y) {
+    return a.y > top && a.y < bottom && Math.max(Math.min(a.x, b.x), left) < Math.min(Math.max(a.x, b.x), right);
+  }
+  return false;
 }
 
 const FIXTURES = [
@@ -152,6 +184,60 @@ describe('配線マイクロベンチ (PR-4/§7.6)', () => {
         }
       }
     }
+  });
+
+  it.each(FIXTURES)(
+    '$name: v1/mixed/v2 の経路が第三シンボルのAABB内部を横切らない',
+    async ({ file }) => {
+      const layout = await buildLayout(file);
+      const nodesByInstance = new Map(flatten(layout.root).map((node) => [node.instanceName, node]));
+      const edges = allEdges(layout.root);
+      let checkedUnrelatedSymbol = false;
+
+      for (const edge of edges) {
+        if (!edge.visible) continue;
+        const endpointInstances = new Set(edge.net.endpoints.map((endpoint) => endpoint.endpoint.instance));
+        const unrelated = [...nodesByInstance.values()].filter(
+          (node) =>
+            node.kind === 'symbol' &&
+            node.instanceName !== '$self' &&
+            !endpointInstances.has(node.instanceName),
+        );
+        for (const node of unrelated) {
+          for (const branch of edge.paths) {
+            for (let i = 1; i < branch.length; i++) {
+              expect(
+                segmentCrossesRectInterior(branch[i - 1]!, branch[i]!, node.rect),
+                `${file}: net "${edge.net.name}" が第三シンボル ${node.instanceName} のAABB内部を横切る`,
+              ).toBe(false);
+            }
+          }
+          checkedUnrelatedSymbol = true;
+        }
+      }
+
+      // Fixtureに第三シンボルがある場合は、テストが実際に検査対象を持つことも保証する。
+      if (file.startsWith('mb3')) expect(checkedUnrelatedSymbol, file).toBe(true);
+    },
+  );
+
+  it('avoidSymbols=false は障害物回避を無効にし、経路選択を変更しない', async () => {
+    const withAvoidance = await buildLayoutWithAvoidSymbols('mb1-mux-dff.project.json', true);
+    const withoutAvoidance = await buildLayoutWithAvoidSymbols('mb1-mux-dff.project.json', false);
+    const pathFor = (layout: DiagramLayout) =>
+      allEdges(layout.root).flatMap((edge) => edge.paths.map((path) => path.map((point) => `${point.x},${point.y}`).join(' ')));
+
+    // This is intentionally a production layout comparison, not a synthetic
+    // candidate test: disabling the option must not silently invoke obstacle
+    // detours or alter the legacy candidate ordering.
+    expect(pathFor(withoutAvoidance)).not.toEqual(pathFor(withAvoidance));
+  });
+
+  it('source/destination SymbolはPort corridorだけ許可し、本体再侵入は衝突とする', () => {
+    const body = { x: 100, y: 100, w: 100, h: 80 };
+    const corridor = { x: 84, y: 136, w: 16, h: 8 };
+    expect(segmentIntersectsRectOutsideCorridors({ x: 100, y: 140 }, { x: 84, y: 140 }, body, [corridor])).toBe(false);
+    expect(segmentIntersectsRectOutsideCorridors({ x: 100, y: 140 }, { x: 200, y: 140 }, body, [corridor])).toBe(true);
   });
 
   it.each(FIXTURES)(

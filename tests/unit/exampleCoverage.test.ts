@@ -93,7 +93,9 @@ const KNOWN: Record<string, KnownState> = {
   // (詳細は MCP_WRITE_IMPLEMENTATION_PLAN.md の Phase 10 セクションを参照)。
   // showcase-best-effort だけは意図的に壊れた参照を含む Best-effort デモなので
   // errors/warnings が残るのが正しい。
-  'examples/feature-showcase/hierarchy-datapath.project.json': { loads: true, errors: 0, warnings: 0 },
+  // Obstacle-aware legacy routing reports the two degraded branches in this
+  // deliberately dense hierarchy fixture.
+  'examples/feature-showcase/hierarchy-datapath.project.json': { loads: true, errors: 0, warnings: 2 },
   'examples/feature-showcase/logic-arithmetic.project.json': { loads: true, errors: 0, warnings: 0 },
   'examples/feature-showcase/memory-clock.project.json': { loads: true, errors: 0, warnings: 0 },
   'examples/feature-showcase/cdc-async.project.json': { loads: true, errors: 0, warnings: 0 },
