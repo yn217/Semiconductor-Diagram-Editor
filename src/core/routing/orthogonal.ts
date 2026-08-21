@@ -382,6 +382,8 @@ export interface RouteScore {
   portDirectionViolations: number;
   falseConnectionRisk: number;    // Priority 3 implementation
   bendCount: number;
+  /** Soft preference penalty for exceeding RoutingPolicy.maxPreferredBends. */
+  preferredBendExcess?: number;
   overlapLength: number;          // total length overlapping any path in existingPaths
   crossingCount: number;          // count of crossings with any path in existingPaths
   totalLength: number;
@@ -444,6 +446,11 @@ export function compareRouteScore(a: RouteScore, b: RouteScore): number {
   }
   if (a.overlapLength !== b.overlapLength) {
     return a.overlapLength - b.overlapLength;
+  }
+  const aPreferredBendExcess = a.preferredBendExcess ?? Math.max(0, a.bendCount - DEFAULT_ROUTING_POLICY.maxPreferredBends);
+  const bPreferredBendExcess = b.preferredBendExcess ?? Math.max(0, b.bendCount - DEFAULT_ROUTING_POLICY.maxPreferredBends);
+  if (aPreferredBendExcess !== bPreferredBendExcess) {
+    return aPreferredBendExcess - bPreferredBendExcess;
   }
   if (a.bendCount !== b.bendCount) {
     return a.bendCount - b.bendCount;
@@ -661,6 +668,7 @@ function computeRouteScore(
     portDirectionViolations,
     falseConnectionRisk,
     bendCount,
+    preferredBendExcess: Math.max(0, bendCount - DEFAULT_ROUTING_POLICY.maxPreferredBends),
     overlapLength,
     crossingCount,
     totalLength,
