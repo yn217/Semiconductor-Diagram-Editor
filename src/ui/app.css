@@ -793,6 +793,11 @@ body {
   stroke-linejoin: round;
 }
 
+.edge__arrow {
+  fill: #1f2937;
+  pointer-events: none;
+}
+
 /* --- ツールバー --- */
 
 .toolbar {

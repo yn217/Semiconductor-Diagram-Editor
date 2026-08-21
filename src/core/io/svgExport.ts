@@ -216,6 +216,10 @@ function edge(e: LayoutEdge, settings: LayoutSettings): SvgNode {
         : circle(j.at.x, j.at.y, j.diameter / 2, { class: 'edge__junction' }),
     );
   }
+  for (const path of e.paths) {
+    if (e.net.arrow === 'end' || e.net.arrow === 'both') children.push(arrow(path[path.length - 2], path[path.length - 1], e.net.arrowSize ?? 8));
+    if (e.net.arrow === 'start' || e.net.arrow === 'both') children.push(arrow(path[1], path[0], e.net.arrowSize ?? 8));
+  }
 
   const labels = settings.netLabels[e.net.name] ?? [{ id: `auto-label-${e.net.name}`, netId: e.net.name }];
   labels.filter((label) => label.visible !== false).forEach((label, index) => {
@@ -228,4 +232,13 @@ function edge(e: LayoutEdge, settings: LayoutSettings): SvgNode {
   });
 
   return g({ class: `edge edge--${e.net.role ?? 'data'}` }, children);
+}
+
+function arrow(a: { x: number; y: number } | undefined, b: { x: number; y: number } | undefined, size: number): SvgNode {
+  if (!a || !b) return g(undefined, []);
+  const dx = b.x - a.x; const dy = b.y - a.y; const length = Math.hypot(dx, dy);
+  if (length < 0.01) return g(undefined, []);
+  const ux = dx / length; const uy = dy / length; const nx = -uy; const ny = ux;
+  const base = { x: b.x - ux * size, y: b.y - uy * size };
+  return node('polygon', { class: 'edge__arrow', points: `${b.x},${b.y} ${base.x + nx * size * 0.45},${base.y + ny * size * 0.45} ${base.x - nx * size * 0.45},${base.y - ny * size * 0.45}` });
 }

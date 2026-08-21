@@ -177,6 +177,8 @@ export interface NetJson {
   junctions?: JunctionJson[];
   $delete?: boolean;
   enabled?: boolean;
+  arrow?: 'none' | 'start' | 'end' | 'both';
+  arrowSize?: number;
   [k: string]: unknown;
 }
 

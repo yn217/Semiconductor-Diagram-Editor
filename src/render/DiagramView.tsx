@@ -405,6 +405,7 @@ function EdgeView({ edge, settings, moduleName, onContextMenu, onNetLabelPointer
           onContextMenu={(event) => onContextMenu?.(moduleName, edge.net.name, path, event)}
         />
       ))}
+      {edge.paths.map((path, i) => <ArrowHeads key={`arrow-${i}`} path={path} mode={edge.net.arrow ?? 'none'} size={edge.net.arrowSize ?? 8} />)}
 
       {(settings.netLabels[edge.net.name] ?? [{ id: `auto-label-${edge.net.name}`, netId: edge.net.name }]).filter((label) => label.visible !== false).map((label, index) => {
         const path = edge.paths[index % Math.max(1, edge.paths.length)] ?? [];
@@ -433,6 +434,24 @@ function EdgeView({ edge, settings, moduleName, onContextMenu, onNetLabelPointer
       ))}
     </g>
   );
+}
+
+function ArrowHeads({ path, mode, size }: { path: readonly Point[]; mode: NonNullable<LayoutEdge['net']['arrow']>; size: number }) {
+  if (mode === 'none' || path.length < 2) return null;
+  const head = (a: Point, b: Point, key: string) => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 0.01) return null;
+    const ux = dx / length;
+    const uy = dy / length;
+    const nx = -uy;
+    const ny = ux;
+    const tip = b;
+    const base = { x: b.x - ux * size, y: b.y - uy * size };
+    return <polygon key={key} className="edge__arrow" points={`${tip.x},${tip.y} ${base.x + nx * size * 0.45},${base.y + ny * size * 0.45} ${base.x - nx * size * 0.45},${base.y - ny * size * 0.45}`} />;
+  };
+  return <>{(mode === 'start' || mode === 'both') && head(path[1]!, path[0]!, 'start')}{(mode === 'end' || mode === 'both') && head(path[path.length - 2]!, path[path.length - 1]!, 'end')}</>;
 }
 
 function svgPointerPointFromEvent(event: ReactPointerEvent<SVGTextElement>): Point | undefined {

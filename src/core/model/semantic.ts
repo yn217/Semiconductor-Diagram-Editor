@@ -99,6 +99,8 @@ export interface NetModel {
   waypoints?: { x: number; y: number }[];
   junctions: NonNullable<NetJson['junctions']>;
   enabled: boolean;
+  arrow?: NetJson['arrow'];
+  arrowSize?: number;
 }
 
 export interface ModuleModel {
@@ -656,6 +658,8 @@ function buildNet(
   if (raw.width !== undefined) net.width = raw.width;
   if (raw.role !== undefined) net.role = raw.role;
   if (raw.waypoints !== undefined) net.waypoints = raw.waypoints;
+  if (raw.arrow !== undefined) net.arrow = raw.arrow;
+  if (raw.arrowSize !== undefined) net.arrowSize = raw.arrowSize;
   return net;
 }
 
