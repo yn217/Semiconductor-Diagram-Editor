@@ -42,11 +42,12 @@ export interface DiagramViewProps {
   onShapePointerDown?: (shapeId: string, pointerId: number, point: Point) => void;
   onShapePointerMove?: (pointerId: number, point: Point) => void;
   onShapePointerUp?: (pointerId: number, point: Point) => void;
+  onShapeDoubleClick?: (shapeId: string) => void;
   shapeDragPreview?: { id: string; dx: number; dy: number };
   connectionPreview?: { source: Point; target: Point };
 }
 
-export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, onNetLabelPointerDown, onNetLabelPointerMove, onNetLabelPointerUp, onAnnotationDoubleClick, onAnnotationPointerDown, onAnnotationPointerMove, onAnnotationPointerUp, onShapePointerDown, onShapePointerMove, onShapePointerUp, shapeDragPreview, connectionPreview }: DiagramViewProps) {
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, onNetLabelPointerDown, onNetLabelPointerMove, onNetLabelPointerUp, onAnnotationDoubleClick, onAnnotationPointerDown, onAnnotationPointerMove, onAnnotationPointerUp, onShapePointerDown, onShapePointerMove, onShapePointerUp, onShapeDoubleClick, shapeDragPreview, connectionPreview }: DiagramViewProps) {
   return (
     <g className="diagram">
       <NodeView
@@ -60,7 +61,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
       />
       <AssetViews assets={settings.assets} />
       <SharedBusViews buses={settings.sharedBuses} />
-      <ShapeViews shapes={settings.shapes} preview={shapeDragPreview} onPointerDown={onShapePointerDown} onPointerMove={onShapePointerMove} onPointerUp={onShapePointerUp} />
+      <ShapeViews shapes={settings.shapes} selection={selection} preview={shapeDragPreview} onPointerDown={onShapePointerDown} onPointerMove={onShapePointerMove} onPointerUp={onShapePointerUp} onDoubleClick={onShapeDoubleClick} />
       <StructuredBlockViews blocks={settings.structuredBlocks} />
       <AnnotationViews annotations={settings.annotations} onDoubleClick={onAnnotationDoubleClick} onPointerDown={onAnnotationPointerDown} onPointerMove={onAnnotationPointerMove} onPointerUp={onAnnotationPointerUp} />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
@@ -242,7 +243,7 @@ function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, o
   })}</g>;
 }
 
-function ShapeViews({ shapes, preview, onPointerDown, onPointerMove, onPointerUp }: { shapes: LayoutSettings['shapes']; preview?: DiagramViewProps['shapeDragPreview']; onPointerDown?: DiagramViewProps['onShapePointerDown']; onPointerMove?: DiagramViewProps['onShapePointerMove']; onPointerUp?: DiagramViewProps['onShapePointerUp'] }) {
+function ShapeViews({ shapes, selection, preview, onPointerDown, onPointerMove, onPointerUp, onDoubleClick }: { shapes: LayoutSettings['shapes']; selection?: ReadonlySet<string>; preview?: DiagramViewProps['shapeDragPreview']; onPointerDown?: DiagramViewProps['onShapePointerDown']; onPointerMove?: DiagramViewProps['onShapePointerMove']; onPointerUp?: DiagramViewProps['onShapePointerUp']; onDoubleClick?: DiagramViewProps['onShapeDoubleClick'] }) {
   return <g className="drawing-shapes" pointerEvents="none">{shapes.filter((shape) => shape.visible !== false).map((shape) => {
     const { x, y, width, height } = shape.geometry;
     const fill = shape.fill ?? '#dbeafe'; const stroke = shape.stroke ?? '#2563eb';
@@ -251,7 +252,7 @@ function ShapeViews({ shapes, preview, onPointerDown, onPointerMove, onPointerUp
     const dx = preview?.id === shape.id ? preview.dx : 0;
     const dy = preview?.id === shape.id ? preview.dy : 0;
     const transform = shape.rotation ? `translate(${x + width / 2 + dx} ${y + height / 2 + dy}) rotate(${shape.rotation}) translate(${-width / 2} ${-height / 2})` : `translate(${x + dx} ${y + dy})`;
-    return <g key={shape.id} className="drawing-shape" transform={transform} pointerEvents="all" onPointerDown={(event) => { event.stopPropagation(); const point = svgPointerPoint(event); if (point) { event.currentTarget.setPointerCapture?.(event.pointerId); onPointerDown?.(shape.id, event.pointerId, point); } }} onPointerMove={(event) => { const point = svgPointerPoint(event); if (point) onPointerMove?.(event.pointerId, point); }} onPointerUp={(event) => { event.stopPropagation(); const point = svgPointerPoint(event); if (point) onPointerUp?.(event.pointerId, point); }}>{points ? <polygon points={points} {...common} /> : shape.shape === 'ellipse' ? <ellipse cx={width / 2} cy={height / 2} rx={width / 2} ry={height / 2} {...common} /> : <rect width={width} height={height} rx={shape.shape === 'rounded-rectangle' ? shape.radius ?? 8 : 0} {...common} />}{shape.text && <text x={width / 2} y={height / 2} textAnchor="middle" dominantBaseline="middle" fill={shape.textColor ?? stroke} fontSize={shape.fontSize ?? 14}>{shape.text}</text>}</g>;
+    return <g key={shape.id} className={`drawing-shape${selection?.has(shape.id) ? ' is-selected' : ''}`} transform={transform} pointerEvents="all" onPointerDown={(event) => { event.stopPropagation(); const point = svgPointerPoint(event); if (point) { event.currentTarget.setPointerCapture?.(event.pointerId); onPointerDown?.(shape.id, event.pointerId, point); } }} onPointerMove={(event) => { const point = svgPointerPoint(event); if (point) onPointerMove?.(event.pointerId, point); }} onPointerUp={(event) => { event.stopPropagation(); const point = svgPointerPoint(event); if (point) onPointerUp?.(event.pointerId, point); }} onDoubleClick={(event) => { event.stopPropagation(); onDoubleClick?.(shape.id); }}>{points ? <polygon points={points} {...common} /> : shape.shape === 'ellipse' ? <ellipse cx={width / 2} cy={height / 2} rx={width / 2} ry={height / 2} {...common} /> : <rect width={width} height={height} rx={shape.shape === 'rounded-rectangle' ? shape.radius ?? 8 : 0} {...common} />}{shape.text && <text x={width / 2} y={height / 2} textAnchor="middle" dominantBaseline="middle" fill={shape.textColor ?? stroke} fontSize={shape.fontSize ?? 14}>{shape.text}</text>}{selection?.has(shape.id) && <rect className="drawing-shape__selection" x={-3} y={-3} width={width + 6} height={height + 6} fill="none" stroke="#2563eb" strokeDasharray="4 3" pointerEvents="none" />}</g>;
   })}</g>;
 }
 

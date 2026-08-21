@@ -1190,6 +1190,18 @@ export function App() {
     }));
   }, [diagram?.settings.grid, editDrawing, viewPrefs.snapToGrid]);
 
+  const onShapeDoubleClick = useCallback((shapeId: string) => {
+    const shape = (layers.drawingDefaults as DrawingJson | undefined)?.shapes?.find((item) => item.id === shapeId);
+    if (!shape) return;
+    const width = Number(window.prompt('Shape Width', String(shape.geometry.width)));
+    const height = Number(window.prompt('Shape Height', String(shape.geometry.height)));
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 8 || height < 8) return;
+    editDrawing(`Shapeリサイズ: ${shapeId}`, (drawing) => ({
+      ...drawing,
+      shapes: (drawing.shapes ?? []).map((item) => item.id === shapeId ? { ...item, geometry: { ...item.geometry, width, height } } : item),
+    }));
+  }, [editDrawing, layers.drawingDefaults]);
+
   useEffect(() => {
     if (interaction.tool !== 'connect') setConnectionSource(undefined);
   }, [interaction.tool]);
@@ -1820,6 +1832,7 @@ export function App() {
                     onShapePointerMove={onShapePointerMove}
                     onShapePointerUp={onShapePointerUp}
                     shapeDragPreview={shapeDragPreview}
+                    onShapeDoubleClick={onShapeDoubleClick}
                     connectionPreview={connectionPreview}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}
