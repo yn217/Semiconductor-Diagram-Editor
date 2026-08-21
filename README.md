@@ -100,10 +100,10 @@ project.json ─┬─ circuit.json
 
 | 項目 | Implemented | Verified | Visually Approved | 根拠 |
 |---|---:|---:|---:|---|
-| Module resize Undo | ✅ | ✅ | 未承認 | `e2e/module-resize.spec.ts` |
-| Rerouteの共有Undo/Redo | ✅ | ✅ | 未承認 | `src/state/documentStore.ts`, `e2e/r2-mux-dff-vertical-slice.spec.ts` |
-| Module self-port Router v2 | ✅ | ✅ | 未承認 | `src/core/routing/orthogonal.ts`, `tests/unit/routingMicrobench.test.ts` |
-| File System Access API fallback | ✅ | ✅ | N/A | `src/ui/useProjectWorkspace.ts`, `tests/unit/documentStoreWorkspace.test.ts` |
+| Module resize Undo | 未実装 | 未検証 | 未承認 | Issue #15 / Draft PR #41 |
+| Rerouteの共有Undo/Redo | 未実装 | 未検証 | 未承認 | Issue #16 / Draft PR #46 |
+| Module self-port Router v2 | 未実装 | 未検証 | 未承認 | Issue #17 / Draft PR #44 |
+| File System Access API fallback | 未実装 | 未検証 | N/A | Issue #32 / Draft PR #43 |
 | RoutingPolicy clearances / role lead | 一部 | ✅ | N/A | `src/core/routing/policy.ts`, `tests/unit/schematicLint.test.ts` |
 | 必須6 Golden | ✅ | ✅ | 未承認 | `tests/golden/manifest.json` |
 
