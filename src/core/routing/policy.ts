@@ -15,10 +15,10 @@
  * 値を変えるだけで機械的に更新できる範囲を超える。まずは「1箇所に集約する」
  * ことだけをこの変更のスコープとし、数値の見直しは別途の変更として行う。
  *
- * symbolClearance / foreignPortClearance / parallelSpacing / nearMissThreshold /
- * maxPreferredBends は仕様書の提案値をそのまま記録しているが、
- * まだどのコードからも参照されていない (lane 分離・段階的緩和が未実装のため)。
- * 「宣言はあるが未使用」であることを偽らないよう、このコメントで明示する。
+ * symbolClearance / parallelSpacing / nearMissThreshold / maxPreferredBends は
+ * RouterまたはSchematic Lintで参照する。foreignPortClearanceはLintの
+ * ROUTE-014で参照する。候補の段階的緩和は、hard constraintを弱めない前提で
+ * Router v2のフォールバック診断に記録する。
  */
 export interface RoutingPolicy {
   minimumLead: {

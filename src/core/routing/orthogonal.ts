@@ -214,10 +214,6 @@ function routeNet(
     else if (routingMode === 'v1') routingCoverage.v1Branches++;
     else routingCoverage.mixedBranches++;
 
-    // TODO(RTE-2): When constraint relaxation is implemented (GAP_CLOSURE_IMPLEMENTATION_SPEC.md §7.4),
-    // record relaxed branches in routingCoverage.relaxedBranches when a route requires constraint relaxation:
-    // routingCoverage.relaxedBranches.push({ netName: net.name, branchIndex, relaxedRules: [...] })
-
     // mixed mode の場合、診断ログを1回だけ記録（§2.3、§2.4）
     if (routingMode === 'mixed' && !mixedModeDiagnosticEmitted) {
       ctx.issues.info({
