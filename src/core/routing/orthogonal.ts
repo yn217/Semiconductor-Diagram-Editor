@@ -1636,6 +1636,10 @@ function junctionPoint(
       return j.at ? { ...j.at } : branchPoint;
 
     case 'segment-relative': {
+      // segment/tは意味上の参照として保持しつつ、ユーザーが配置した絶対座標が
+      // 保存されている場合はそれを優先する。再配線やUndoで経路が変わっても、
+      // 明示的に置いたJunctionを別位置へ移動させない。
+      if (j.at) return { ...j.at };
       const path = paths[0];
       if (!path || path.length < 2) return branchPoint;
       const i = Math.max(0, Math.min(path.length - 2, j.segment ?? 0));

@@ -394,8 +394,8 @@ export function App() {
    * 属する Module (effectiveRoot ではない。階層内部の net でも正しく効く)。
    */
   const onAddJunction = useCallback(
-    (moduleName: string, netName: string, segment: number, t: number) => {
-      editCircuit(`Junction 追加: ${netName}`, addJunctionMutator(moduleName, netName, segment, t));
+    (moduleName: string, netName: string, segment: number, t: number, at?: Point) => {
+      editCircuit(`Junction 追加: ${netName}`, addJunctionMutator(moduleName, netName, segment, t, at));
     },
     [editCircuit],
   );
@@ -429,7 +429,7 @@ export function App() {
           bestT = t;
         }
       }
-      if (bestDistance <= 12) onAddJunction(moduleName || effectiveRoot, netName, bestSegment, bestT);
+      if (bestDistance <= 12) onAddJunction(moduleName || effectiveRoot, netName, bestSegment, bestT, { x: model.x, y: model.y });
     },
     [effectiveRoot, onAddJunction],
   );

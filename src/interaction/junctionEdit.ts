@@ -35,6 +35,7 @@ export function addJunctionMutator(
   netName: string,
   segment: number,
   t: number,
+  at?: { x: number; y: number },
 ): (current: CircuitJson) => CircuitJson {
   return (current: CircuitJson): CircuitJson => {
     const moduleIndex = current.moduleDefinitions.findIndex((m) => m.moduleName === targetModuleName);
@@ -49,7 +50,7 @@ export function addJunctionMutator(
     const nets: NetJson[] = [...targetModule.nets];
     nets[netIndex] = {
       ...targetNet,
-      junctions: [...(targetNet.junctions ?? []), { id, mode: 'segment-relative', segment, t }],
+      junctions: [...(targetNet.junctions ?? []), { id, mode: 'segment-relative', segment, t, ...(at ? { at } : {}) }],
     };
 
     const moduleDefinitions = [...current.moduleDefinitions];

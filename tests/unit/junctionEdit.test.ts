@@ -37,6 +37,16 @@ describe('addJunctionMutator (§13.1)', () => {
     expect(net.junctions![0]!.id).toMatch(/^jct-\d{3}$/);
   });
 
+  it('配置時の絶対座標を併記して再レイアウト後も位置を保持できる', () => {
+    const next = addJunctionMutator('top', 'a', 1, 0.25, { x: 123, y: 456 })(baseCircuit());
+    expect(next.moduleDefinitions[0]!.nets[0]!.junctions![0]).toMatchObject({
+      mode: 'segment-relative',
+      segment: 1,
+      t: 0.25,
+      at: { x: 123, y: 456 },
+    });
+  });
+
   it('既存の Junction がある場合、id が衝突しない', () => {
     const circuit = baseCircuit();
     circuit.moduleDefinitions[0]!.nets[0]!.junctions = [{ id: 'jct-001', mode: 'auto' }];
