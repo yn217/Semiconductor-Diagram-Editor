@@ -20,6 +20,7 @@ import { useDocumentStore } from '../../src/state/documentStore';
 import { registerBuiltinSymbols } from '../../src/core/symbols/defs';
 import { createPortProvider } from '../../src/core/symbols/registry';
 import { DEFAULT_SYMBOL_STYLE } from '../../src/core/symbols/style';
+import { addJunctionMutator, moveJunctionMutator } from '../../src/interaction/junctionEdit';
 
 registerBuiltinSymbols();
 
@@ -115,6 +116,32 @@ describe('documentStore: v2 ProjectWorkspace persistence (Production, 実 fs)', 
     expect(s.styleFilePath).toBe('style/diagram.css');
     expect(s.openedRevision).toBeDefined();
     expect(s.loaded?.model.modules.has('cpu_core')).toBe(true);
+  });
+
+  it('v2 Junction追加・移動をsourceへ保存し、Undo/Redoで同じIDと座標を復元する', async () => {
+    const ws = createNodeWorkspace(dir);
+    await store().openWorkspace(ws, 'project.json');
+
+    await store().editCircuitAt('Junction 追加: clk', addJunctionMutator('cpu_core', 'clk', 0, 0.25, { x: 25, y: 10 }));
+    const getJunction = () => store().loaded!.resolved.circuit.moduleDefinitions[0]!.nets[0]!.junctions![0]!;
+    expect(getJunction()).toMatchObject({ id: 'jct-001', mode: 'segment-relative', segment: 0, t: 0.25, at: { x: 25, y: 10 } });
+    expect(store().fileOverlay['circuit/cpu-core.json']).toContain('jct-001');
+
+    await store().editCircuitAt('Junction 移動: clk', moveJunctionMutator('cpu_core', 'clk', 'jct-001', { x: 44, y: 12 }));
+    expect(getJunction()).toMatchObject({ id: 'jct-001', mode: 'absolute', at: { x: 44, y: 12 } });
+
+    await store().undo();
+    expect(getJunction()).toMatchObject({ id: 'jct-001', mode: 'segment-relative', at: { x: 25, y: 10 } });
+    await store().redo();
+    expect(getJunction()).toMatchObject({ id: 'jct-001', mode: 'absolute', at: { x: 44, y: 12 } });
+    expect(JSON.parse(store().fileOverlay['circuit/cpu-core.json']!).moduleDefinitions[0].nets[0].junctions[0]).toMatchObject({
+      id: 'jct-001', mode: 'absolute', at: { x: 44, y: 12 },
+    });
+    expect((await store().saveToDirectory()).ok).toBe(true);
+    await store().openWorkspace(ws, 'project.json');
+    expect(store().loaded!.resolved.circuit.moduleDefinitions[0]!.nets[0]!.junctions![0]).toMatchObject({
+      id: 'jct-001', mode: 'absolute', at: { x: 44, y: 12 },
+    });
   });
 
   it('S1: updateStyleAt → 即座に loaded (Canvas 相当) へ反映 → saveToDirectory → 実ファイル diagram.css を再読込して確認', async () => {

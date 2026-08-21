@@ -104,13 +104,19 @@ export interface DocumentLayers {
 }
 
 /** 履歴に載せる部分だけを取り出す。 */
+function cloneHistoryValue<T>(value: T): T {
+  // History entries must be immutable snapshots. Sharing circuit/drawing object
+  // references makes a later mutation rewrite the `before` state as well.
+  return structuredClone(value);
+}
+
 function snapshot(layers: DocumentLayers, fileOverlay: Record<string, string>, layout?: DiagramLayout): EditableLayers & { layout?: DiagramLayout } {
   return {
-    circuit: layers.circuit,
-    drawingDefaults: layers.drawingDefaults,
-    overrides: layers.overrides,
-    fileOverlay,
-    ...(layout ? { layout } : {}),
+    circuit: layers.circuit === undefined ? undefined : cloneHistoryValue(layers.circuit),
+    drawingDefaults: layers.drawingDefaults === undefined ? undefined : cloneHistoryValue(layers.drawingDefaults),
+    overrides: cloneHistoryValue(layers.overrides),
+    fileOverlay: cloneHistoryValue(fileOverlay),
+    ...(layout ? { layout: cloneHistoryValue(layout) } : {}),
   };
 }
 

@@ -185,7 +185,6 @@ export function App() {
   const layoutSnapshot = useDocumentStore((s) => s.layoutSnapshot);
   const recordLayoutHistory = useDocumentStore((s) => s.recordLayoutHistory);
   const layers = useDocumentStore((s) => s.layers);
-  const editCircuit = useDocumentStore((s) => s.editCircuit);
   const editCircuitAt = useDocumentStore((s) => s.editCircuitAt);
   const editDrawing = useDocumentStore((s) => s.editDrawing);
   const updateGuidesAt = useDocumentStore((s) => s.updateGuidesAt);
@@ -371,8 +370,7 @@ export function App() {
    * Insert Ribbon: 現在表示中のModule (`effectiveRoot`) へ新規Symbolを追加する。
    * 位置は与えない — net未接続のSymbolは`layoutModule()`が自動的に
    * 決定論的に配置する (src/interaction/symbolInsert.ts のコメント参照)。
-   * `circuit.json`レイヤの編集なので`editCircuit`を使う
-   * (`edit`/`updateLayoutAt`はdrawing/layoutレイヤ専用、circuitではない)。
+   * source-backed な circuit.json の編集なので `editCircuitAt` を使う。
    */
   const onInsertSymbol = useCallback(
     (spec: InsertSymbolSpec) => {
@@ -380,9 +378,9 @@ export function App() {
       if (spec.type === 'custom' && spec.variant) {
         try { const raw = localStorage.getItem('semiconductor-symbol-editor-definition'); if (raw) registerCustomDefinition(parseSymbolDefinition(raw)); } catch { setHierarchyNotice('Custom Symbolを読み込めません'); return; }
       }
-      editCircuit(`挿入: ${spec.shortName}`, insertSymbolMutator(effectiveRoot, spec));
+      void editCircuitAt(`挿入: ${spec.shortName}`, insertSymbolMutator(effectiveRoot, spec));
     },
-    [editCircuit, effectiveRoot],
+    [editCircuitAt, effectiveRoot],
   );
 
   /**
@@ -395,9 +393,9 @@ export function App() {
    */
   const onAddJunction = useCallback(
     (moduleName: string, netName: string, segment: number, t: number, at?: Point) => {
-      editCircuit(`Junction 追加: ${netName}`, addJunctionMutator(moduleName, netName, segment, t, at));
+      void editCircuitAt(`Junction 追加: ${netName}`, addJunctionMutator(moduleName, netName, segment, t, at));
     },
-    [editCircuit],
+    [editCircuitAt],
   );
 
   // Rendered polyline自身のSVG変換を使うため、viewBoxの余白やnested moduleの
@@ -479,9 +477,9 @@ export function App() {
   /** Junction ドラッグ移動の確定値 (JCT-1 §13.2)。 */
   const onMoveJunction = useCallback(
     (moduleName: string, netName: string, junctionId: string, at: { x: number; y: number }) => {
-      editCircuit(`Junction 移動: ${netName}`, moveJunctionMutator(moduleName, netName, junctionId, at));
+      void editCircuitAt(`Junction 移動: ${netName}`, moveJunctionMutator(moduleName, netName, junctionId, at));
     },
-    [editCircuit],
+    [editCircuitAt],
   );
 
   /**
@@ -678,10 +676,10 @@ export function App() {
       setHierarchyNotice(`接続不可: ${result.reason}`);
       return;
     }
-    editCircuit(`接続: ${connectionSource.endpoint} → ${port.endpoint}`, connectPortsMutator(connectionSource, port));
+    void editCircuitAt(`接続: ${connectionSource.endpoint} → ${port.endpoint}`, connectPortsMutator(connectionSource, port));
     setConnectionSource(undefined);
     setHierarchyNotice(`接続完了: ${connectionSource.endpoint} → ${port.endpoint}`);
-  }, [connectionSource, editCircuit, interaction.tool]);
+  }, [connectionSource, editCircuitAt, interaction.tool]);
 
   const onPortPointerDown = useCallback((port: ConnectionPort, pointerId: number, point?: Point) => {
     if (interaction.tool !== 'connect') return;
@@ -714,10 +712,10 @@ export function App() {
       setHierarchyNotice(`接続不可: ${result.reason}`);
       return;
     }
-    editCircuit(`接続: ${pending.port.endpoint} → ${port.endpoint}`, connectPortsMutator(pending.port, port));
+    void editCircuitAt(`接続: ${pending.port.endpoint} → ${port.endpoint}`, connectPortsMutator(pending.port, port));
     setConnectionSource(undefined);
     setHierarchyNotice(`接続完了: ${pending.port.endpoint} → ${port.endpoint}`);
-  }, [editCircuit, interaction.tool, onPortClick]);
+  }, [editCircuitAt, interaction.tool, onPortClick]);
 
   useEffect(() => {
     if (interaction.tool !== 'connect') setConnectionSource(undefined);
@@ -972,10 +970,10 @@ export function App() {
       const parsed = parseTolerant<Record<string, unknown>>(text);
       if (!parsed.ok) return;
 
-      if (kind === 'circuit') editCircuit('JSON 編集 (circuit)', () => parsed.value as CircuitJson);
+      if (kind === 'circuit') void editCircuitAt('JSON 編集 (circuit)', () => parsed.value as CircuitJson);
       else if (kind === 'drawing') editDrawing('JSON 編集 (drawing)', () => parsed.value as DrawingJson);
     },
-    [editCircuit, editDrawing],
+    [editCircuitAt, editDrawing],
   );
 
   const exportDiagram = useCallback(async () => {

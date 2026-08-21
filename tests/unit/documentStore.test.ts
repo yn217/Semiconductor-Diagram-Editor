@@ -190,13 +190,13 @@ describe('layout-only history (Reroute)', () => {
       drawing: { junctions: { show: false } },
     }));
 
-    expect(store().layoutSnapshot).toBe(rerouted);
+    expect(store().layoutSnapshot).toEqual(rerouted);
     store().undo();
-    expect(store().layoutSnapshot).toBe(rerouted);
+    expect(store().layoutSnapshot).toEqual(rerouted);
     expect(store().loaded!.resolved.drawing.junctions?.show).toBe(true);
 
     store().redo();
-    expect(store().layoutSnapshot).toBe(rerouted);
+    expect(store().layoutSnapshot).toEqual(rerouted);
     expect(store().loaded!.resolved.drawing.junctions?.show).toBe(false);
   });
 
@@ -209,7 +209,7 @@ describe('layout-only history (Reroute)', () => {
     expect(store().layoutSnapshot).toBeUndefined();
 
     await store().undo();
-    expect(store().layoutSnapshot).toBe(rerouted);
+    expect(store().layoutSnapshot).toEqual(rerouted);
     await store().redo();
     expect(store().layoutSnapshot).toBeUndefined();
   });
