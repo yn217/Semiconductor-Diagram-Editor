@@ -335,7 +335,7 @@ export interface DrawingJson {
     presentation?: 'inset-tab' | 'edge' | 'external';
     attachment?: { mode?: 'flush' | 'gap'; gap?: number; unit?: Unit };
     marker?: { width?: number; depth?: number; unit?: Unit };
-    labels?: { show?: boolean; position?: 'inside' | 'outside'; distance?: number; unit?: Unit };
+    labels?: { show?: boolean; position?: 'inside' | 'outside'; distance?: number; orientation?: 'auto' | 'horizontal' | 'vertical'; unit?: Unit };
     [k: string]: unknown;
   };
   symbols?: {

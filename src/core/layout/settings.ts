@@ -45,7 +45,7 @@ export interface LayoutSettings {
   portMarker: { width: number; depth: number };
   /** 枠との隙間。inset-tab の既定は 0 (密着)。 */
   portGap: number;
-  portLabels: { show: boolean; position: 'inside' | 'outside'; distance: number };
+  portLabels: { show: boolean; position: 'inside' | 'outside'; distance: number; orientation: 'auto' | 'horizontal' | 'vertical' };
   portPitch: number;
   /** Manual Module self-port anchors keyed by `${moduleName}.${portName}`. */
   portPlacements: Record<string, Point>;
@@ -115,6 +115,7 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
       show: ports.labels?.show !== false,
       position: ports.labels?.position === 'outside' ? 'outside' : 'inside',
       distance: pickNumber(ports.labels?.distance, 48),
+      orientation: ports.labels?.orientation === 'vertical' || ports.labels?.orientation === 'horizontal' ? ports.labels.orientation : 'auto',
     },
     portPitch: pickNumber((ports as Record<string, unknown>)['pitch'], 20),
     portPlacements: Object.fromEntries(

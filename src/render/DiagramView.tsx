@@ -348,6 +348,9 @@ function PortMarker({
 
   const half = settings.portMarker.width / 2;
   const horizontal = side === 'left' || side === 'right';
+  const external = settings.portPresentation === 'external';
+  const edge = settings.portPresentation === 'edge';
+  const outward = external ? { x: o.x + (side === 'right' ? settings.portLabels.distance : side === 'left' ? -settings.portLabels.distance : 0), y: o.y + (side === 'bottom' ? settings.portLabels.distance : side === 'top' ? -settings.portLabels.distance : 0) } : o;
 
   const tab = horizontal
     ? { x: Math.min(o.x, i.x), y: o.y - half, w: Math.abs(i.x - o.x), h: settings.portMarker.width }
@@ -356,17 +359,17 @@ function PortMarker({
   const showLabel =
     settings.portLabels.show && visibilityOf(settings, port.role) === 'full';
 
-  const labelX = horizontal
-    ? side === 'left'
-      ? i.x + settings.portLabels.distance
-      : i.x - settings.portLabels.distance
-    : o.x;
-  const anchor = horizontal ? (side === 'left' ? 'start' : 'end') : 'middle';
+  const labelX = horizontal ? (external ? outward.x + (side === 'left' ? -4 : 4) : settings.portLabels.position === 'outside' ? (side === 'left' ? o.x - settings.portLabels.distance : o.x + settings.portLabels.distance) : i.x) : outward.x;
+  const labelY = horizontal ? (external ? outward.y : i.y) : (external ? outward.y + (side === 'top' ? -4 : 4) : settings.portLabels.position === 'outside' ? (side === 'top' ? o.y - settings.portLabels.distance : o.y + settings.portLabels.distance) : i.y);
+  const anchor = horizontal ? (side === 'left' ? 'end' : 'start') : 'middle';
+  const verticalLabel = !horizontal && settings.portLabels.orientation === 'vertical' || (!horizontal && settings.portLabels.orientation === 'auto' && external);
+  const labelTransform = verticalLabel ? `rotate(${side === 'top' ? -90 : 90} ${labelX} ${labelY})` : undefined;
 
   return (
     <g className={`port port--${port.direction}`}>
+      {external && <line className="port__external-lead" x1={o.x} y1={o.y} x2={outward.x} y2={outward.y} />}
       <rect
-        className="port__tab"
+        className={`port__tab${edge ? ' port__tab--edge' : ''}`}
         x={tab.x}
         y={tab.y}
         width={Math.max(tab.w, 1)}
@@ -374,7 +377,7 @@ function PortMarker({
         vectorEffect="non-scaling-stroke"
       />
       {showLabel && (
-        <text className="port__label" x={labelX} y={i.y} textAnchor={anchor} dominantBaseline="middle">
+        <text className="port__label" x={labelX} y={labelY} textAnchor={anchor} dominantBaseline="middle" transform={labelTransform}>
           {port.displayName ?? port.name}
           {typeof port.width === 'number' && port.width > 1 ? `[${port.width - 1}:0]` : ''}
         </text>
