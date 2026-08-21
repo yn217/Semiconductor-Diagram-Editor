@@ -183,19 +183,19 @@ function routeNet(
   if (ctx.settings.routing.avoidSymbols) {
     for (const child of frame.children) {
       if (child.instance && child.instance.routingGeometryVersion === 2) {
-      const childPorts = Array.from(child.ports.values()).map((p) => ({
-        name: p.port.name,
-        direction: p.port.direction,
-        side: p.side,
-        at: p.outer,
-        normal: p.normal,
-        minimumLead: p.minimumLead,
-      }));
-      const { keepout, corridors } = computeRoutingKeepout(
-        child.rect,
-        childPorts,
-        DEFAULT_ROUTING_POLICY.symbolClearance,
-      );
+        const childPorts = Array.from(child.ports.values()).map((p) => ({
+          name: p.port.name,
+          direction: p.port.direction,
+          side: p.side,
+          at: p.outer,
+          normal: p.normal,
+          minimumLead: p.minimumLead,
+        }));
+        const { keepout, corridors } = computeRoutingKeepout(
+          child.rect,
+          childPorts,
+          DEFAULT_ROUTING_POLICY.symbolClearance,
+        );
         keepoutList.push({ bounds: child.rect, keepout, corridors });
       }
     }
