@@ -6,6 +6,22 @@ async function openFeaturedSample(page: import('@playwright/test').Page, name: R
   await page.locator('svg.canvas').waitFor({ state: 'visible' });
 }
 
+test('GUI improvements: right-clicking a rendered net adds and undoes a Junction', async ({ page }) => {
+  await openFeaturedSample(page, /配線とJunction/);
+  const point = await page.locator('.edge__line').nth(1).evaluate((element) => {
+    const line = element as SVGPolylineElement;
+    const points = Array.from(line.points).map((p) => ({ x: p.x, y: p.y }));
+    const p = { x: (points[0]!.x + points[1]!.x) / 2, y: (points[0]!.y + points[1]!.y) / 2 };
+    const screen = new DOMPoint(p.x, p.y).matrixTransform(line.getScreenCTM()!);
+    return { x: screen.x, y: screen.y };
+  });
+  const before = await page.locator('.edge__junction').count();
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  await expect.poll(() => page.locator('.edge__junction').count()).toBe(before + 1);
+  await page.getByRole('button', { name: '元に戻す' }).click();
+  await expect.poll(() => page.locator('.edge__junction').count()).toBe(before);
+});
+
 test('GUI improvements: CSS editor, zoom controls, persistent Zoom Area', async ({ page }) => {
   await openFeaturedSample(page, /CSSカスケードとテーマ/);
 
