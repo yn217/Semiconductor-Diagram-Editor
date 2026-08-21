@@ -27,6 +27,10 @@ export interface CanvasProps {
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
+  onModulePortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
+  onModulePortPointerMove?: (pointerId: number, point?: Point) => void;
+  onModulePortPointerUp?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
+  modulePortPreview?: Point;
   onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: MouseEvent<SVGPolylineElement>) => void;
   connectionPreview?: { source: Point; target: Point };
 }
@@ -42,6 +46,10 @@ export function Canvas({
   onPortPointerDown,
   onPortPointerMove,
   onPortPointerUp,
+  onModulePortPointerDown,
+  onModulePortPointerMove,
+  onModulePortPointerUp,
+  modulePortPreview,
   onEdgeContextMenu,
   connectionPreview,
 }: CanvasProps) {
@@ -73,7 +81,7 @@ export function Canvas({
       onKeyDown={handlers.onKeyDown}
       onWheel={handlers.onWheel}
       onPointerDown={handlers.onPointerDown}
-      onPointerMove={(event) => { handlers.onPointerMove(event); onPortPointerMove?.(event.pointerId, clientToModel(v, event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY)); }}
+      onPointerMove={(event) => { handlers.onPointerMove(event); const point = clientToModel(v, event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY); onPortPointerMove?.(event.pointerId, point); onModulePortPointerMove?.(event.pointerId, point); }}
       onPointerUp={handlers.onPointerUp}
       onContextMenu={handlers.onContextMenu}
     >
@@ -89,7 +97,7 @@ export function Canvas({
       {settings.view.showGrid && <VisualGrid spacing={settings.grid} viewport={v} />}
       {settings.view.showGuides && <PersistentGuides guides={settings.guides} viewport={v} />}
 
-      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onEdgeContextMenu={onEdgeContextMenu} connectionPreview={connectionPreview} />
+      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} connectionPreview={connectionPreview} />
 
       {snapGuides && <SnapGuideLines guides={snapGuides} viewport={v} />}
       {resizeHandles && <ResizeHandles handles={resizeHandles} viewport={v} />}
@@ -97,6 +105,7 @@ export function Canvas({
       {marqueePreview && <MarqueePreview rect={marqueePreview} mode={marqueeSelectionMode} />}
       {hierarchyDropPreview?.rect && <HierarchyDropPreview feedback={hierarchyDropPreview} />}
       {junctionPreview && <circle className="canvas__junction-preview" cx={junctionPreview.at.x} cy={junctionPreview.at.y} r={5} pointerEvents="none" />}
+      {modulePortPreview && <circle className="canvas__module-port-preview" cx={modulePortPreview.x} cy={modulePortPreview.y} r={7} pointerEvents="none" />}
 
       {children}
     </svg>

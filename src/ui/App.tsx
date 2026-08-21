@@ -81,6 +81,8 @@ export function App() {
   const [connectionSource, setConnectionSource] = useState<ConnectionPort | undefined>();
   const pendingConnectionRef = useRef<{ port: ConnectionPort; pointerId: number; dragging: boolean; sourcePoint?: Point } | undefined>(undefined);
   const [connectionPreview, setConnectionPreview] = useState<{ source: Point; target: Point } | undefined>(undefined);
+  const pendingModulePortRef = useRef<{ endpoint: string; moduleName: string; pointerId: number; start: Point; current: Point } | undefined>(undefined);
+  const [modulePortPreview, setModulePortPreview] = useState<Point | undefined>(undefined);
   const [hierarchyDrag, setHierarchyDrag] = useState<{
     ids: readonly string[];
     targetModuleName?: string;
@@ -722,8 +724,70 @@ export function App() {
     setHierarchyNotice(`接続完了: ${pending.port.endpoint} → ${port.endpoint}`);
   }, [editCircuitAt, interaction.tool, onPortClick]);
 
+  const onModulePortPointerDown = useCallback((port: ConnectionPort, pointerId: number, point?: Point) => {
+    if (interaction.tool !== 'select' || !point || !port.endpoint.startsWith('$self.')) return;
+    pendingModulePortRef.current = { endpoint: port.endpoint, moduleName: port.moduleName, pointerId, start: point, current: point };
+    setModulePortPreview(point);
+  }, [interaction.tool]);
+
+  const onModulePortPointerMove = useCallback((pointerId: number, point?: Point) => {
+    const pending = pendingModulePortRef.current;
+    if (!pending || pending.pointerId !== pointerId || !point) return;
+    pending.current = point;
+    setModulePortPreview(point);
+    setHierarchyNotice(`Port移動中: ${pending.endpoint}`);
+  }, []);
+
+  const onModulePortPointerUp = useCallback((port: ConnectionPort, pointerId: number, point?: Point) => {
+    const pending = pendingModulePortRef.current;
+    if (!pending || pending.pointerId !== pointerId) return;
+    pendingModulePortRef.current = undefined;
+    setModulePortPreview(undefined);
+    const rawAnchor = point ?? pending.current;
+    const owner = diagram?.layout?.flat.find((node) => node.kind === 'module-expanded' && (node.moduleName ?? node.instanceName) === pending.moduleName);
+    const portName = pending.endpoint.slice('$self.'.length);
+    const placement = owner?.ports.get(portName);
+    const anchor = owner && placement
+      ? (() => {
+          const side = placement.side;
+          const grid = Math.max(0.0001, diagram?.settings.routingGrid ?? 5);
+          const snap = viewPrefs.snapToGrid;
+          const along = side === 'left' || side === 'right' ? Math.min(owner.rect.y + owner.rect.h, Math.max(owner.rect.y + owner.headerHeight, rawAnchor.y)) : Math.min(owner.rect.x + owner.rect.w, Math.max(owner.rect.x, rawAnchor.x));
+          const snapped = snap ? Math.round(along / grid) * grid : along;
+          return side === 'left'
+            ? { x: owner.rect.x, y: Math.min(owner.rect.y + owner.rect.h, Math.max(owner.rect.y + owner.headerHeight, snapped)) }
+            : side === 'right'
+              ? { x: owner.rect.x + owner.rect.w, y: Math.min(owner.rect.y + owner.rect.h, Math.max(owner.rect.y + owner.headerHeight, snapped)) }
+              : side === 'top'
+                ? { x: Math.min(owner.rect.x + owner.rect.w, Math.max(owner.rect.x, snapped)), y: owner.rect.y }
+                : { x: Math.min(owner.rect.x + owner.rect.w, Math.max(owner.rect.x, snapped)), y: owner.rect.y + owner.rect.h };
+        })()
+      : rawAnchor;
+    if (Math.hypot(anchor.x - pending.start.x, anchor.y - pending.start.y) < 1) return;
+    editDrawing(`Module Port移動: ${pending.endpoint}`, (drawing) => {
+      const placements = [...(drawing.portPlacements ?? [])];
+      const portRef = `${pending.moduleName}.${pending.endpoint.slice('$self.'.length)}`;
+      const index = placements.findIndex((placement) => placement.portRef === portRef);
+      const placement = { id: `port-placement-${pending.moduleName}-${pending.endpoint.slice('$self.'.length)}`, portRef, anchor };
+      if (index >= 0) placements[index] = { ...placements[index]!, anchor };
+      else placements.push(placement);
+      return { ...drawing, portPlacements: placements };
+    });
+    setHierarchyNotice(`Port移動完了: ${port.endpoint}`);
+  }, [diagram?.layout, diagram?.settings.routingGrid, editDrawing, viewPrefs.snapToGrid]);
+
   useEffect(() => {
     if (interaction.tool !== 'connect') setConnectionSource(undefined);
+  }, [interaction.tool]);
+
+  useEffect(() => {
+    const cancelModulePortDrag = () => { pendingModulePortRef.current = undefined; setModulePortPreview(undefined); };
+    window.addEventListener('pointercancel', cancelModulePortDrag);
+    return () => window.removeEventListener('pointercancel', cancelModulePortDrag);
+  }, []);
+
+  useEffect(() => {
+    if (interaction.tool !== 'select') { pendingModulePortRef.current = undefined; setModulePortPreview(undefined); }
   }, [interaction.tool]);
 
   useEffect(() => {
@@ -1280,6 +1344,10 @@ export function App() {
                     onPortPointerDown={onPortPointerDown}
                     onPortPointerMove={onPortPointerMove}
                     onPortPointerUp={onPortPointerUp}
+                    onModulePortPointerDown={onModulePortPointerDown}
+                    onModulePortPointerMove={onModulePortPointerMove}
+                    onModulePortPointerUp={onModulePortPointerUp}
+                    modulePortPreview={modulePortPreview}
                     onEdgeContextMenu={onEdgeContextMenu}
                     connectionPreview={connectionPreview}
                 >

@@ -28,11 +28,14 @@ export interface DiagramViewProps {
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
+  onModulePortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
+  onModulePortPointerMove?: (pointerId: number, point?: Point) => void;
+  onModulePortPointerUp?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: ReactMouseEvent<SVGPolylineElement>) => void;
   connectionPreview?: { source: Point; target: Point };
 }
 
-export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onEdgeContextMenu, connectionPreview }: DiagramViewProps) {
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, connectionPreview }: DiagramViewProps) {
   return (
     <g className="diagram">
       <NodeView
@@ -41,7 +44,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         selection={selection}
         dragPreview={dragPreview}
         onSelect={onSelect}
-        onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onEdgeContextMenu={onEdgeContextMenu}
+        onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu}
         ownerModuleName={layout.root.moduleName ?? ''}
       />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
@@ -61,6 +64,9 @@ function NodeView({
   onPortPointerDown,
   onPortPointerMove,
   onPortPointerUp,
+  onModulePortPointerDown,
+  onModulePortPointerMove,
+  onModulePortPointerUp,
   onEdgeContextMenu,
   ownerModuleName,
 }: {
@@ -73,6 +79,9 @@ function NodeView({
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
+  onModulePortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
+  onModulePortPointerMove?: (pointerId: number, point?: Point) => void;
+  onModulePortPointerUp?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onEdgeContextMenu?: (moduleName: string, netName: string, path: readonly Point[], event: ReactMouseEvent<SVGPolylineElement>) => void;
   ownerModuleName: string;
 }): ReactElement {
@@ -114,7 +123,7 @@ function NodeView({
               selection={selection}
               dragPreview={dragPreview}
               onSelect={onSelect}
-              onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onEdgeContextMenu={onEdgeContextMenu} ownerModuleName={node.moduleName ?? ownerModuleName}
+              onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} ownerModuleName={node.moduleName ?? ownerModuleName}
             />
           ))}
         </g>
@@ -139,7 +148,7 @@ function NodeView({
       onClick={handle}
     >
       {geom.renderNode && <SvgTree node={geom.renderNode} />}
-      <PortHitAreas node={node} ownerModuleName={ownerModuleName} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} />
+      <PortHitAreas node={node} ownerModuleName={ownerModuleName} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} />
 
       {selected && <SelectionOutline node={node} geom={geom} />}
 
@@ -192,15 +201,15 @@ function InstanceLabel({ node, settings }: { node: LayoutNode; settings: LayoutS
   );
 }
 
-function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp }: { node: LayoutNode; ownerModuleName: string; onPortClick?: (port: ConnectionPort) => void; onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void; onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void; onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void }) {
+function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp }: { node: LayoutNode; ownerModuleName: string; onPortClick?: (port: ConnectionPort) => void; onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void; onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void; onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void; onModulePortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void; onModulePortPointerMove?: (pointerId: number, point?: Point) => void; onModulePortPointerUp?: (port: ConnectionPort, pointerId: number, point?: Point) => void }) {
   if (!onPortClick && !onPortPointerDown) return null;
   return <g className="port-hit-areas">{[...node.ports.values()].map((placement) => {
     const point = placement.outer;
     const endpoint = node.instance ? `${node.instanceName}.${placement.port.name}` : `$self.${placement.port.name}`;
     return <rect key={placement.port.name} className="port__hit-area" x={point.x - node.rect.x - 8} y={point.y - node.rect.y - 8} width={16} height={16}
-      onPointerDown={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); const port = { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }; onPortPointerDown?.(port, event.pointerId, point); }}
-      onPointerMove={(event: ReactPointerEvent<SVGRectElement>) => { onPortPointerMove?.(event.pointerId, svgPointerPoint(event), { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }); }}
-      onPointerUp={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); const port = { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }; onPortPointerUp?.(port, event.pointerId); }}
+      onPointerDown={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); const port = { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }; onPortPointerDown?.(port, event.pointerId, point); if (endpoint.startsWith('$self.')) onModulePortPointerDown?.(port, event.pointerId, point); }}
+      onPointerMove={(event: ReactPointerEvent<SVGRectElement>) => { const modelPoint = svgPointerPoint(event); onPortPointerMove?.(event.pointerId, modelPoint, { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }); if (endpoint.startsWith('$self.')) onModulePortPointerMove?.(event.pointerId, modelPoint); }}
+      onPointerUp={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); const port = { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }; onPortPointerUp?.(port, event.pointerId); if (endpoint.startsWith('$self.')) onModulePortPointerUp?.(port, event.pointerId, svgPointerPoint(event)); }}
       onClick={(event) => event.stopPropagation()} />;
   })}</g>;
 }
@@ -231,6 +240,9 @@ function ModuleFrame({
   onPortPointerDown,
   onPortPointerMove,
   onPortPointerUp,
+  onModulePortPointerDown,
+  onModulePortPointerMove,
+  onModulePortPointerUp,
   ownerModuleName,
 }: {
   node: LayoutNode;
@@ -240,6 +252,9 @@ function ModuleFrame({
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void;
   onPortPointerUp?: (port: ConnectionPort, pointerId: number) => void;
+  onModulePortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
+  onModulePortPointerMove?: (pointerId: number, point?: Point) => void;
+  onModulePortPointerUp?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   ownerModuleName: string;
 }) {
   const style = frameStyleFor(settings, node.depth);
@@ -277,7 +292,7 @@ function ModuleFrame({
       {[...node.ports.values()].map((p) => (
         <PortMarker key={p.port.name} placement={p} node={node} settings={settings} />
       ))}
-      <PortHitAreas node={node} ownerModuleName={ownerModuleName} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} />
+      <PortHitAreas node={node} ownerModuleName={ownerModuleName} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} />
     </g>
   );
 }

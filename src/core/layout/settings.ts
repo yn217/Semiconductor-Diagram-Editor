@@ -5,7 +5,7 @@
  * px も 1:1、% は与えられた基準値に対する割合として解く。
  */
 
-import type { DrawingJson, EdgeMeasures, GuideJson, Measure, SignalVisibility } from '../model/types';
+import type { DrawingJson, EdgeMeasures, GuideJson, Measure, Point, SignalVisibility } from '../model/types';
 
 export interface Edges {
   top: number;
@@ -47,6 +47,8 @@ export interface LayoutSettings {
   portGap: number;
   portLabels: { show: boolean; position: 'inside' | 'outside'; distance: number };
   portPitch: number;
+  /** Manual Module self-port anchors keyed by `${moduleName}.${portName}`. */
+  portPlacements: Record<string, Point>;
 
   /** 配置の間隔。 */
   spacing: { node: number; layer: number; edge: number };
@@ -113,6 +115,9 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
       distance: pickNumber(ports.labels?.distance, 48),
     },
     portPitch: pickNumber((ports as Record<string, unknown>)['pitch'], 20),
+    portPlacements: Object.fromEntries(
+      (d.portPlacements ?? []).filter((placement) => typeof placement.portRef === 'string' && Number.isFinite(placement.anchor?.x) && Number.isFinite(placement.anchor?.y)).map((placement) => [placement.portRef, { ...placement.anchor }]),
+    ),
 
     spacing: {
       node: pickNumber(spacing['node'], 48),

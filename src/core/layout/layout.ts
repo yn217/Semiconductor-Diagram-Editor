@@ -897,7 +897,11 @@ function placeModulePorts(s: LayoutSettings, node: LayoutNode, ports: readonly P
     const positions = modulePortPositions(s, node.rect, side, sorted.length, node.headerHeight);
 
     sorted.forEach((port, i) => {
-      const { outer, inner } = portPoints(node.rect, side, positions[i]!, depth + gap);
+      const manual = s.portPlacements[`${node.moduleName ?? node.instanceName}.${port.name}`];
+      const alongPosition = manual
+        ? (side === 'left' || side === 'right' ? manual.y - node.rect.y : manual.x - node.rect.x)
+        : positions[i]!;
+      const { outer, inner } = portPoints(node.rect, side, alongPosition, depth + gap);
       node.ports.set(port.name, {
         port,
         side,
