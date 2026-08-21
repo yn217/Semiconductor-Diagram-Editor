@@ -46,6 +46,7 @@ export function exportSvg(
   children.push(renderNode(layout.root, settings));
   children.push(...settings.assets.filter((asset) => asset.visible !== false).map((asset) => imageNode(asset)));
   children.push(...settings.sharedBuses.filter((bus) => bus.visible !== false).map(renderSharedBus));
+  children.push(...settings.shapes.filter((shape) => shape.visible !== false).map(renderShape));
   children.push(...settings.annotations.filter((annotation) => annotation.visible !== false).map(renderAnnotation));
 
   const root = node(
@@ -246,6 +247,17 @@ function edge(e: LayoutEdge, settings: LayoutSettings): SvgNode {
   });
 
   return g({ class: `edge edge--${e.net.role ?? 'data'}` }, children);
+}
+
+function renderShape(shape: LayoutSettings['shapes'][number]): SvgNode {
+  const { x, y, width, height } = shape.geometry;
+  const attrs = { fill: shape.fill ?? '#dbeafe', 'fill-opacity': shape.fillOpacity ?? 1, stroke: shape.stroke ?? '#2563eb', 'stroke-width': shape.strokeWidth ?? 1.5, ...(shape.dash ? { 'stroke-dasharray': shape.dash } : {}) };
+  const points = shape.shape === 'triangle' ? `${width / 2},0 ${width},${height} 0,${height}` : shape.shape === 'trapezoid' ? `${width * .2},0 ${width * .8},0 ${width},${height} 0,${height}` : shape.shape === 'chevron' ? `0,0 ${width * .75},0 ${width},${height / 2} ${width * .75},${height} 0,${height} ${width * .25},${height / 2}` : undefined;
+  const shapeNode = points ? node('polygon', { points, ...attrs }) : shape.shape === 'ellipse' ? node('ellipse', { cx: width / 2, cy: height / 2, rx: width / 2, ry: height / 2, ...attrs }) : rect(0, 0, width, height, { rx: shape.shape === 'rounded-rectangle' ? shape.radius ?? 8 : 0, ...attrs });
+  const children: SvgNode[] = [shapeNode];
+  if (shape.text) children.push(text(width / 2, height / 2, shape.text, { fill: shape.textColor ?? attrs.stroke, size: shape.fontSize ?? 14, anchor: 'middle' }));
+  const transform = shape.rotation ? `translate(${r2(x + width / 2)} ${r2(y + height / 2)}) rotate(${shape.rotation}) translate(${r2(-width / 2)} ${r2(-height / 2)})` : `translate(${r2(x)} ${r2(y)})`;
+  return g({ class: 'drawing-shape', transform }, children);
 }
 
 function renderSharedBus(bus: LayoutSettings['sharedBuses'][number]): SvgNode {

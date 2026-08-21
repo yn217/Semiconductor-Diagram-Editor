@@ -56,6 +56,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
       />
       <AssetViews assets={settings.assets} />
       <SharedBusViews buses={settings.sharedBuses} />
+      <ShapeViews shapes={settings.shapes} />
       <AnnotationViews annotations={settings.annotations} onDoubleClick={onAnnotationDoubleClick} onPointerDown={onAnnotationPointerDown} onPointerMove={onAnnotationPointerMove} onPointerUp={onAnnotationPointerUp} />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
     </g>
@@ -233,6 +234,17 @@ function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, o
       onPointerMove={(event: ReactPointerEvent<SVGRectElement>) => { const modelPoint = svgPointerPoint(event); onPortPointerMove?.(event.pointerId, modelPoint, { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }); if (endpoint.startsWith('$self.')) onModulePortPointerMove?.(event.pointerId, modelPoint); }}
       onPointerUp={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); const port = { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }; onPortPointerUp?.(port, event.pointerId); if (endpoint.startsWith('$self.')) onModulePortPointerUp?.(port, event.pointerId, svgPointerPoint(event)); }}
       onClick={(event) => event.stopPropagation()} />;
+  })}</g>;
+}
+
+function ShapeViews({ shapes }: { shapes: LayoutSettings['shapes'] }) {
+  return <g className="drawing-shapes" pointerEvents="none">{shapes.filter((shape) => shape.visible !== false).map((shape) => {
+    const { x, y, width, height } = shape.geometry;
+    const fill = shape.fill ?? '#dbeafe'; const stroke = shape.stroke ?? '#2563eb';
+    const common = { fill, fillOpacity: shape.fillOpacity ?? 1, stroke, strokeWidth: shape.strokeWidth ?? 1.5, strokeDasharray: shape.dash };
+    const points = shape.shape === 'triangle' ? `${width / 2},0 ${width},${height} 0,${height}` : shape.shape === 'trapezoid' ? `${width * .2},0 ${width * .8},0 ${width},${height} 0,${height}` : shape.shape === 'chevron' ? `0,0 ${width * .75},0 ${width},${height / 2} ${width * .75},${height} 0,${height} ${width * .25},${height / 2}` : shape.shape === 'block-arrow' ? `0,${height * .25} ${width * .65},${height * .25} ${width * .65},0 ${width},${height / 2} ${width * .65},${height} ${width * .65},${height * .75} 0,${height * .75}` : shape.shape === 'double-arrow' ? `0,${height / 2} ${width * .2},0 ${width * .2},${height * .25} ${width * .8},${height * .25} ${width * .8},0 ${width},${height / 2} ${width * .8},${height} ${width * .8},${height * .75} ${width * .2},${height * .75} ${width * .2},${height / 2}` : undefined;
+    const transform = shape.rotation ? `translate(${x + width / 2} ${y + height / 2}) rotate(${shape.rotation}) translate(${-width / 2} ${-height / 2})` : `translate(${x} ${y})`;
+    return <g key={shape.id} className="drawing-shape" transform={transform}>{points ? <polygon points={points} {...common} /> : shape.shape === 'ellipse' ? <ellipse cx={width / 2} cy={height / 2} rx={width / 2} ry={height / 2} {...common} /> : <rect width={width} height={height} rx={shape.shape === 'rounded-rectangle' ? shape.radius ?? 8 : 0} {...common} />}{shape.text && <text x={width / 2} y={height / 2} textAnchor="middle" dominantBaseline="middle" fill={shape.textColor ?? stroke} fontSize={shape.fontSize ?? 14}>{shape.text}</text>}</g>;
   })}</g>;
 }
 

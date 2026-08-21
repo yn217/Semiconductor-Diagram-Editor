@@ -344,6 +344,8 @@ export interface DrawingJson {
   assets?: DrawingAssetJson[];
   /** Presentation-only shared bus/backplane objects. */
   sharedBuses?: DrawingSharedBusJson[];
+  /** Presentation-only PowerPoint-like shapes. */
+  shapes?: DrawingShapeJson[];
   /** Net/signal labels are presentation-only and never affect connectivity. */
   netLabels?: DrawingNetLabelJson[];
   module?: {
@@ -485,6 +487,20 @@ export interface DrawingSharedBusJson extends DrawingGeometryJson {
   widthLabel?: string;
   arrow?: 'none' | 'start' | 'end' | 'both';
   taps?: Array<{ id: string; position: number; length?: number; direction?: 'in' | 'out' | 'both' }>;
+}
+
+export interface DrawingShapeJson extends DrawingGeometryJson {
+  shape: 'rectangle' | 'rounded-rectangle' | 'ellipse' | 'triangle' | 'trapezoid' | 'chevron' | 'block-arrow' | 'double-arrow';
+  fill?: string;
+  fillOpacity?: number;
+  stroke?: string;
+  strokeWidth?: number;
+  dash?: string;
+  radius?: number;
+  text?: string;
+  textColor?: string;
+  fontSize?: number;
+  rotation?: number;
 }
 
 export interface DrawingPortPlacementJson {

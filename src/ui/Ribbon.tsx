@@ -64,6 +64,7 @@ export function Ribbon({
   onInsertAsset,
   onInsertSharedBus,
   onInsertStageSpan,
+  onInsertShape,
   onApplyStyle,
   selectedStyle,
   viewPrefs,
@@ -121,6 +122,7 @@ export function Ribbon({
   onInsertAsset?: () => void;
   onInsertSharedBus?: () => void;
   onInsertStageSpan?: () => void;
+  onInsertShape?: () => void;
   /** 選択中ObjectのAppearanceだけを変更する。Geometryは変更しない。 */
   onApplyStyle?: (property: 'fill' | 'stroke' | 'stroke-width' | 'stroke-dasharray' | 'font-family' | 'font-size' | 'font-weight' | 'font-style' | 'color', value: string) => void;
   selectedStyle?: { fill?: string; stroke?: string; strokeWidth?: number; strokeDasharray?: string };
@@ -635,7 +637,7 @@ export function Ribbon({
             onDeleteAllGuides={onDeleteAllGuides}
           />
         ) : activeTab === '挿入' ? (
-          <InsertRibbon onInsertSymbol={onInsertSymbol} onInsertAnnotation={onInsertAnnotation} onInsertAsset={onInsertAsset} onInsertSharedBus={onInsertSharedBus} onInsertStageSpan={onInsertStageSpan} />
+          <InsertRibbon onInsertSymbol={onInsertSymbol} onInsertAnnotation={onInsertAnnotation} onInsertAsset={onInsertAsset} onInsertSharedBus={onInsertSharedBus} onInsertStageSpan={onInsertStageSpan} onInsertShape={onInsertShape} />
         ) : activeTab === 'シンボル' ? (
           <SymbolRibbon onInsertSymbol={onInsertSymbol} />
         ) : activeTab === '図形の書式' || activeTab === '線の書式' || activeTab === 'Moduleの書式' ? (
@@ -821,12 +823,14 @@ function InsertRibbon({
   onInsertAsset,
   onInsertSharedBus,
   onInsertStageSpan,
+  onInsertShape,
 }: {
   onInsertSymbol?: (spec: InsertSymbolSpec) => void;
   onInsertAnnotation?: () => void;
   onInsertAsset?: () => void;
   onInsertSharedBus?: () => void;
   onInsertStageSpan?: () => void;
+  onInsertShape?: () => void;
 }) {
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherQuery, setOtherQuery] = useState('');
@@ -864,6 +868,7 @@ function InsertRibbon({
               {group.title === '注釈' && <button type="button" className="ribbon-btn ribbon-btn--insert" disabled={!onInsertAsset} onClick={onInsertAsset} title="SVG/画像を挿入"><span className="ribbon-btn__icon">▧</span><span className="ribbon-btn__label">画像/SVG</span></button>}
               {group.title === '注釈' && <button type="button" className="ribbon-btn ribbon-btn--insert" disabled={!onInsertSharedBus} onClick={onInsertSharedBus} title="共有Busを挿入"><span className="ribbon-btn__icon">━</span><span className="ribbon-btn__label">Shared Bus</span></button>}
               {group.title === '注釈' && <button type="button" className="ribbon-btn ribbon-btn--insert" disabled={!onInsertStageSpan} onClick={onInsertStageSpan} title="Stage spanを挿入"><span className="ribbon-btn__icon">↔</span><span className="ribbon-btn__label">Stage Span</span></button>}
+              {group.title === '注釈' && <button type="button" className="ribbon-btn ribbon-btn--insert" disabled={!onInsertShape} onClick={onInsertShape} title="Shapeを挿入"><span className="ribbon-btn__icon">▭</span><span className="ribbon-btn__label">Shape</span></button>}
             </div>
           </div>
           <div className="ribbon-group__label">{group.title}</div>

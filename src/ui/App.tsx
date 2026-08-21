@@ -486,6 +486,26 @@ export function App() {
     }));
   }, [editDrawing]);
 
+  const onInsertShape = useCallback(() => {
+    editDrawing('Shape挿入', (drawing) => ({
+      ...drawing,
+      shapes: [...(drawing.shapes ?? []), {
+        id: `shape_${Date.now()}`,
+        layerId: drawing.activeLayerId ?? 'default',
+        shape: 'rounded-rectangle',
+        geometry: { x: 120, y: 360, width: 220, height: 90 },
+        fill: '#dbeafe',
+        fillOpacity: 1,
+        stroke: '#2563eb',
+        strokeWidth: 1.5,
+        radius: 10,
+        text: '新しいShape',
+        textColor: '#1f2937',
+        fontSize: 14,
+      }],
+    }));
+  }, [editDrawing]);
+
   const onCopy = useCallback(() => {
     const placements = loaded?.resolved.drawing.symbolPlacements ?? [];
     const symbols = (loaded?.resolved.circuit.moduleDefinitions ?? []).flatMap((module) => module.symbols.filter((symbol) => selection.has(symbol.id)));
@@ -1560,6 +1580,7 @@ export function App() {
             onInsertAsset={onInsertAsset}
             onInsertSharedBus={onInsertSharedBus}
             onInsertStageSpan={onInsertStageSpan}
+            onInsertShape={onInsertShape}
             onApplyStyle={(property, value) => {
               const selectedNode = flat.find((node) => selection.has(node.id));
               if (!selectedNode) return;
