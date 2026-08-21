@@ -46,6 +46,52 @@ test('GUI improvements: CSS editor, zoom controls, persistent Zoom Area', async 
   await expect(page.locator('.status')).toContainText('やり直す: CSS 編集');
 });
 
+test('GUI improvements: Insert / Connect mode / Style do not move unrelated geometry', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('既存サンプルを開く').click();
+  await page.getByRole('button', { name: /標準サンプル/ }).click();
+  await page.locator('g.node--symbol').first().waitFor({ state: 'visible' });
+
+  const snapshot = async () => page.evaluate(() => {
+    const scene = window.__CAD_DEBUG__?.getScene?.();
+    return Object.fromEntries((scene?.symbols ?? []).map((symbol) => [symbol.id, symbol.bounds]));
+  });
+  const before = await snapshot();
+
+  // Insert is a real mutation, but it must not re-layout existing symbols.
+  await page.getByRole('button', { name: '挿入' }).click();
+  await page.getByTitle('AND を挿入').click();
+  await expect(page.locator('.status')).toContainText('挿入');
+  const afterInsert = await snapshot();
+  for (const [id, bounds] of Object.entries(before)) expect(afterInsert[id], id).toEqual(bounds);
+
+  // Entering and cancelling Connect mode is intentionally non-mutating.
+  await page.getByRole('button', { name: 'ホーム' }).click();
+  await page.getByRole('button', { name: '接続' }).click();
+  await expect(page.locator('svg.canvas')).toHaveClass(/canvas--connect/);
+  await page.locator('svg.canvas').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('svg.canvas')).toHaveClass(/canvas--select/);
+
+  // Style is appearance-only: document geometry of every pre-existing symbol stays exact.
+  const styleTarget = page.locator('g.node--symbol', { hasText: 'u_mux0' }).first();
+  if (await styleTarget.count()) {
+    await styleTarget.click();
+    await page.getByRole('button', { name: '図形の書式' }).click();
+    const fill = page.getByLabel('Fill color');
+    await fill.evaluate((input) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, '#ffcc00');
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.waitForTimeout(250);
+  }
+  const afterStyle = await snapshot();
+  for (const [id, bounds] of Object.entries(afterInsert)) {
+    if (id in before) expect(afterStyle[id], id).toEqual(bounds);
+  }
+});
+
 test('GUI improvements: Ctrl multi-select, alignment, one-step Undo', async ({ page }) => {
   await page.goto('/');
   await page.getByText('既存サンプルを開く').click();
