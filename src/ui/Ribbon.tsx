@@ -61,6 +61,7 @@ export function Ribbon({
   onReroute,
   onInsertSymbol,
   onApplyStyle,
+  selectedStyle,
   viewPrefs,
   onToggleView,
   guides,
@@ -110,6 +111,7 @@ export function Ribbon({
   onInsertSymbol?: (spec: InsertSymbolSpec) => void;
   /** 選択中ObjectのAppearanceだけを変更する。Geometryは変更しない。 */
   onApplyStyle?: (property: 'fill' | 'stroke' | 'stroke-width' | 'stroke-dasharray', value: string) => void;
+  selectedStyle?: { fill?: string; stroke?: string; strokeWidth?: number; strokeDasharray?: string };
   viewPrefs: { showGrid: boolean; snapToGrid: boolean; showGuides: boolean; snapToGuides: boolean; showRulers: boolean };
   onToggleView: (key: 'showGrid' | 'snapToGrid' | 'showGuides' | 'snapToGuides' | 'showRulers') => void;
   guides: readonly { id: string; orientation: 'horizontal' | 'vertical'; position: number }[];
@@ -619,7 +621,7 @@ export function Ribbon({
         ) : activeTab === 'シンボル' ? (
           <SymbolRibbon onInsertSymbol={onInsertSymbol} />
         ) : activeTab === '図形の書式' || activeTab === '線の書式' || activeTab === 'Moduleの書式' ? (
-          <ContextFormatRibbon context={activeTab} onApplyStyle={onApplyStyle} />
+          <ContextFormatRibbon context={activeTab} onApplyStyle={onApplyStyle} selectedStyle={selectedStyle} />
         ) : activeTab === '検証' ? (
           <VerifyRibbon />
         ) : (
@@ -652,9 +654,11 @@ function SymbolRibbon({ onInsertSymbol }: { onInsertSymbol?: (spec: InsertSymbol
   </div>;
 }
 
-function ContextFormatRibbon({ context, onApplyStyle }: { context: string; onApplyStyle?: (property: 'fill' | 'stroke' | 'stroke-width' | 'stroke-dasharray', value: string) => void }) {
+function ContextFormatRibbon({ context, onApplyStyle, selectedStyle }: { context: string; onApplyStyle?: (property: 'fill' | 'stroke' | 'stroke-width' | 'stroke-dasharray', value: string) => void; selectedStyle?: { fill?: string; stroke?: string; strokeWidth?: number; strokeDasharray?: string } }) {
+  const fill = /^#[0-9a-f]{6}$/i.test(selectedStyle?.fill ?? '') ? selectedStyle!.fill! : '#ffffff';
+  const stroke = /^#[0-9a-f]{6}$/i.test(selectedStyle?.stroke ?? '') ? selectedStyle!.stroke! : '#1f2937';
   return <div className="ribbon ribbon--compact-mode ribbon--format-context">
-    <div className="ribbon-group"><div className="ribbon-row"><label className="ribbon-format-field">Fill <input aria-label="Fill color" type="color" defaultValue="#ffffff" disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('fill', event.target.value)} /></label><label className="ribbon-format-field">Outline <input aria-label="Outline color" type="color" defaultValue="#1f2937" disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('stroke', event.target.value)} /></label><label className="ribbon-format-field">Line Width <input aria-label="Line width" type="number" min="0" step="0.5" defaultValue="1" disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('stroke-width', event.target.value)} /></label><select aria-label="Line dash" className="ribbon-format-field" defaultValue="solid" disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('stroke-dasharray', event.target.value === 'solid' ? 'none' : event.target.value)}><option value="solid">Solid</option><option value="6 4">Dash</option><option value="2 3">Dot</option></select></div><div className="ribbon-group__label">外観</div></div>
+    <div className="ribbon-group"><div className="ribbon-row"><label className="ribbon-format-field">Fill <input aria-label="Fill color" type="color" value={fill} disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('fill', event.target.value)} /></label><label className="ribbon-format-field">Outline <input aria-label="Outline color" type="color" value={stroke} disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('stroke', event.target.value)} /></label><label className="ribbon-format-field">Line Width <input aria-label="Line width" type="number" min="0" step="0.5" value={selectedStyle?.strokeWidth ?? 1} disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('stroke-width', event.target.value)} /></label><select aria-label="Line dash" className="ribbon-format-field" value={selectedStyle?.strokeDasharray ?? 'solid'} disabled={!onApplyStyle} onChange={(event) => onApplyStyle?.('stroke-dasharray', event.target.value === 'solid' ? 'none' : event.target.value)}><option value="solid">Solid</option><option value="6 4">Dash</option><option value="2 3">Dot</option></select></div><div className="ribbon-group__label">外観</div></div>
     <div className="ribbon-group"><div className="ribbon-row"><span className="ribbon-format-field">X / Y / W / H はInspectorで編集</span><span className="ribbon-lock-indicator">🔒 Layer Lock適用</span></div><div className="ribbon-group__label">{context}</div></div>
   </div>;
 }

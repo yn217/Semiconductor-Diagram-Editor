@@ -352,6 +352,18 @@ export function App() {
   }, [editorMode, showSidePanel, panelsHiddenByTab, jsonPanelWidth, sidePanelWidth]);
 
   const flat = diagram?.layout?.flat ?? EMPTY_FLAT;
+  const selectedStyle = useMemo(() => {
+    if (selection.size !== 1) return undefined;
+    const id = [...selection][0]!;
+    const raw = loaded?.resolved.drawing.symbolOverrides?.[id];
+    if (!raw) return undefined;
+    return {
+      fill: typeof raw.fill === 'string' ? raw.fill : undefined,
+      stroke: typeof raw.stroke === 'string' ? raw.stroke : undefined,
+      strokeWidth: typeof raw.strokeWidth === 'number' ? raw.strokeWidth : undefined,
+      strokeDasharray: typeof raw.strokeDasharray === 'string' ? raw.strokeDasharray : undefined,
+    };
+  }, [loaded?.resolved.drawing.symbolOverrides, selection]);
 
   const onSelectionReplace = useCallback((ids: string[]) => setSelection(new Set(ids)), []);
 
@@ -1203,6 +1215,7 @@ export function App() {
                 return { ...drawing, symbolOverrides };
               });
             }}
+            selectedStyle={selectedStyle}
           />
           {projectWorkspace.notice && (
             <p
