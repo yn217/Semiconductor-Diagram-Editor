@@ -61,3 +61,35 @@ test('Connect tool commits a valid output-to-input drop as one Undo step', async
   await page.getByRole('button', { name: '元に戻す' }).click();
   await expect(page.getByRole('button', { name: '元に戻す' })).toBeDisabled();
 });
+
+test('Connect tool rejects a width-mismatched drop without history', async ({ page }) => {
+  await openSampleProject(page);
+  await waitForSymbol(page);
+  await page.getByRole('button', { name: '接続', exact: true }).click();
+
+  const ports = page.locator('rect.port__hit-area');
+  await expect(ports.first()).toBeVisible({ timeout: 5000 });
+  const pair = await ports.evaluateAll((elements) => {
+    const records = elements.map((element) => ({
+      module: element.getAttribute('data-module'),
+      direction: element.getAttribute('data-direction'),
+      width: element.getAttribute('data-width'),
+      rect: element.getBoundingClientRect().toJSON(),
+    }));
+    for (const source of records) {
+      if (source.direction !== 'output') continue;
+      const destination = records.find((candidate) => candidate.module === source.module && candidate.direction === 'input' && candidate.width !== source.width);
+      if (destination) return { source, destination };
+    }
+    return undefined;
+  });
+  expect(pair).toBeDefined();
+
+  await page.mouse.move(pair!.source.rect.x + pair!.source.rect.width / 2, pair!.source.rect.y + pair!.source.rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(pair!.destination.rect.x + pair!.destination.rect.width / 2, pair!.destination.rect.y + pair!.destination.rect.height / 2, { steps: 8 });
+  await page.mouse.up();
+
+  await expect(page.locator('.status')).toContainText('接続不可');
+  expect(await isUndoEnabled(page)).toBe(false);
+});
