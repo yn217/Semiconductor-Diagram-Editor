@@ -197,6 +197,26 @@ describe('配線マイクロベンチ (PR-4/§7.6)', () => {
     expect(fanoutEdge!.paths.length).toBe(3);
   });
 
+  it('mb1: Module Port Escape Channel keeps the boundary lead straight', async () => {
+    const layout = await buildLayout('mb1-mux-dff.project.json');
+    const y = allEdges(layout.root).find((edge) => edge.net.name === 'y')!;
+    const d0 = allEdges(layout.root).find((edge) => edge.net.name === 'd0')!;
+    expect(y.paths).toHaveLength(1);
+    expect(d0.paths).toHaveLength(1);
+
+    const finalY = y.paths[0]!;
+    const finalSegment = finalY[finalY.length - 1]!;
+    const finalBefore = finalY[finalY.length - 2]!;
+    expect(Math.hypot(finalSegment.x - finalBefore.x, finalSegment.y - finalBefore.y)).toBeGreaterThanOrEqual(
+      DEFAULT_ROUTING_POLICY.modulePortLead - 0.5,
+    );
+
+    const inputPath = d0.paths[0]!;
+    expect(Math.hypot(inputPath[1]!.x - inputPath[0]!.x, inputPath[1]!.y - inputPath[0]!.y)).toBeGreaterThanOrEqual(
+      DEFAULT_ROUTING_POLICY.modulePortLead - 0.5,
+    );
+  });
+
   it('mb3: Module境界をまたぐport (u_sub.IN/OUT) を経由してlogic->DFFへ到達する', async () => {
     const layout = await buildLayout('mb3-module-boundary.project.json');
     const flat = flatten(layout.root);

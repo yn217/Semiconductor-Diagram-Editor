@@ -1090,15 +1090,19 @@ function routeBranchV2(
   const path1 = tryOneBendPath(trunkLeadEnd, branchLeadEnd, 'H', 'V');
   if (path1) {
     const fullPath = [trunk.at, trunkLeadEnd, ...path1.slice(1), branch.at];
-    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 1, trunk, branch);
-    candidates.push({ path: fullPath, score, bendCount: 1 });
+    if (!violatesLeadEscape(fullPath, trunk, branch)) {
+      const score = computeRouteScore(fullPath, keepoutList, existingPaths, 1, trunk, branch);
+      candidates.push({ path: fullPath, score, bendCount: 1 });
+    }
   }
 
   const path2 = tryOneBendPath(trunkLeadEnd, branchLeadEnd, 'V', 'H');
   if (path2) {
     const fullPath = [trunk.at, trunkLeadEnd, ...path2.slice(1), branch.at];
-    const score = computeRouteScore(fullPath, keepoutList, existingPaths, 1, trunk, branch);
-    candidates.push({ path: fullPath, score, bendCount: 1 });
+    if (!violatesLeadEscape(fullPath, trunk, branch)) {
+      const score = computeRouteScore(fullPath, keepoutList, existingPaths, 1, trunk, branch);
+      candidates.push({ path: fullPath, score, bendCount: 1 });
+    }
   }
 
   // 候補3: 2折れ (dogleg variants)
@@ -1106,8 +1110,10 @@ function routeBranchV2(
     const bendPath = tryThreeBendPath(trunkLeadEnd, branchLeadEnd, pattern);
     if (bendPath) {
       const fullPath = [trunk.at, trunkLeadEnd, ...bendPath.slice(1), branch.at];
-      const score = computeRouteScore(fullPath, keepoutList, existingPaths, 2, trunk, branch);
-      candidates.push({ path: fullPath, score, bendCount: 2 });
+      if (!violatesLeadEscape(fullPath, trunk, branch)) {
+        const score = computeRouteScore(fullPath, keepoutList, existingPaths, 2, trunk, branch);
+        candidates.push({ path: fullPath, score, bendCount: 2 });
+      }
     }
   }
 
@@ -1179,6 +1185,38 @@ function routeBranchV2(
   // No bend candidates could be constructed: fallback to lead-out only
   // (Practically should not reach here for orthogonal routing)
   return [trunk.at, trunkLeadEnd, branchLeadEnd, branch.at];
+}
+
+/**
+ * Reject a candidate that immediately backtracks inside a port escape channel.
+ * A longer lead is useless if the next candidate segment turns back toward the
+ * port before the first bend; this is the failure mode that made Module output
+ * ports bend only a few pixels from the boundary.
+ */
+function violatesLeadEscape(path: Point[], source: Terminal, destination: Terminal): boolean {
+  if (path.length < 4) return false;
+  const firstLead = path[1]!;
+  const firstAfterLead = path[2]!;
+  const sourceNormal = source.normal;
+  if (sourceNormal) {
+    const dx = firstAfterLead.x - firstLead.x;
+    const dy = firstAfterLead.y - firstLead.y;
+    if (dx * sourceNormal.x + dy * sourceNormal.y < -0.01) return true;
+  }
+
+  const branchLead = path[path.length - 2]!;
+  const beforeBranchLead = path[path.length - 3]!;
+  const destinationNormal = destination.normal;
+  if (destinationNormal) {
+    const finalDx = path[path.length - 1]!.x - branchLead.x;
+    const finalDy = path[path.length - 1]!.y - branchLead.y;
+    const incomingDx = branchLead.x - beforeBranchLead.x;
+    const incomingDy = branchLead.y - beforeBranchLead.y;
+    // Incoming and final lead must not point in opposite directions at the
+    // boundary; otherwise the route enters and immediately exits the corridor.
+    if (incomingDx * finalDx + incomingDy * finalDy < -0.01) return true;
+  }
+  return false;
 }
 
 /**

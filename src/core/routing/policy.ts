@@ -26,6 +26,8 @@ export interface RoutingPolicy {
     clock: number;
     reset: number;
   };
+  /** Minimum straight escape channel for Module boundary ports. */
+  modulePortLead: number;
   symbolClearance: number;
   foreignPortClearance: number;
   parallelSpacing: number;
@@ -35,6 +37,9 @@ export interface RoutingPolicy {
 
 export const DEFAULT_ROUTING_POLICY: RoutingPolicy = {
   minimumLead: { default: 14, clock: 18, reset: 20 },
+  // Keep the final bend away from a Module boundary. This is the default
+  // port pitch (20) and is intentionally independent of symbol lead length.
+  modulePortLead: 20,
   // computeRoutingKeepout() の既定 margin と同じ値。
   symbolClearance: 4,
   foreignPortClearance: 12,

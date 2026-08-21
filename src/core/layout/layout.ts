@@ -904,7 +904,14 @@ function placeModulePorts(s: LayoutSettings, node: LayoutNode, ports: readonly P
         inner,
         visible: visibilityOf(s, port.role) !== 'hidden',
         normal: inwardNormal(side),
-        minimumLead: port.role === 'clock' ? DEFAULT_ROUTING_POLICY.minimumLead.clock : port.role === 'reset' ? DEFAULT_ROUTING_POLICY.minimumLead.reset : DEFAULT_ROUTING_POLICY.minimumLead.default,
+        minimumLead: Math.max(
+          DEFAULT_ROUTING_POLICY.modulePortLead,
+          port.role === 'clock'
+            ? DEFAULT_ROUTING_POLICY.minimumLead.clock
+            : port.role === 'reset'
+              ? DEFAULT_ROUTING_POLICY.minimumLead.reset
+              : DEFAULT_ROUTING_POLICY.minimumLead.default,
+        ),
       });
     });
   }
