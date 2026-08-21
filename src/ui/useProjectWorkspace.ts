@@ -15,7 +15,7 @@ import { useCallback, useState } from 'react';
 
 import { isFileSystemAccessSupported, pickProjectWorkspace } from '../core/io/browserWorkspace';
 import { generateNewV2Project } from '../core/io/createProject';
-import { saveFile } from '../core/io/fileSystem';
+import { openFiles, saveFile } from '../core/io/fileSystem';
 import type { ProjectWorkspace, WorkspaceFile } from '../core/io/workspace';
 import { useDocumentStore } from '../state/documentStore';
 
@@ -49,6 +49,24 @@ export function useProjectWorkspace() {
       setNotice(undefined);
       const ws = await pickProjectWorkspace();
       if (!ws) {
+        if (!isFileSystemAccessSupported()) {
+          const files = await openFiles('.json');
+          if (files.length === 0) {
+            setNotice({ kind: 'info', message: 'ファイル選択がキャンセルされた' });
+            return;
+          }
+          const fileMap = new Map(files.map((file) => [file.name, file.text]));
+          const projectName = files.find((file) => file.name === 'project.json')?.name ?? files[0]!.name;
+          await open(projectName, async (path) => {
+            const normalized = path.replace(/^\.\//, '').split('/').pop() ?? path;
+            const content = fileMap.get(normalized);
+            if (content === undefined) throw new Error(`選択されたファイル群に ${path} がありません`);
+            return content;
+          });
+          onOpened?.();
+          setNotice({ kind: 'info', message: 'File System Access API非対応のため、選択したファイル群をメモリ上で開いた' });
+          return;
+        }
         setNotice({
           kind: 'error',
           message: 'フォルダの選択がキャンセルされたか、この環境は File System Access API に対応していない (Chromium 系ブラウザが必要)',
@@ -64,7 +82,7 @@ export function useProjectWorkspace() {
       await openWorkspace(ws, entry.path);
       setNotice({ kind: 'info', message: `${ws.name} を開いた` });
     },
-    [openWorkspace],
+    [open, openWorkspace],
   );
 
   const save = useCallback(async () => {
