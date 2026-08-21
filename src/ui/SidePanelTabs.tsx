@@ -9,7 +9,7 @@
 
 import { useState } from 'react';
 import type { LayoutNode } from '../core/layout/types';
-import type { UserOverridesJson, Rect, DrawingJson, DrawingLayerJson } from '../core/model/types';
+import type { CircuitJson, UserOverridesJson, Rect, DrawingJson, DrawingLayerJson } from '../core/model/types';
 import type { LoadedProject } from '../core/document/load';
 import type { DiagramResult } from './useDiagramLayout';
 import { HierarchyPanel, type HierarchyPanelProps } from './HierarchyPanel';
@@ -48,6 +48,8 @@ export interface SidePanelTabsProps {
   onHierarchyDragEnd?: HierarchyPanelProps['onHierarchyDragEnd'];
   drawing: Partial<DrawingJson> | undefined;
   editDrawing: (label: string, mutate: (current: DrawingJson) => DrawingJson) => void;
+  circuit: CircuitJson | undefined;
+  editCircuitAt: (label: string, mutate: (current: CircuitJson) => CircuitJson) => void;
 }
 
 export function SidePanelTabs({
@@ -79,6 +81,8 @@ export function SidePanelTabs({
   onHierarchyDragEnd,
   drawing,
   editDrawing,
+  circuit,
+  editCircuitAt,
 }: SidePanelTabsProps) {
   const [activeTab, setActiveTab] = useState<TabId>('hierarchy');
 
@@ -159,6 +163,8 @@ export function SidePanelTabs({
             onJumpToJson={jumpToJson}
             isV2={isV2}
             onResizeSymbol={onResizeSymbol}
+            circuit={circuit}
+            editCircuitAt={editCircuitAt}
           />
         )}
 

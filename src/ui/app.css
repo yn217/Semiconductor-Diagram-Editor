@@ -162,6 +162,45 @@ body {
   padding: 2px 4px;
 }
 
+.inspector__module-ports {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+
+.inspector__module-ports-header,
+.inspector__module-port {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.inspector__module-ports-header {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.inspector__module-port input,
+.inspector__module-port select {
+  min-width: 0;
+  width: 48px;
+  font-size: 11px;
+  padding: 2px;
+}
+
+.inspector__module-port input:first-child {
+  width: 62px;
+}
+
+.inspector__module-port button,
+.inspector__module-ports-header button {
+  padding: 1px 4px;
+  font-size: 11px;
+}
+
 /* --- 階層ツリー --- */
 
 .tree__node {

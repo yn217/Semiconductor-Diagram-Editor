@@ -9,11 +9,12 @@
 
 import { useMemo } from 'react';
 import type { LayoutNode } from '../core/layout/types';
-import type { ModulePresentationMode, Rect, UserOverridesJson } from '../core/model/types';
+import type { CircuitJson, Direction, ModulePresentationMode, PortJson, Rect, Side, UserOverridesJson } from '../core/model/types';
 import { sizeConstraint, upsertConstraint } from '../interaction/symbolEdits';
 import { isResizableSymbolType } from '../core/symbols/capability';
 import { FILL_CATEGORY } from '../core/style/compile';
 import { useDocumentStore } from '../state/documentStore';
+import { addModulePortMutator, defaultModulePort, modulePortReferences, removeModulePortMutator, reorderModulePortMutator, updateModulePortMutator } from '../interaction/modulePortEdits';
 
 export interface InspectorProps {
   selection: ReadonlySet<string>;
@@ -31,6 +32,8 @@ export interface InspectorProps {
   isV2: boolean;
   /** v2: Canvas drag/resize と共通の resize 経路 (App.tsx の onResizeSymbol)。 */
   onResizeSymbol: (id: string, rect: Rect) => void;
+  circuit: CircuitJson | undefined;
+  editCircuitAt: (label: string, mutate: (current: CircuitJson) => CircuitJson) => void;
 }
 
 const PRESENTATION_MODES: ModulePresentationMode[] = [
@@ -50,6 +53,8 @@ export function Inspector({
   onJumpToJson,
   isV2,
   onResizeSymbol,
+  circuit,
+  editCircuitAt,
 }: InspectorProps) {
   const selectedNodes = useMemo(
     () => flat.filter((n) => selection.has(n.id)),
@@ -73,6 +78,8 @@ export function Inspector({
           presentationOverrides={presentationOverrides}
           onPresentationChange={onPresentationChange}
           onJumpToJson={onJumpToJson}
+          circuit={circuit}
+          editCircuitAt={editCircuitAt}
         />
       ) : (
         <SymbolTab
@@ -101,11 +108,15 @@ function ModuleTab({
   presentationOverrides,
   onPresentationChange,
   onJumpToJson,
+  circuit,
+  editCircuitAt,
 }: {
   node: LayoutNode;
   presentationOverrides: Record<string, string>;
   onPresentationChange: (symbolId: string, mode: ModulePresentationMode) => void;
   onJumpToJson: (node: LayoutNode) => void;
+  circuit: CircuitJson | undefined;
+  editCircuitAt: InspectorProps['editCircuitAt'];
 }) {
   const mode = (presentationOverrides[node.id] as ModulePresentationMode | undefined) ?? 'expanded';
   return (
@@ -126,12 +137,55 @@ function ModuleTab({
           ))}
         </select>
       </Field>
-      <Field label="Port">{`${node.ports.size} 個`}</Field>
+      <ModulePortEditor moduleName={node.moduleName ?? node.instanceName} circuit={circuit} editCircuitAt={editCircuitAt} />
       <button type="button" onClick={() => onJumpToJson(node)}>
         JSONへ
       </button>
     </div>
   );
+}
+
+function ModulePortEditor({ moduleName, circuit, editCircuitAt }: { moduleName: string; circuit: CircuitJson | undefined; editCircuitAt: InspectorProps['editCircuitAt'] }) {
+  const definition = circuit?.moduleDefinitions.find((item) => item.moduleName === moduleName);
+  if (!definition) return <Field label="Port">定義なし</Field>;
+  const add = (direction: Direction) => {
+    let index = 1;
+    while (definition.ports.some((port) => port.name === `${direction === 'input' ? 'IN' : direction === 'output' ? 'OUT' : 'IO'}${index}`)) index++;
+    const port = defaultModulePort(direction, `${direction === 'input' ? 'IN' : direction === 'output' ? 'OUT' : 'IO'}${index}`);
+    editCircuitAt(`Port追加: ${moduleName}.${port.name}`, addModulePortMutator(moduleName, port));
+  };
+  const update = (port: PortJson, patch: Partial<PortJson>) => editCircuitAt(`Port編集: ${moduleName}.${port.name}`, updateModulePortMutator(moduleName, port.name, patch));
+  const remove = (port: PortJson) => {
+    const refs = circuit ? modulePortReferences(circuit, moduleName, port.name) : [];
+    if (refs.length > 0) return;
+    editCircuitAt(`Port削除: ${moduleName}.${port.name}`, removeModulePortMutator(moduleName, port.name));
+  };
+  return <div className="inspector__module-ports">
+    <div className="inspector__module-ports-header"><span>Ports ({definition.ports.length})</span><span>
+      <button type="button" onClick={() => add('input')}>+ In</button>
+      <button type="button" onClick={() => add('output')}>+ Out</button>
+      <button type="button" onClick={() => add('inout')}>+ IO</button>
+    </span></div>
+    {definition.ports.map((port) => {
+      const connected = (circuit ? modulePortReferences(circuit, moduleName, port.name) : []).length > 0;
+      return <div className="inspector__module-port" key={port.name}>
+        <input aria-label={`${port.name} name`} defaultValue={port.name} disabled={connected} onBlur={(event) => {
+          const name = event.target.value.trim();
+          if (name && name !== port.name && !definition.ports.some((candidate) => candidate.name === name)) update(port, { name });
+        }} />
+        <select aria-label={`${port.name} direction`} value={port.direction} onChange={(event) => update(port, { direction: event.target.value as Direction })}>
+          <option value="input">In</option><option value="output">Out</option><option value="inout">IO</option>
+        </select>
+        <input aria-label={`${port.name} width`} type="number" min="1" value={typeof port.width === 'number' ? port.width : 1} onChange={(event) => update(port, { width: Math.max(1, Number(event.target.value) || 1) })} />
+        <select aria-label={`${port.name} side`} value={port.side ?? (port.direction === 'output' ? 'right' : 'left')} onChange={(event) => update(port, { side: event.target.value as Side })}>
+          <option value="left">L</option><option value="right">R</option><option value="top">T</option><option value="bottom">B</option>
+        </select>
+        <button type="button" title="上へ" onClick={() => editCircuitAt(`Port順序変更: ${moduleName}.${port.name}`, reorderModulePortMutator(moduleName, port.name, 'up'))}>↑</button>
+        <button type="button" title="下へ" onClick={() => editCircuitAt(`Port順序変更: ${moduleName}.${port.name}`, reorderModulePortMutator(moduleName, port.name, 'down'))}>↓</button>
+        <button type="button" title={connected ? '接続中のPortは削除できません' : '削除'} disabled={connected} onClick={() => remove(port)}>×</button>
+      </div>;
+    })}
+  </div>;
 }
 
 function SymbolTab({

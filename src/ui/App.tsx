@@ -1392,6 +1392,8 @@ export function App() {
               onHierarchyDragEnd={finishHierarchyDrag}
               drawing={layers.drawingDefaults}
               editDrawing={editDrawing}
+              circuit={layers.circuit as CircuitJson | undefined}
+              editCircuitAt={(label, mutate) => { void editCircuitAt(label, mutate); }}
             />
             )}
           </div>
