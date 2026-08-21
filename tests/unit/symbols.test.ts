@@ -613,6 +613,15 @@ describe('Logic Cloud (仕様書 §6.9)', () => {
   });
 });
 
+describe('Constant / literal source (仕様書 §6.7)', () => {
+  it('numeric value, radix, width and driver port are semantic', () => {
+    const instance = instantiate({ type: 'constant', variant: 'default', properties: { value: 3, width: 2, radix: 'hex' } }, style)!;
+    expect(instance.ports).toMatchObject([{ name: 'Y', direction: 'output', side: 'right', width: 2 }]);
+    expect(toSvgString(instance.node)).toContain("2'h3");
+    expect(createPortProvider(style).portsOf({ id: 'k0', type: 'constant', variant: 'default', instanceName: 'k0', properties: { value: 3, width: 2 } })).toMatchObject([{ name: 'Y', direction: 'output', width: 2 }]);
+  });
+});
+
 // ---------------------------------------------------------------- 構造系
 
 describe('構造系シンボル', () => {

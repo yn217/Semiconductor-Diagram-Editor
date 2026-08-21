@@ -29,6 +29,7 @@ export const INSERT_PALETTE: InsertPaletteGroup[] = [
       { type: 'io', variant: 'output', shortName: 'out', label: 'Port Out', properties: {} },
       { type: 'io', variant: 'inout', shortName: 'io', label: 'Port InOut', properties: {} },
       { type: 'junction', shortName: 'jct', label: 'Junction', properties: {} },
+      { type: 'constant', variant: 'default', shortName: 'const', label: 'Constant', properties: { value: 0, width: 1, radix: 'dec' } },
     ],
   },
   {

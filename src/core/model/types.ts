@@ -76,6 +76,7 @@ export type SymbolType =
   | 'region'
   | 'bus'
   | 'legend'
+  | 'constant'
   | 'symbol-array'
   | 'generated-circuit'
   | 'arithmetic'

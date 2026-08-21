@@ -111,6 +111,42 @@ function junctionDef(): SymbolDef {
   };
 }
 
+// ---------------------------------------------------------------- Constant / literal source
+
+function constantDef(): SymbolDef {
+  const widthOf = (props: SymbolProps): number | string => {
+    const value = props['width'];
+    return typeof value === 'number' || typeof value === 'string' ? value : 1;
+  };
+  const textOf = (props: SymbolProps): string => {
+    const value = props['value'] ?? 0;
+    const radix = String(props['radix'] ?? 'dec').toLowerCase();
+    const width = props['width'];
+    if (typeof value === 'string' && value.trim() !== '') return value;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return String(value);
+    if (radix === 'bin' || radix === 'binary') return `${width ?? ''}'b${Math.max(0, numeric).toString(2)}`;
+    if (radix === 'hex') return `${width ?? ''}'h${Math.max(0, numeric).toString(16).toUpperCase()}`;
+    return `${numeric}d`;
+  };
+  return {
+    type: 'constant',
+    variant: 'default',
+    title: 'Constant / Literal',
+    specRef: '§6.7',
+    measure: () => ({ w: 62, h: 34 }),
+    ports: (props) => [{ name: 'Y', direction: 'output', side: 'right', at: { x: 62, y: 17 }, width: widthOf(props) }],
+    render: (props, style, ctx) => {
+      const { w, h } = ctx.size;
+      return g(undefined, [
+        rect(0, 0, w - 8, h, { fill: style.fills.default, stroke: style.stroke, 'stroke-width': style.strokeWidth, rx: 2, 'vector-effect': 'non-scaling-stroke' }),
+        text((w - 8) / 2, h / 2, textOf(props), { size: fitFontSize(textOf(props), (w - 8) * 0.82, style.internalLabel.min, style.internalLabel.max), family: style.fontFamily, fill: style.stroke, anchor: 'middle' }),
+        path(`M${r2(w - 8)} ${r2(h / 2)} H${r2(w)}`, { stroke: style.stroke, 'stroke-width': style.strokeWidth, fill: 'none', 'vector-effect': 'non-scaling-stroke' }),
+      ]);
+    },
+  };
+}
+
 // ---------------------------------------------------------------- Module (collapsed)
 
 /**
@@ -403,6 +439,7 @@ export const STRUCTURAL_DEFS: SymbolDef[] = [
     return spec.direction === 'input' ? [def(spec.variant), def('default')] : [def(spec.variant)];
   }),
   junctionDef(),
+  constantDef(),
   moduleDef(),
   regionDef(),
   busDef(),
