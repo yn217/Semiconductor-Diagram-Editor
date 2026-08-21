@@ -112,6 +112,64 @@ test('GUI improvements: Ctrl multi-select, alignment, one-step Undo', async ({ p
   await expect(page.locator('.status')).toContainText('元に戻す: 整列');
 });
 
+test('GUI improvements: port drag/drop shows preview, creates one net, and undoes', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('既存サンプルを開く').click();
+  await page.getByRole('button', { name: /標準サンプル/ }).click();
+  await page.locator('svg.canvas').waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: '接続' }).click();
+
+  const points = await page.evaluate(() => {
+    const debug = window.__CAD_DEBUG__ as any;
+    const scene = debug?.getScene?.() as any;
+    const layout = debug?.getLayout?.() as any;
+    const svg = document.querySelector('svg.canvas') as SVGSVGElement;
+    let source: any;
+    let target: any;
+    const nodes = (layout?.flat ?? []).filter((node: any) => node.kind === 'symbol');
+    for (const sourceNode of nodes) {
+      for (const sourcePort of sourceNode.ports?.values?.() ?? []) {
+        if (sourcePort.port.direction !== 'output') continue;
+        for (const targetNode of nodes) {
+          if (targetNode.id === sourceNode.id || targetNode.moduleName !== sourceNode.moduleName) continue;
+          for (const targetPort of targetNode.ports?.values?.() ?? []) {
+            if (targetPort.port.direction !== 'input' || targetPort.port.width !== sourcePort.port.width || targetPort.port.name === 'I0') continue;
+            const sourceGeometry = debug.getPortGeometry(sourceNode.id, sourcePort.port.name);
+            const targetGeometry = debug.getPortGeometry(targetNode.id, targetPort.port.name);
+            if (sourceGeometry?.at && targetGeometry?.at) { source = sourceGeometry; target = targetGeometry; break; }
+          }
+          if (source && target) break;
+        }
+        if (source && target) break;
+      }
+      if (source && target) break;
+    }
+    if (!source || !target) throw new Error('標準サンプルにoutput/input portがありません');
+    const toClient = (port: any) => {
+      const p = svg.createSVGPoint();
+      p.x = port.at.x; p.y = port.at.y;
+      const screen = p.matrixTransform(svg.getScreenCTM()!);
+      return { x: screen.x, y: screen.y };
+    };
+    return { source: toClient(source), target: toClient(target) };
+  });
+
+  const before = await page.evaluate(() => JSON.stringify(window.__CAD_DEBUG__?.getScene?.()?.nets ?? []));
+  await expect.poll(() => page.evaluate((point) => document.elementFromPoint(point.x, point.y)?.classList.contains('port__hit-area'), points.target)).toBe(true);
+  await page.mouse.move(points.source.x, points.source.y);
+  await page.mouse.down();
+  await page.mouse.move((points.source.x + points.target.x) / 2, (points.source.y + points.target.y) / 2, { steps: 4 });
+  await expect(page.locator('.connection-preview')).toBeVisible();
+  await page.mouse.move(points.target.x, points.target.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('.connection-preview')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '元に戻す' })).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => JSON.stringify(window.__CAD_DEBUG__?.getScene?.()?.nets ?? []))).not.toBe(before);
+
+  await page.getByRole('button', { name: '元に戻す' }).click();
+  await expect.poll(() => page.evaluate(() => JSON.stringify(window.__CAD_DEBUG__?.getScene?.()?.nets ?? []))).toBe(before);
+});
+
 test('GUI improvements: Arrange preserves zoom and pan viewport', async ({ page }) => {
   await page.goto('/');
   await page.getByText('既存サンプルを開く').click();
