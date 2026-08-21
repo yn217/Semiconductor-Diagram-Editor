@@ -189,6 +189,8 @@ export interface CanvasInteraction {
   dragPreview: DragPreview | undefined;
   /** Canvas上のExpanded Module FrameへのDrop feedback。 */
   hierarchyDropPreview: HierarchyDropFeedback | undefined;
+  /** Junctionドラッグ中の一時位置。pointerupまでDocumentは変更しない。 */
+  junctionPreview: { junctionId: string; at: Point } | undefined;
   /** 選択中かつ単一選択のときだけ非 undefined。8 Handle の位置。 */
   resizeHandles: { id: HandleId; rect: Rect }[] | undefined;
   /** ツールバー表示用の倍率 (%)。Canvas 要素がまだ measure されていなければ undefined。 */
@@ -321,6 +323,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
   const [snapGuides, setSnapGuides] = useState<SnapGuides | undefined>(undefined);
   const [dragPreview, setDragPreview] = useState<DragPreview | undefined>(undefined);
   const [hierarchyDropPreview, setHierarchyDropPreview] = useState<HierarchyDropFeedback | undefined>(undefined);
+  const [junctionPreview, setJunctionPreview] = useState<{ junctionId: string; at: Point } | undefined>(undefined);
 
   /** ドラッグ中の状態。再描画を誘発したくないので ref に置く (state ではなく)。 */
   const drag = useRef<DragState | undefined>(undefined);
@@ -475,6 +478,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     setSnapGuides(undefined);
     setDragPreview(undefined);
     setHierarchyDropPreview(undefined);
+    setJunctionPreview(undefined);
     onHierarchyDragFeedback?.(undefined, []);
     if (d) {
       try {
@@ -978,6 +982,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         const bounds = elementRef.current?.getBoundingClientRect();
         const currentAt = bounds ? clientToModel(viewport, bounds, e.clientX, e.clientY) : d.currentAt;
         drag.current = { ...d, movedEnough: d.movedEnough || movedEnough, currentAt };
+        if (currentAt) setJunctionPreview({ junctionId: d.junctionId, at: currentAt });
       }
       if (d.kind === 'guideMove') {
         const bounds = elementRef.current?.getBoundingClientRect();
@@ -1086,6 +1091,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
         if (d.movedEnough) suppressClick.current = true;
         setSnapGuides(undefined);
       } else if (d.kind === 'junctionMove') {
+        setJunctionPreview(undefined);
         if (d.movedEnough) {
           suppressClick.current = true;
           if (d.currentAt) onMoveJunction?.(d.moduleName, d.netName, d.junctionId, d.currentAt);
@@ -1210,6 +1216,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     dragPreview,
     areaZoomMode,
     hierarchyDropPreview,
+    junctionPreview,
     resizeHandles,
     zoomPercent,
   };

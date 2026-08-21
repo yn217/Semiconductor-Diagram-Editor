@@ -1860,3 +1860,10 @@ body {
     font-size: 9px;
   }
 }
+.canvas__junction-preview {
+  fill: #f59e0b;
+  stroke: #92400e;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.9;
+}

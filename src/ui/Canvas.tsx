@@ -46,6 +46,7 @@ export function Canvas({
     areaZoomMode,
     resizeHandles,
     hierarchyDropPreview,
+    junctionPreview,
   } = interaction;
 
   return (
@@ -84,6 +85,7 @@ export function Canvas({
       {areaPreview && <AreaPreview rect={areaPreview} mode={areaZoomMode} />}
       {marqueePreview && <MarqueePreview rect={marqueePreview} mode={marqueeSelectionMode} />}
       {hierarchyDropPreview?.rect && <HierarchyDropPreview feedback={hierarchyDropPreview} />}
+      {junctionPreview && <circle className="canvas__junction-preview" cx={junctionPreview.at.x} cy={junctionPreview.at.y} r={5} pointerEvents="none" />}
 
       {children}
     </svg>
