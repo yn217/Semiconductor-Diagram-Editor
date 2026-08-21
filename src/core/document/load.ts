@@ -10,12 +10,12 @@ import { parseTolerant, type ParseRepair } from '../schema/tolerantParse';
 import { validate, type SchemaName } from '../schema/validate';
 import { buildSemanticModel, type SemanticModel, type SymbolPortProvider } from '../model/semantic';
 import { expandGenerated } from '../model/generate';
-import type { CircuitJson, DrawingJson, ModuleDefinitionJson, ProjectJson, UserOverridesJson } from '../model/types';
+import type { CircuitJson, DrawingJson, DrawingPortPlacementJson, ModuleDefinitionJson, ProjectJson, UserOverridesJson } from '../model/types';
 import { mergeLayers } from '../merge/merge';
 import { parseStylesheet } from '../style/parser';
 import { compileConstraints, compileToDrawingJson, type StyleSource } from '../style/compile';
 import type { CascadeIssue } from '../style/cascade';
-import { compileLayoutConstraints, layoutModulePresentation, layoutNetWaypoints, type LayoutJson } from '../layout/layoutDocument';
+import { compileLayoutConstraints, layoutModulePresentation, layoutNetWaypoints, layoutPortPlacements, type LayoutJson } from '../layout/layoutDocument';
 import { resolveDocument, type DocumentLayer, type ResolvedDocument } from './resolve';
 
 /** パスを受け取りテキストを返す。相対パスは project.json からの相対で渡される。 */
@@ -160,6 +160,7 @@ async function loadProjectV2(
   let netOverrides: Record<string, { x: number; y: number }[]> | undefined;
   let viewSettings: DrawingJson['view'];
   let guides: DrawingJson['guides'];
+  let portPlacements: DrawingPortPlacementJson[] | undefined;
 
   if (project.layout) {
     const layout = await readJson<LayoutJson>(join(base, project.layout), 'layout', read, issues);
@@ -171,6 +172,14 @@ async function loadProjectV2(
       if (waypoints.size > 0) netOverrides = Object.fromEntries(waypoints);
       viewSettings = layout.view as DrawingJson['view'];
       guides = layout.guides;
+      const placements = layoutPortPlacements(layout);
+      if (Object.keys(placements).length > 0) {
+        portPlacements = Object.entries(placements).map(([portRef, anchor]) => ({
+          id: `layout-port-placement-${portRef.replace(/[^A-Za-z0-9_-]/g, '-')}`,
+          portRef,
+          anchor,
+        }));
+      }
     }
   }
 
@@ -189,6 +198,7 @@ async function loadProjectV2(
     ...(netOverrides ? { layoutNetOverrides: netOverrides } : {}),
     ...(viewSettings ? { view: viewSettings } : {}),
     ...(guides ? { guides } : {}),
+    ...(portPlacements ? { portPlacements } : {}),
   };
 
   const userOverrides: UserOverridesJson[] = [];

@@ -1115,9 +1115,11 @@ export function App() {
         })()
       : rawAnchor;
     if (Math.hypot(anchor.x - pending.start.x, anchor.y - pending.start.y) < 1) return;
-    editDrawing(`Module Port移動: ${pending.endpoint}`, (drawing) => {
+    const portRef = `${pending.moduleName}.${pending.endpoint.slice('$self.'.length)}`;
+    if (isV2) {
+      void updateLayoutAt(`Module Port移動: ${pending.endpoint}`, [{ op: 'set-port-placement', portRef, x: anchor.x, y: anchor.y }]);
+    } else editDrawing(`Module Port移動: ${pending.endpoint}`, (drawing) => {
       const placements = [...(drawing.portPlacements ?? [])];
-      const portRef = `${pending.moduleName}.${pending.endpoint.slice('$self.'.length)}`;
       const index = placements.findIndex((placement) => placement.portRef === portRef);
       const placement = { id: `port-placement-${pending.moduleName}-${pending.endpoint.slice('$self.'.length)}`, portRef, anchor };
       if (index >= 0) placements[index] = { ...placements[index]!, anchor };
@@ -1125,7 +1127,7 @@ export function App() {
       return { ...drawing, portPlacements: placements };
     });
     setHierarchyNotice(`Port移動完了: ${port.endpoint}`);
-  }, [diagram?.layout, diagram?.settings.routingGrid, editDrawing, viewPrefs.snapToGrid]);
+  }, [diagram?.layout, diagram?.settings.routingGrid, editDrawing, isV2, updateLayoutAt, viewPrefs.snapToGrid]);
 
   const onRotateSymbol = useCallback((id: string, delta: 90 | -90) => {
     editDrawing('シンボル回転', (drawing) => {

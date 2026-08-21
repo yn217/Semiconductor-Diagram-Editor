@@ -4,11 +4,18 @@ import {
   layoutJunctionPositions,
   layoutModulePresentation,
   layoutNetWaypoints,
+  layoutPortPlacements,
   type LayoutJson,
 } from '../../src/core/layout/layoutDocument';
 import { applyLayoutNetWaypoints } from '../../src/core/layout/constraints';
 
 describe('layoutDocument: layout.json → ConstraintJson[]', () => {
+  it('layout.jsonのModule Port placementをDrawing anchorへ変換する', () => {
+    expect(layoutPortPlacements({ portPlacements: { 'child.IN': { x: 32, y: 64 } } })).toEqual({
+      'child.IN': { x: 32, y: 64 },
+    });
+  });
+
   const layout: LayoutJson = {
     format: 'semiconductor-layout',
     version: '2.0',

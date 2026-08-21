@@ -266,6 +266,13 @@ describe('updateStyle', () => {
 });
 
 describe('updateLayout', () => {
+  it('set-port-placement でModule境界Portの座標をlayout.jsonへ保存する', () => {
+    const out = updateLayout({ portPlacements: { 'child.IN': { x: 10, y: 20 } } }, [
+      { op: 'set-port-placement', portRef: 'child.IN', x: 120, y: 240 },
+    ]);
+    expect(out.portPlacements).toEqual({ 'child.IN': { x: 120, y: 240 } });
+  });
+
   it('move で新規 Entity の position を設定する', () => {
     const out = updateLayout({ symbols: {} }, [{ op: 'move', entityId: 'ff-001', x: 10, y: 20 }]);
     expect((out.symbols as Record<string, unknown>)['ff-001']).toEqual({ position: { x: 10, y: 20 } });

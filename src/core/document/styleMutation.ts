@@ -105,7 +105,8 @@ function parseSelectorOnly(selectorText: string): CompiledSelector | undefined {
 export type LayoutMutationOp =
   | { op: 'move'; entityId: string; x: number; y: number }
   | { op: 'resize'; entityId: string; width: number; height: number }
-  | { op: 'set-net-waypoints'; netName: string; waypoints: readonly { x: number; y: number }[] };
+  | { op: 'set-net-waypoints'; netName: string; waypoints: readonly { x: number; y: number }[] }
+  | { op: 'set-port-placement'; portRef: string; x: number; y: number };
 
 /**
  * `layout.json` (v2) の `symbols[id].position/size` / `nets[name].waypoints` を更新する。
@@ -124,7 +125,11 @@ export function updateLayout(base: Record<string, unknown>, ops: readonly Layout
   const nets: Record<string, unknown> = {
     ...(isPlainObject(out['nets']) ? (out['nets'] as Record<string, unknown>) : {}),
   };
+  const portPlacements: Record<string, unknown> = {
+    ...(isPlainObject(out['portPlacements']) ? (out['portPlacements'] as Record<string, unknown>) : {}),
+  };
   let netsChanged = false;
+  let portPlacementsChanged = false;
 
   for (const op of ops) {
     if (op.op === 'set-net-waypoints') {
@@ -134,6 +139,11 @@ export function updateLayout(base: Record<string, unknown>, ops: readonly Layout
       netsChanged = true;
       continue;
     }
+    if (op.op === 'set-port-placement') {
+      portPlacements[op.portRef] = { x: op.x, y: op.y };
+      portPlacementsChanged = true;
+      continue;
+    }
     const existing = isPlainObject(symbols[op.entityId]) ? { ...(symbols[op.entityId] as Record<string, unknown>) } : {};
     if (op.op === 'move') existing.position = { x: op.x, y: op.y };
     else existing.size = { width: op.width, height: op.height };
@@ -141,6 +151,7 @@ export function updateLayout(base: Record<string, unknown>, ops: readonly Layout
   }
   out['symbols'] = symbols;
   if (netsChanged) out['nets'] = nets;
+  if (portPlacementsChanged) out['portPlacements'] = portPlacements;
   return out;
 }
 

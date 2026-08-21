@@ -51,10 +51,22 @@ export interface LayoutJson {
   symbols?: Record<string, LayoutSymbolEntry>;
   junctions?: Record<string, LayoutJunctionEntry>;
   nets?: Record<string, LayoutNetEntry>;
+  /** Module boundary Port anchors, keyed by `moduleName.portName`. */
+  portPlacements?: Record<string, LayoutMeasure2D>;
   extensions?: Record<string, unknown>;
   /** GUI表示補助。回路論理とは分離してlayout.jsonへ保存する。 */
   view?: Record<string, unknown>;
   guides?: GuideJson[];
+}
+
+export function layoutPortPlacements(layout: LayoutJson): Record<string, { x: number; y: number }> {
+  const out: Record<string, { x: number; y: number }> = {};
+  for (const [portRef, position] of Object.entries(layout.portPlacements ?? {})) {
+    if (Number.isFinite(position.x) && Number.isFinite(position.y)) {
+      out[portRef] = { x: position.x, y: position.y };
+    }
+  }
+  return out;
 }
 
 /** layout.json 由来の制約が使う priority。@constraint (通常 0 前後) より必ず強くする。 */
