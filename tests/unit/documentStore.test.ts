@@ -179,6 +179,26 @@ describe('layout-only history (Reroute)', () => {
     expect(store().layoutSnapshot).toBe(after);
     expect(JSON.stringify(store().layers.circuit)).toBe(circuitBefore);
   });
+
+  it('Reroute後の通常編集でもUndo/Redoが同じlayout snapshotを維持する', () => {
+    const before = { root: {}, flat: [], size: { w: 100, h: 100 } } as unknown as DiagramLayout;
+    const rerouted = { root: {}, flat: [], size: { w: 140, h: 100 } } as unknown as DiagramLayout;
+
+    store().recordLayoutHistory('配線再計算', before, rerouted);
+    store().edit('表示設定', (overrides) => ({
+      ...overrides,
+      drawing: { junctions: { show: false } },
+    }));
+
+    expect(store().layoutSnapshot).toBe(rerouted);
+    store().undo();
+    expect(store().layoutSnapshot).toBe(rerouted);
+    expect(store().loaded!.resolved.drawing.junctions?.show).toBe(true);
+
+    store().redo();
+    expect(store().layoutSnapshot).toBe(rerouted);
+    expect(store().loaded!.resolved.drawing.junctions?.show).toBe(false);
+  });
 });
 
 describe('GUI 一時状態', () => {

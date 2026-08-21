@@ -181,6 +181,9 @@ export function useDiagramLayout(
     const restore = restoreLayoutRef?.current;
     if (restore && base?.layout) {
       setRefined({ ...base, layout: restore });
+      // Undo後の初回再計算だけに適用する one-shot snapshot。ここで消費しないと、
+      // 後続の style/connect/別symbol edit の表示まで古い layout が覆ってしまう。
+      if (restoreLayoutRef) restoreLayoutRef.current = undefined;
     }
   }, [loaded, key, base?.layout, positionalEditRef, restoreLayoutRef, base]);
 

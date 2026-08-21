@@ -97,7 +97,10 @@ export function undo(history: History): UndoResult | undefined {
     history: { past: history.past.slice(0, -1), future: [entry, ...history.future] },
     layers: entry.before,
     label: entry.label,
-    layout: entry.layoutBefore,
+    // 通常の編集 entry も before.layout に直前の派生 layout を保持する。
+    // layout-only entry だけを特別扱いすると、Reroute -> Style/Move -> Undo
+    // の混在履歴で rerouted snapshot が失われる。
+    layout: entry.layoutBefore ?? entry.before.layout,
   };
 }
 
@@ -109,7 +112,7 @@ export function redo(history: History): UndoResult | undefined {
     history: { past: [...history.past, entry], future: history.future.slice(1) },
     layers: entry.after,
     label: entry.label,
-    layout: entry.layoutAfter,
+    layout: entry.layoutAfter ?? entry.after.layout,
   };
 }
 
