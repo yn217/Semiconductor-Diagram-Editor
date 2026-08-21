@@ -54,6 +54,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp}
         ownerModuleName={layout.root.moduleName ?? ''}
       />
+      <AssetViews assets={settings.assets} />
       <AnnotationViews annotations={settings.annotations} onDoubleClick={onAnnotationDoubleClick} onPointerDown={onAnnotationPointerDown} onPointerMove={onAnnotationPointerMove} onPointerUp={onAnnotationPointerUp} />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
     </g>
@@ -232,6 +233,15 @@ function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, o
       onPointerUp={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); const port = { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }; onPortPointerUp?.(port, event.pointerId); if (endpoint.startsWith('$self.')) onModulePortPointerUp?.(port, event.pointerId, svgPointerPoint(event)); }}
       onClick={(event) => event.stopPropagation()} />;
   })}</g>;
+}
+
+function AssetViews({ assets }: { assets: LayoutSettings['assets'] }) {
+  return <g className="drawing-assets" pointerEvents="none">
+    {assets.filter((asset) => asset.visible !== false).map((asset) => {
+      const { x, y, width, height } = asset.geometry;
+      return <image key={asset.id} className="drawing-asset" x={x} y={y} width={width} height={height} href={asset.source} opacity={asset.opacity ?? 1} preserveAspectRatio={asset.preserveAspectRatio === false ? 'none' : 'xMidYMid meet'} aria-label={asset.alt ?? asset.id} />;
+    })}
+  </g>;
 }
 
 function AnnotationViews({ annotations, onDoubleClick, onPointerDown, onPointerMove, onPointerUp }: { annotations: LayoutSettings['annotations']; onDoubleClick?: (annotationId: string) => void; onPointerDown?: DiagramViewProps['onAnnotationPointerDown']; onPointerMove?: DiagramViewProps['onAnnotationPointerMove']; onPointerUp?: DiagramViewProps['onAnnotationPointerUp'] }) {

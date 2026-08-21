@@ -44,6 +44,7 @@ export function exportSvg(
   children.push(styleNode());
   children.push(rect(-margin, -margin, fullW, fullH, { fill: settings.background }));
   children.push(renderNode(layout.root, settings));
+  children.push(...settings.assets.filter((asset) => asset.visible !== false).map((asset) => imageNode(asset)));
   children.push(...settings.annotations.filter((annotation) => annotation.visible !== false).map(renderAnnotation));
 
   const root = node(
@@ -233,6 +234,11 @@ function edge(e: LayoutEdge, settings: LayoutSettings): SvgNode {
   });
 
   return g({ class: `edge edge--${e.net.role ?? 'data'}` }, children);
+}
+
+function imageNode(asset: LayoutSettings['assets'][number]): SvgNode {
+  const { x, y, width, height } = asset.geometry;
+  return { tag: 'image', attrs: { x: r2(x), y: r2(y), width: r2(width), height: r2(height), href: asset.source, opacity: asset.opacity ?? 1, preserveAspectRatio: asset.preserveAspectRatio === false ? 'none' : 'xMidYMid meet', ...(asset.alt ? { 'aria-label': asset.alt } : {}) } };
 }
 
 function renderAnnotation(annotation: LayoutSettings['annotations'][number]): SvgNode {

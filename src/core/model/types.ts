@@ -325,6 +325,8 @@ export interface DrawingJson {
   netRoutes?: DrawingNetRouteJson[];
   /** Free presentation text/callouts. These are not electrical net labels. */
   labels?: DrawingAnnotationJson[];
+  /** Embedded/local presentation assets. Assets never create circuit connectivity. */
+  assets?: DrawingAssetJson[];
   /** Net/signal labels are presentation-only and never affect connectivity. */
   netLabels?: DrawingNetLabelJson[];
   module?: {
@@ -442,6 +444,14 @@ export interface DrawingAnnotationJson extends DrawingGeometryJson {
   border?: string;
   borderWidth?: number;
   callout?: { x: number; y: number };
+}
+
+export interface DrawingAssetJson extends DrawingGeometryJson {
+  source: string;
+  mimeType?: string;
+  preserveAspectRatio?: boolean;
+  opacity?: number;
+  alt?: string;
 }
 
 export interface DrawingPortPlacementJson {

@@ -418,6 +418,35 @@ export function App() {
     }));
   }, [editDrawing, layers.drawingDefaults]);
 
+  const onInsertAsset = useCallback(() => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/svg+xml,image/png,image/jpeg,image/webp';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const source = typeof reader.result === 'string' ? reader.result : undefined;
+        if (!source) return;
+        editDrawing('画像/SVG挿入', (drawing) => ({
+          ...drawing,
+          assets: [...(drawing.assets ?? []), {
+            id: `asset_${Date.now()}`,
+            layerId: drawing.activeLayerId ?? 'default',
+            source,
+            mimeType: file.type,
+            alt: file.name,
+            geometry: { x: 120, y: 120, width: 160, height: 120 },
+            preserveAspectRatio: true,
+          }],
+        }));
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }, [editDrawing]);
+
   const onCopy = useCallback(() => {
     const placements = loaded?.resolved.drawing.symbolPlacements ?? [];
     const symbols = (loaded?.resolved.circuit.moduleDefinitions ?? []).flatMap((module) => module.symbols.filter((symbol) => selection.has(symbol.id)));
@@ -1489,6 +1518,7 @@ export function App() {
             onReroute={diagram?.runReroute}
             onInsertSymbol={onInsertSymbol}
             onInsertAnnotation={onInsertAnnotation}
+            onInsertAsset={onInsertAsset}
             onApplyStyle={(property, value) => {
               const selectedNode = flat.find((node) => selection.has(node.id));
               if (!selectedNode) return;
