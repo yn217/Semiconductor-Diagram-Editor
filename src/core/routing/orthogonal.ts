@@ -180,8 +180,9 @@ function routeNet(
 
   // Router v2 対応: keep-out リストを一度だけ構築
   const keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }> = [];
-  for (const child of frame.children) {
-    if (child.instance && child.instance.routingGeometryVersion === 2) {
+  if (ctx.settings.routing.avoidSymbols) {
+    for (const child of frame.children) {
+      if (child.instance && child.instance.routingGeometryVersion === 2) {
       const childPorts = Array.from(child.ports.values()).map((p) => ({
         name: p.port.name,
         direction: p.port.direction,
@@ -195,7 +196,8 @@ function routeNet(
         childPorts,
         DEFAULT_ROUTING_POLICY.symbolClearance,
       );
-      keepoutList.push({ bounds: child.rect, keepout, corridors });
+        keepoutList.push({ bounds: child.rect, keepout, corridors });
+      }
     }
   }
 
@@ -239,6 +241,7 @@ function routeNet(
             paths,
             routingMode,
             ctx.settings.routingGrid,
+            keepoutList,
             (relaxedRules) => {
               if (relaxedRules.length > 0) {
                 routingCoverage.relaxedBranches.push({ netName: net.name, branchIndex, relaxedRules });
@@ -837,6 +840,7 @@ function routeBranchWithCandidates(
   existingPaths: Point[][],
   routingMode: 'v2' | 'v1' | 'mixed' = 'v1',
   routingGrid = 8,
+  keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }> = [],
   onRelaxed?: (rules: string[]) => void,
 ): Point[] {
   const a = trunk.at;
@@ -844,7 +848,7 @@ function routeBranchWithCandidates(
 
   // Router v2 パス: lead-out 制約を適用
   if (routingMode === 'v2' && trunk.normal && trunk.minimumLead && branch.normal && branch.minimumLead) {
-    return routeBranchV2(trunk, branch, trunkX, gap, frame, existingPaths, routingGrid, onRelaxed);
+    return routeBranchV2(trunk, branch, trunkX, gap, frame, existingPaths, routingGrid, keepoutList, onRelaxed);
   }
 
   // Router v1/mixed パス: 従来通り（制約なし）
@@ -1062,36 +1066,14 @@ function routeBranchV2(
   branch: Terminal,
   _trunkX: number,
   _gap: number,
-  frame: LayoutNode,
+  _frame: LayoutNode,
   existingPaths: Point[][],
   routingGrid: number,
+  keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }>,
   onRelaxed?: (rules: string[]) => void,
 ): Point[] {
   const trunkLeadEnd = computeLeadOutEndpoint(trunk.at, trunk.normal!, trunk.minimumLead!);
   const branchLeadEnd = computeLeadOutEndpoint(branch.at, branch.normal!, branch.minimumLead!);
-
-  // Keep-out 矩形リストを構築（frame の子 Symbol について）
-  const keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }> = [];
-  for (const child of frame.children) {
-    if (child.instance && child.instance.routingGeometryVersion === 2) {
-      // v2 symbol の keep-out を計算
-      // PortPlacement → ConnectionPin format: { at, normal, minimumLead }
-      const childPorts = Array.from(child.ports.values()).map((p) => ({
-        name: p.port.name,
-        direction: p.port.direction,
-        side: p.side,
-        at: p.outer,
-        normal: p.normal,
-        minimumLead: p.minimumLead,
-      }));
-      const { keepout, corridors } = computeRoutingKeepout(
-        child.rect,
-        childPorts,
-        DEFAULT_ROUTING_POLICY.symbolClearance,
-      );
-      keepoutList.push({ bounds: child.rect, keepout, corridors });
-    }
-  }
 
   // Priority 2: Generate and score all candidates
   const candidates: Array<{ path: Point[]; score: RouteScore; bendCount: number }> = [];

@@ -128,6 +128,32 @@ describe('配線マイクロベンチ (PR-4/§7.6)', () => {
     }
   });
 
+  it('avoidSymbols=false はSymbol障害物回避で経路を変更しない', async () => {
+    const projectFile = `${FIXTURE_DIR}/mb1-mux-dff.project.json`;
+    const loaded = await loadProject(projectFile, read, {
+      portProvider: createPortProvider(DEFAULT_SYMBOL_STYLE),
+    });
+    const withAvoidance = layoutDiagram(loaded.model, loaded.resolved.drawing, loaded.issues);
+    const withoutAvoidance = layoutDiagram(
+      loaded.model,
+      {
+        ...loaded.resolved.drawing,
+        layout: {
+          ...loaded.resolved.drawing.layout,
+          routing: { ...loaded.resolved.drawing.layout?.routing, avoidSymbols: false },
+        },
+      },
+      loaded.issues,
+    );
+    expect(withAvoidance).toBeTruthy();
+    expect(withoutAvoidance).toBeTruthy();
+    // false のときはSymbol keep-outを候補評価へ渡さない。障害物を避けるための
+    // 追加dogleg/leadは発生せず、障害物回避ONとは異なる最短候補になる。
+    expect(allEdges(withoutAvoidance!.root).map((edge) => edge.paths)).not.toEqual(
+      allEdges(withAvoidance!.root).map((edge) => edge.paths),
+    );
+  });
+
   it.each(FIXTURES)(
     '$name: 端子から最初の屈曲までの長さがrole別minimumLead以上',
     async ({ file }) => {
