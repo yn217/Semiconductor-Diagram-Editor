@@ -98,6 +98,12 @@ const SAMPLE_META: Record<string, SampleMeta> = {
     features: ['Datapath', 'Register', 'Bus Width', 'Shared Clock'],
     featured: true,
   },
+  'feature-showcase/ripple-carry-addsub-demo': {
+    label: 'Ripple Carry Adder / Subtractor',
+    description: '4bit代表スライス、XOR、Full Adder、M共有線、Carry chainを確認する。',
+    features: ['Arithmetic', 'Bit Slice', 'Rotation', 'Carry Chain'],
+    featured: true,
+  },
 };
 
 function makeEntry(id: string, projectPath: string): SampleEntry {

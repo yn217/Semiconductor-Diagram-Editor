@@ -1,0 +1,19 @@
+{
+  "$schema": "../../schemas/drawing.schema.json",
+  "format": "semiconductor-drawing-settings",
+  "version": "1.0",
+  "canvas": { "grid": 10, "snap": true, "background": "#FFFFFF" },
+  "layout": { "routing": { "style": "orthogonal", "avoidSymbols": true, "crossingMeansConnection": false } },
+  "junctions": { "show": true, "shape": "circle", "diameter": 6, "unit": "pt" },
+  "modulePorts": { "presentation": "edge", "labels": { "show": true, "position": "outside", "orientation": "auto" } },
+  "symbolPlacements": [
+    { "id": "rotate-xor16", "instanceId": "xor16", "geometry": { "x": 0, "y": 0, "width": 60, "height": 40, "rotation": 90 } },
+    { "id": "rotate-xor15", "instanceId": "xor15", "geometry": { "x": 0, "y": 0, "width": 60, "height": 40, "rotation": 90 } },
+    { "id": "rotate-xor2", "instanceId": "xor2", "geometry": { "x": 0, "y": 0, "width": 60, "height": 40, "rotation": 90 } },
+    { "id": "rotate-xor1", "instanceId": "xor1", "geometry": { "x": 0, "y": 0, "width": 60, "height": 40, "rotation": 90 } }
+  ],
+  "labels": [
+    { "id": "ellipsis-middle", "kind": "text", "text": "⋮  …  ⋮", "geometry": { "x": 480, "y": 220, "width": 80, "height": 24 }, "fontSize": 18, "layerId": "default" }
+  ],
+  "renderPolicy": { "mode": "best-effort", "continueOnError": true, "skipInvalidEntities": true, "skipInvalidConnections": true, "skipInvalidConstraints": true, "showErrorPlaceholders": true, "preserveLastValidRender": true }
+}

@@ -1,0 +1,77 @@
+{
+  "$schema": "../../../assets/schemas/circuit.schema.json",
+  "format": "semiconductor-circuit",
+  "version": "1.1",
+  "sampleId": "ripple-carry-addsub-demo",
+  "topModule": "ripple_carry_addsub_demo",
+  "moduleDefinitions": [
+    {
+      "moduleName": "ripple_carry_addsub_demo",
+      "displayName": "Ripple Carry Adder / Subtractor",
+      "ports": [
+        { "name": "M", "direction": "input", "width": 1, "side": "top" },
+        { "name": "Cin", "direction": "input", "width": 1, "side": "left" },
+        { "name": "A16", "direction": "input", "width": 1, "side": "left" },
+        { "name": "B16", "direction": "input", "width": 1, "side": "left" },
+        { "name": "A15", "direction": "input", "width": 1, "side": "left" },
+        { "name": "B15", "direction": "input", "width": 1, "side": "left" },
+        { "name": "A2", "direction": "input", "width": 1, "side": "left" },
+        { "name": "B2", "direction": "input", "width": 1, "side": "left" },
+        { "name": "A1", "direction": "input", "width": 1, "side": "left" },
+        { "name": "B1", "direction": "input", "width": 1, "side": "left" },
+        { "name": "S16", "direction": "output", "width": 1, "side": "right" },
+        { "name": "S15", "direction": "output", "width": 1, "side": "right" },
+        { "name": "S2", "direction": "output", "width": 1, "side": "right" },
+        { "name": "S1", "direction": "output", "width": 1, "side": "right" },
+        { "name": "Cout", "direction": "output", "width": 1, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "xor16", "type": "logic", "variant": "xor", "instanceName": "xor16", "properties": { "width": 1 } },
+        { "id": "xor15", "type": "logic", "variant": "xor", "instanceName": "xor15", "properties": { "width": 1 } },
+        { "id": "xor2", "type": "logic", "variant": "xor", "instanceName": "xor2", "properties": { "width": 1 } },
+        { "id": "xor1", "type": "logic", "variant": "xor", "instanceName": "xor1", "properties": { "width": 1 } },
+        { "id": "fa16", "type": "module", "moduleDefinition": "full_adder_block", "moduleName": "full_adder_block", "instanceName": "fa16", "presentation": { "mode": "collapsed" } },
+        { "id": "fa15", "type": "module", "moduleDefinition": "full_adder_block", "moduleName": "full_adder_block", "instanceName": "fa15", "presentation": { "mode": "collapsed" } },
+        { "id": "fa2", "type": "module", "moduleDefinition": "full_adder_block", "moduleName": "full_adder_block", "instanceName": "fa2", "presentation": { "mode": "collapsed" } },
+        { "id": "fa1", "type": "module", "moduleDefinition": "full_adder_block", "moduleName": "full_adder_block", "instanceName": "fa1", "presentation": { "mode": "collapsed" } }
+      ],
+      "nets": [
+        { "id": "m", "name": "M", "width": 1, "endpoints": ["$self.M", "xor16.I1", "xor15.I1", "xor2.I1", "xor1.I1"] },
+        { "id": "cin", "name": "Cin", "width": 1, "endpoints": ["$self.Cin", "fa1.Cin"] },
+        { "id": "a16", "name": "A[16]", "width": 1, "endpoints": ["$self.A16", "fa16.A"] },
+        { "id": "b16", "name": "B[16]", "width": 1, "endpoints": ["$self.B16", "xor16.I0"] },
+        { "id": "a15", "name": "A[15]", "width": 1, "endpoints": ["$self.A15", "fa15.A"] },
+        { "id": "b15", "name": "B[15]", "width": 1, "endpoints": ["$self.B15", "xor15.I0"] },
+        { "id": "a2", "name": "A[2]", "width": 1, "endpoints": ["$self.A2", "fa2.A"] },
+        { "id": "b2", "name": "B[2]", "width": 1, "endpoints": ["$self.B2", "xor2.I0"] },
+        { "id": "a1", "name": "A[1]", "width": 1, "endpoints": ["$self.A1", "fa1.A"] },
+        { "id": "b1", "name": "B[1]", "width": 1, "endpoints": ["$self.B1", "xor1.I0"] },
+        { "id": "x16", "name": "Bx[16]", "width": 1, "endpoints": ["xor16.Y", "fa16.B"] },
+        { "id": "x15", "name": "Bx[15]", "width": 1, "endpoints": ["xor15.Y", "fa15.B"] },
+        { "id": "x2", "name": "Bx[2]", "width": 1, "endpoints": ["xor2.Y", "fa2.B"] },
+        { "id": "x1", "name": "Bx[1]", "width": 1, "endpoints": ["xor1.Y", "fa1.B"] },
+        { "id": "s16", "name": "S[16]", "width": 1, "endpoints": ["fa16.S", "$self.S16"] },
+        { "id": "s15", "name": "S[15]", "width": 1, "endpoints": ["fa15.S", "$self.S15"] },
+        { "id": "s2", "name": "S[2]", "width": 1, "endpoints": ["fa2.S", "$self.S2"] },
+        { "id": "s1", "name": "S[1]", "width": 1, "endpoints": ["fa1.S", "$self.S1"] },
+        { "id": "c1", "name": "C[1]", "width": 1, "endpoints": ["fa1.Cout", "fa2.Cin"] },
+        { "id": "c2", "name": "C[2]", "width": 1, "endpoints": ["fa2.Cout", "fa15.Cin"] },
+        { "id": "c15", "name": "C[15]", "width": 1, "endpoints": ["fa15.Cout", "fa16.Cin"] },
+        { "id": "cout", "name": "Cout", "width": 1, "endpoints": ["fa16.Cout", "$self.Cout"] }
+      ]
+    },
+    {
+      "moduleName": "full_adder_block",
+      "displayName": "Full Adder",
+      "ports": [
+        { "name": "A", "direction": "input", "width": 1, "side": "top", "order": 0 },
+        { "name": "B", "direction": "input", "width": 1, "side": "top", "order": 1 },
+        { "name": "S", "direction": "output", "width": 1, "side": "bottom" },
+        { "name": "Cin", "direction": "input", "width": 1, "side": "right" },
+        { "name": "Cout", "direction": "output", "width": 1, "side": "left" }
+      ],
+      "symbols": [],
+      "nets": []
+    }
+  ]
+}
