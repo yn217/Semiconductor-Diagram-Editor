@@ -56,6 +56,7 @@ import { parseSymbolDefinition, parseSymbolLibrary, SYMBOL_LIBRARY_STORAGE_KEY }
 import { addGuide, moveGuide, removeGuide } from '../interaction/guides';
 import { checkAtomicLayerChange } from '../core/editing/layerPolicy';
 import { repeatSymbolMutator } from '../interaction/symbolArray';
+import { createPortArrayMutator } from '../interaction/portArray';
 import '../types/debug';
 
 registerBuiltinSymbols();
@@ -535,6 +536,23 @@ export function App() {
     void editCircuitAt('Symbol配列生成', repeatSymbolMutator({
       moduleName, templateId: selected.id, rows, columns, spacingX, spacingY, namePattern: pattern,
     }));
+  }, [editCircuitAt, effectiveRoot, flat, selection]);
+
+  const onCreatePortArray = useCallback(() => {
+    const selected = flat.find((node) => selection.has(node.id));
+    const moduleName = selected?.moduleName ?? effectiveRoot;
+    if (!moduleName) return;
+    const count = Number(window.prompt('Port数', '10'));
+    if (!Number.isFinite(count) || count < 1) return;
+    const side = (window.prompt('Side (left/right/top/bottom)', 'bottom') ?? 'bottom') as 'left' | 'right' | 'top' | 'bottom';
+    if (!['left', 'right', 'top', 'bottom'].includes(side)) return;
+    const direction = (window.prompt('Direction (input/output/inout)', 'output') ?? 'output') as 'input' | 'output' | 'inout';
+    if (!['input', 'output', 'inout'].includes(direction)) return;
+    const width = window.prompt('Width', '1') ?? '1';
+    const pattern = window.prompt('名前パターン（{n}）', 'lane{n}') ?? 'lane{n}';
+    const startIndex = Number(window.prompt('開始番号', '0'));
+    if (!Number.isFinite(startIndex)) return;
+    void editCircuitAt('Port配列生成', createPortArrayMutator({ moduleName, side, count, direction, width, namePattern: pattern, startIndex }));
   }, [editCircuitAt, effectiveRoot, flat, selection]);
 
   const onCopy = useCallback(() => {
@@ -1615,6 +1633,7 @@ export function App() {
             onGroup={onGroup}
             onUngroup={onUngroup}
             onRepeatArray={onRepeatArray}
+            onCreatePortArray={onCreatePortArray}
             onApplyStyle={(property, value) => {
               const selectedNode = flat.find((node) => selection.has(node.id));
               if (!selectedNode) return;

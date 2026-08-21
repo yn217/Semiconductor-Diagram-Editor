@@ -80,6 +80,7 @@ export function Ribbon({
   onGroup = () => undefined,
   onUngroup = () => undefined,
   onRepeatArray = () => undefined,
+  onCreatePortArray = () => undefined,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -142,6 +143,7 @@ export function Ribbon({
   onGroup?: () => void;
   onUngroup?: () => void;
   onRepeatArray?: () => void;
+  onCreatePortArray?: () => void;
 }) {
   const [activeTab, setActiveTab] = useState('ホーム');
 
@@ -260,6 +262,7 @@ export function Ribbon({
                   <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onGroup} disabled={selection.size < 1} title="選択オブジェクトをPresentation Group化">グループ化</button>
                   <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onUngroup} disabled={selection.size < 1} title="選択中メンバーのPresentation Groupを解除">グループ解除</button>
                   <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onRepeatArray} disabled={selection.size !== 1} title="選択したSymbolを行列状に複製">配列生成</button>
+                  <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onCreatePortArray} title="Moduleに名前付きPort配列を追加">Port配列</button>
                   <button
                     type="button"
                     className={`ribbon-btn ribbon-btn--icon ${tool === 'select' ? 'ribbon-btn--active' : ''}`}
