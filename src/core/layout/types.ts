@@ -68,6 +68,8 @@ export interface LayoutNode {
   headerHeight: number;
   /** Drawing-only orthogonal rotation. Semantic ports remain unchanged. */
   rotation?: 0 | 90 | 180 | 270;
+  /** Drawing-only stacking order. Presentation regions use this before normal nodes. */
+  zIndex?: number;
 }
 
 /** 明示 Junction の描画位置 (仕様書 §7.4)。 */

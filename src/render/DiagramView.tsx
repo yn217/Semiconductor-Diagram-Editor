@@ -105,6 +105,21 @@ function NodeView({
     : undefined;
 
   if (node.kind === 'module-expanded') {
+    const backgroundChildren = node.children
+      .filter((child) => child.symbol.type === 'region')
+      .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
+    const foregroundChildren = node.children.filter((child) => child.symbol.type !== 'region');
+    const renderChild = (c: LayoutNode) => (
+      <NodeView
+        key={c.id}
+        node={c}
+        settings={settings}
+        selection={selection}
+        dragPreview={dragPreview}
+        onSelect={onSelect}
+        onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp} ownerModuleName={node.moduleName ?? ownerModuleName}
+      />
+    );
     const transform = dragOffset
       ? `translate(${node.rect.x + dragOffset.dx} ${node.rect.y + dragOffset.dy})`
       : `translate(${node.rect.x} ${node.rect.y})`;
@@ -124,17 +139,8 @@ function NodeView({
         </g>
 
         <g transform={`translate(${-node.rect.x} ${-node.rect.y})`}>
-          {node.children.map((c) => (
-            <NodeView
-              key={c.id}
-              node={c}
-              settings={settings}
-              selection={selection}
-              dragPreview={dragPreview}
-              onSelect={onSelect}
-              onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp} ownerModuleName={node.moduleName ?? ownerModuleName}
-            />
-          ))}
+          {backgroundChildren.map(renderChild)}
+          {foregroundChildren.map(renderChild)}
         </g>
       </g>
     );

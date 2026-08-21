@@ -617,6 +617,7 @@ function collapsedNode(
     edges: [],
     headerHeight: 0,
     rotation,
+    zIndex: ctx.drawing.symbolPlacements?.find((placement) => (placement.instanceId ?? placement.id) === symbol.id)?.zIndex,
   };
   if (symbol.moduleName) node.moduleName = symbol.moduleName;
   if (mode) node.symbol = { ...symbol, presentation: { ...symbol.presentation, mode } };
