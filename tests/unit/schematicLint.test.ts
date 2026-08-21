@@ -40,6 +40,15 @@ describe('schematic geometry lint', () => {
     expect(diagnostic?.severity).toBe('WARNING');
     expect(diagnostic?.evidence).toMatchObject({ portId: 'u_foreign.IN', recommended: 12 });
   });
+  it('reports wire/label collisions while allowing the label owner symbol', () => {
+    const result = lintSchematic({
+      symbols: [{ id: 'u_a', bounds: { x: 0, y: 0, w: 20, h: 20 } }, { id: 'u_b', bounds: { x: 40, y: 0, w: 20, h: 20 } }],
+      labels: [{ id: 'u_a.OUT.label', ownerSymbolId: 'u_a', bounds: { x: 22, y: 4, w: 30, h: 12 } }],
+      nets: [{ id: 'n', paths: [[{ x: 20, y: 10 }, { x: 60, y: 10 }]] }],
+    });
+    expect(result.some((item) => item.ruleId === 'LABEL-003')).toBe(true);
+    expect(result.some((item) => item.ruleId === 'LABEL-002' && item.targetId === 'u_a.OUT.label')).toBe(true);
+  });
   it('reports overlap, crossing, short geometry and detour rules', () => {
     const result = lintSchematic({
       symbols: [{ id: 'u_a', bounds: { x: 8, y: 8, w: 10, h: 10 } }, { id: 'u_b', bounds: { x: 12, y: 12, w: 10, h: 10 } }],

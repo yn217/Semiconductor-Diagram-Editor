@@ -6,7 +6,7 @@ import { DEFAULT_ROUTING_POLICY } from '../routing/policy';
 export type LintSeverity = 'ERROR' | 'WARNING' | 'INFO';
 export interface LintDiagnostic { ruleId: string; severity: LintSeverity; targetId?: string; message: string; evidence?: Record<string, unknown>; }
 export interface LintSymbol { id: string; bounds: Rect; clearance?: number; }
-export interface LintLabel { id: string; bounds: Rect; }
+export interface LintLabel { id: string; bounds: Rect; ownerSymbolId?: string; }
 export interface LintPort { id: string; anchor: Point; ownerSymbolId?: string; ownerModuleId?: string; ownerModuleBounds?: Rect; }
 export interface LintNet { id: string; paths: readonly (readonly Point[])[]; source?: Point; target?: Point; allowedSymbolIds?: readonly string[]; endpointPortIds?: readonly string[]; junctions?: readonly Point[]; }
 export interface SchematicLintInput { symbols: readonly LintSymbol[]; labels?: readonly LintLabel[]; ports?: readonly LintPort[]; nets: readonly LintNet[]; grid?: number; minSymbolSpacing?: number; }
@@ -21,7 +21,7 @@ export function lintSchematic(input: SchematicLintInput): LintDiagnostic[] {
     const clearance = input.minSymbolSpacing ?? Math.max(a.clearance ?? 0, b.clearance ?? 0);
     if (clearance > 0 && rectsOverlap(expandRect(a.bounds, clearance), b.bounds, false)) diagnostics.push({ ruleId: 'PLACE-002', severity: 'WARNING', targetId: a.id, message: `Symbol ${a.id} is too close to ${b.id}.`, evidence: { clearance } });
   }
-  for (const label of labels) for (const symbol of input.symbols) if (rectsOverlap(label.bounds, symbol.bounds, false)) diagnostics.push({ ruleId: 'LABEL-002', severity: 'ERROR', targetId: label.id, message: `Label ${label.id} overlaps ${symbol.id}.` });
+  for (const label of labels) for (const symbol of input.symbols) if (label.ownerSymbolId !== symbol.id && rectsOverlap(label.bounds, symbol.bounds, false)) diagnostics.push({ ruleId: 'LABEL-002', severity: 'ERROR', targetId: label.id, message: `Label ${label.id} overlaps ${symbol.id}.` });
   const segments = input.nets.flatMap((net) => net.paths.flatMap((path) => path.slice(1).map((to, i) => ({ netId: net.id, segment: { from: path[i]!, to } }))));
   for (const item of segments) {
     if (pathLength([item.segment.from, item.segment.to]) === 0) diagnostics.push({ ruleId: 'ROUTE-006', severity: 'ERROR', targetId: item.netId, message: 'Net contains a zero-length segment.' });
@@ -40,6 +40,9 @@ export function lintSchematic(input: SchematicLintInput): LintDiagnostic[] {
           evidence: { portId: port.id, distance, recommended: DEFAULT_ROUTING_POLICY.foreignPortClearance },
         });
       }
+    }
+    for (const label of labels) {
+      if (segmentIntersectsRect(item.segment, label.bounds)) diagnostics.push({ ruleId: 'LABEL-003', severity: 'WARNING', targetId: item.netId, message: `Net intersects label ${label.id}.` });
     }
     if (input.grid && (gridError(item.segment.from.x, input.grid) > 0.01 || gridError(item.segment.from.y, input.grid) > 0.01)) diagnostics.push({ ruleId: 'PLACE-004', severity: 'WARNING', targetId: item.netId, message: 'Net segment is not aligned to the routing grid.' });
   }
@@ -82,10 +85,22 @@ export function lintDiagramLayout(layout: DiagramLayout, options: Pick<Schematic
   const labels: LintLabel[] = [];
   const ports: LintPort[] = [];
   const nets: LintNet[] = [];
+  const portLabels: LintLabel[] = [];
   for (const node of layout.flat) {
     if (node.kind !== 'module-expanded') symbols.push({ id: node.id, bounds: node.rect, clearance: 8 });
     for (const placement of node.ports.values()) {
       ports.push({ id: `${node.id}.${placement.port.name}`, anchor: placement.outer, ownerSymbolId: node.kind === 'symbol' ? node.id : undefined, ownerModuleId: node.kind === 'module-expanded' ? node.id : undefined, ownerModuleBounds: node.kind === 'module-expanded' ? node.rect : undefined });
+      const labelWidth = Math.max(24, placement.port.name.length * 7 + 8);
+      const labelHeight = 14;
+      const { x, y } = placement.outer;
+      const labelBounds = placement.side === 'left'
+        ? { x: x - labelWidth - 4, y: y - labelHeight / 2, w: labelWidth, h: labelHeight }
+        : placement.side === 'right'
+          ? { x: x + 4, y: y - labelHeight / 2, w: labelWidth, h: labelHeight }
+          : placement.side === 'top'
+            ? { x: x - labelWidth / 2, y: y - labelHeight - 4, w: labelWidth, h: labelHeight }
+            : { x: x - labelWidth / 2, y: y + 4, w: labelWidth, h: labelHeight };
+      portLabels.push({ id: `${node.id}.${placement.port.name}.label`, bounds: labelBounds, ownerSymbolId: node.kind === 'symbol' ? node.id : undefined });
     }
     for (const edge of node.edges) {
       const allowedSymbolIds = edge.net.endpoints.flatMap(({ target }) => target.kind === 'symbol-port' || target.kind === 'unvalidated' ? [target.symbol.id] : [node.id]);
@@ -98,5 +113,5 @@ export function lintDiagramLayout(layout: DiagramLayout, options: Pick<Schematic
       for (const path of edge.paths) nets.push({ id: `${node.id}.${edge.net.name}`, paths: [path], allowedSymbolIds, endpointPortIds, junctions });
     }
   }
-  return lintSchematic({ symbols, labels, ports, nets, ...options });
+  return lintSchematic({ symbols, labels: [...labels, ...portLabels], ports, nets, ...options });
 }
