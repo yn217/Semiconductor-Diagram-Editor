@@ -15,6 +15,7 @@ import { SvgTree } from './SvgTree';
 import type { DragPreview } from '../interaction/useCanvasInteraction';
 import type { ConnectionPort } from '../interaction/connection';
 import type { Point } from '../core/model/types';
+import type { Direction } from '../core/model/types';
 import type { Tool } from '../interaction/useCanvasInteraction';
 
 let activePortDrag: { moved: boolean } | undefined;
@@ -51,11 +52,15 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
   };
   useEffect(() => {
     if (!connectionSource) return;
-    const onMove = (event: PointerEvent) => updateConnectionDrag(documentPointFromPointer(event));
+    const onMove = (event: PointerEvent) => {
+      if (activePortDrag) activePortDrag.moved = true;
+      updateConnectionDrag(documentPointFromPointer(event));
+    };
     const onUp = (event: PointerEvent) => {
       if (!event.defaultPrevented) {
         activePortDrag = undefined;
-        finishConnectionDrag();
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<SVGRectElement>('rect.port__hit-area');
+        finishConnectionDrag(target ? portFromHitArea(target) : undefined);
       }
     };
     const onCancel = () => {
@@ -285,6 +290,10 @@ function PortHitArea({ node, point, port, onPortClick, onPortDragStart, onPortDr
     y={point.y - node.rect.y - 8}
     width={16}
     height={16}
+    data-endpoint={port.endpoint}
+    data-module={port.moduleName}
+    data-direction={port.direction}
+    data-width={port.width === undefined ? '' : String(port.width)}
     onPointerDown={(event) => {
       event.stopPropagation();
       moved.current = false;
@@ -305,7 +314,10 @@ function PortHitArea({ node, point, port, onPortClick, onPortDragStart, onPortDr
       event.stopPropagation();
       event.preventDefault();
       start.current = undefined;
-      if (activePortDrag?.moved || moved.current) onPortDragEnd?.(port);
+      if (activePortDrag?.moved || moved.current) {
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<SVGRectElement>('rect.port__hit-area');
+        onPortDragEnd?.(target ? portFromHitArea(target) : undefined);
+      }
       else onPortClick?.(port);
       activePortDrag = undefined;
       moved.current = false;
@@ -335,6 +347,15 @@ function documentPointFromPointer(event: PointerEvent): Point {
   if (!matrix) return { x: event.clientX, y: event.clientY };
   const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
   return { x: point.x, y: point.y };
+}
+
+function portFromHitArea(element: SVGRectElement): ConnectionPort {
+  return {
+    endpoint: element.dataset.endpoint ?? '',
+    moduleName: element.dataset.module ?? '',
+    direction: (element.dataset.direction ?? 'inout') as Direction,
+    width: element.dataset.width || undefined,
+  };
 }
 
 // ---------------------------------------------------------------- Module 枠
