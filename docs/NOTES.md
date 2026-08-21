@@ -193,8 +193,9 @@ Zoom Area 自体 (ツールクリック→ドラッグ→marquee表示→MouseUp
 - **Canvas 外での pointerup でドラッグが終了しない**: `setPointerCapture` の
   retarget だけに頼っていた。window レベルでも `pointerup`/`pointercancel` を
   listen し、ドラッグ状態を確実に閉じるようにした (`useCanvasInteraction.ts`)。
-- **右クリックによるキャンセルが未実装**: `onContextMenu` ハンドラが無かった。
-  追加し、ドラッグ中またはツールが zoom-area のときに Select へ戻す。
+- **右クリックによるキャンセル**: `onContextMenu` で実装済み。ドラッグ中または
+  `zoom-area` ツール中はドラフトを破棄してSelectへ戻す。Select中のNet segment上では
+  同じ右クリックを手動Junction追加として扱う。
 
 クリックのみ (ドラッグ無し)・逆方向ドラッグ・Esc キャンセル・JSON パネル上での
 ドラッグが Canvas に影響しないこと、も実 PointerEvent で確認済み。
