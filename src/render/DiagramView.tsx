@@ -152,7 +152,7 @@ function NodeView({
         transform={transform}
         onClick={handle}
       >
-        <ModuleFrame node={node} settings={settings} selected={selected} ownerModuleName={node.moduleName ?? ownerModuleName} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} />
+        <ModuleFrame node={node} settings={settings} selected={selected} ownerModuleName={node.moduleName ?? ownerModuleName} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} />
 
         {/* 内部配線は子ノードの下に敷く */}
         <g className="node__edges" transform={`translate(${-node.rect.x} ${-node.rect.y})`}>
@@ -458,6 +458,7 @@ function ModuleFrame({
   node,
   settings,
   selected,
+  onSelect,
   onPortClick,
   onPortPointerDown,
   onPortPointerMove,
@@ -470,6 +471,7 @@ function ModuleFrame({
   node: LayoutNode;
   settings: LayoutSettings;
   selected: boolean;
+  onSelect?: (id: string, additive: boolean, alt: boolean) => void;
   onPortClick?: (port: ConnectionPort) => void;
   onPortPointerDown?: (port: ConnectionPort, pointerId: number, point?: Point) => void;
   onPortPointerMove?: (pointerId: number, point?: Point, port?: ConnectionPort) => void;
@@ -495,6 +497,15 @@ function ModuleFrame({
         stroke={selected ? '#175cd3' : style.stroke}
         strokeWidth={style.strokeWidth}
         vectorEffect="non-scaling-stroke"
+        onPointerDown={(event) => {
+          if (event.button === 0) {
+            // Module の空白/Headerクリックは Canvas の汎用 hit-test より先に
+            // Module 自身を選択する。Canvas側が古い selection のまま pointerup
+            // で空選択へ戻すのを防ぐため、この選択ジェスチャーはここで完結させる。
+            event.stopPropagation();
+            onSelect?.(node.id, event.shiftKey || event.ctrlKey, event.altKey);
+          }
+        }}
       />
 
       {/* Header。区切り線から下が内容領域 */}
