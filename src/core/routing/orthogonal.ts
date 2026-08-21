@@ -1276,7 +1276,10 @@ function segmentInterval(a: Point, b: Point, rect: Rect): { start: number; end: 
   const fixed = horizontal ? a.y : a.x;
   const minFixed = horizontal ? rect.y : rect.x;
   const maxFixed = horizontal ? rect.y + rect.h : rect.x + rect.w;
-  if (fixed < minFixed - 0.01 || fixed > maxFixed + 0.01) return undefined;
+  // Touching the AABB boundary is not re-entry into the symbol body. Keepout
+  // checks are for the strict interior; Port corridors handle the short
+  // crossing through the body itself.
+  if (fixed <= minFixed + 0.01 || fixed >= maxFixed - 0.01) return undefined;
   const lo = horizontal ? rect.x : rect.y;
   const hi = horizontal ? rect.x + rect.w : rect.y + rect.h;
   const delta = axisEnd - axisStart;
