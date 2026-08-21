@@ -251,8 +251,18 @@ export interface ModuleDefinitionJson {
   ports: PortJson[];
   symbols: SymbolJson[];
   nets: NetJson[];
+  busCompositions?: BusCompositionJson[];
   $delete?: boolean;
   [k: string]: unknown;
+}
+
+export interface BusCompositionJson {
+  id: string;
+  kind: 'concat' | 'split' | 'tap';
+  destination: string;
+  destinationWidth: number;
+  mappings: Array<{ source: string; sourceWidth: number; msb: number; lsb: number }>;
+  requireComplete?: boolean;
 }
 
 export interface CircuitJson {

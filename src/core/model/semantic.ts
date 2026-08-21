@@ -16,6 +16,7 @@
 import type { IssueCollector } from '../issues/issues';
 import { parseEndpoint, SELF, type Endpoint } from './endpoints';
 import type {
+  BusCompositionJson,
   CircuitJson,
   ClockDomainJson,
   Direction,
@@ -116,6 +117,7 @@ export interface ModuleModel {
   symbols: SymbolModel[];
   symbolsByInstanceName: ReadonlyMap<string, SymbolModel>;
   nets: NetModel[];
+  busCompositions: BusCompositionJson[];
   /** この Definition が循環に関与しているか。 */
   inCycle: boolean;
 }
@@ -356,6 +358,7 @@ function buildModule(
     symbols,
     symbolsByInstanceName,
     nets,
+    busCompositions: (def.busCompositions ?? []).filter((composition) => composition?.id),
     inCycle,
   };
 }
