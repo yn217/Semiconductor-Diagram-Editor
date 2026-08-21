@@ -104,11 +104,18 @@ project.json ─┬─ circuit.json
 | Rerouteの共有Undo/Redo | ✅ | ✅ | 未承認 | `e2e/r2-mux-dff-vertical-slice.spec.ts` |
 | Module self-port Router v2 | ✅ | ✅ | 未承認 | `tests/unit/routingMicrobench.test.ts` |
 | File System Access API fallback | ✅ | ✅ | N/A | `tests/unit/documentStoreWorkspace.test.ts` |
-| RoutingPolicy clearances / role lead | 一部 | ✅ | N/A | `src/core/routing/policy.ts`, `tests/unit/schematicLint.test.ts` |
+| RoutingPolicy clearances / role lead | ✅ | ✅ | N/A | `src/core/routing/policy.ts`, `tests/unit/schematicLint.test.ts`, `tests/unit/routingMicrobench.test.ts` |
 | 必須6 Golden | ✅ | ✅ | 未承認 | `tests/golden/manifest.json` |
 
 `Implemented` はこのブランチでコードが存在すること、`Verified` は自動テストが通ることを意味する。
 人による画像確認を行っていない項目は、VerifiedだけでVisually Approvedとは扱わない。
+
+> 注意: 以下の「既知の未達」本文は過去の調査記録であり、現行判定ではありません。
+> 実装済み項目を未実装と誤認しないよう、判断には上の表と
+> [`docs/ACCEPTANCE_CHECKLIST.md`](docs/ACCEPTANCE_CHECKLIST.md)を使用してください。
+
+<details>
+<summary>過去の調査記録（現行判定には使用しない）</summary>
 
 - 描画・配線・選択・当たり判定が単一の Geometry を共有する移行 (PR-2、
   `GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §5.5 の4項目) は完了。
@@ -171,6 +178,8 @@ project.json ─┬─ circuit.json
   だが、承認スクリーンショットは未整備。
 - Playwright E2E はブラウザー未導入のクリーン環境では実行できない
   (`npx playwright install chromium` が必要)。
+
+</details>
 
 ## Git運用
 
