@@ -15,7 +15,9 @@ import { test, expect } from '@playwright/test';
 import { openSampleProject, undo } from './helpers/common';
 
 test('Moduleのリサイズハンドルをドラッグすると枠が拡大し、Undoで元に戻る', async ({ page }) => {
-  // KNOWN BUG (reproduced 2026-08-21, commit 686acee "Implement CAD interaction
+  // Historical investigation (the regression is now fixed; this test must fail
+  // normally if exact geometry restoration regresses again). Commit 686acee
+  // originally exposed the issue:
   // and stable module frames"): dragging a Module's `se` resize handle and then
   // clicking Undo once (the Undo button correctly becomes disabled afterward —
   // it IS a single history entry, not several) leaves the Module at a DIFFERENT
@@ -128,11 +130,6 @@ test('Moduleのリサイズハンドルをドラッグすると枠が拡大し�
   // being disconnected that isn't about ELK's placement *algorithm* but
   // about which coordinates it's given to place relative to (a padding or
   // origin computation elsewhere in the pipeline). Not yet isolated further.
-  // `test.fail()` documents this as a known, currently-failing case rather
-  // than hiding it with a loosened assertion — remove this line once the
-  // restore is exact.
-  test.fail();
-
   await openSampleProject(page);
   await page.waitForSelector('g.node', { timeout: 5000 });
   // See measurement note above: wait past the ~1s ELK settle point so this
@@ -142,6 +139,15 @@ test('Moduleのリサイズハンドルをドラッグすると枠が拡大し�
   const moduleNode = page.locator('g.node--module').last();
   const beforeBox = await moduleNode.boundingBox();
   if (!beforeBox) throw new Error('no bbox for module');
+  const geometry = async () => moduleNode.evaluate((node) => {
+    const frame = node.querySelector<SVGRectElement>('.frame__body');
+    return {
+      transform: node.getAttribute('transform'),
+      width: Number(frame?.getAttribute('width')),
+      height: Number(frame?.getAttribute('height')),
+    };
+  });
+  const beforeGeometry = await geometry();
 
   // Select the module so its resize handles render.
   await page.mouse.click(beforeBox.x + 10, beforeBox.y + 10);
@@ -164,8 +170,9 @@ test('Moduleのリサイズハンドルをドラッグすると枠が拡大し�
   const afterBox = await moduleNode.boundingBox();
   if (!afterBox) throw new Error('no bbox for module after resize');
 
-  expect(afterBox.width).toBeGreaterThan(beforeBox.width + 20);
-  expect(afterBox.height).toBeGreaterThan(beforeBox.height + 20);
+  const afterGeometry = await geometry();
+  expect(afterGeometry.width).toBeGreaterThan(beforeGeometry.width + 20);
+  expect(afterGeometry.height).toBeGreaterThan(beforeGeometry.height + 20);
 
   await undo(page);
   await page.waitForTimeout(300);
@@ -173,6 +180,8 @@ test('Moduleのリサイズハンドルをドラッグすると枠が拡大し�
   const undoneBox = await moduleNode.boundingBox();
   if (!undoneBox) throw new Error('no bbox for module after undo');
 
-  expect(Math.abs(undoneBox.width - beforeBox.width)).toBeLessThan(2);
-  expect(Math.abs(undoneBox.height - beforeBox.height)).toBeLessThan(2);
+  const undoneGeometry = await geometry();
+  expect(undoneGeometry.transform).toBe(beforeGeometry.transform);
+  expect(Math.abs(undoneGeometry.width - beforeGeometry.width)).toBeLessThan(0.01);
+  expect(Math.abs(undoneGeometry.height - beforeGeometry.height)).toBeLessThan(0.01);
 });
