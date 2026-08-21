@@ -78,7 +78,7 @@ export function App() {
     return () => window.removeEventListener('symbol-definition-saved', registerStored);
   }, []);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
-  const clipboardRef = useRef<SymbolJson[]>([]);
+  const clipboardRef = useRef<Array<{ symbol: SymbolJson; layerId?: string }>>([]);
   const [connectionSource, setConnectionSource] = useState<ConnectionPort | undefined>();
   const pendingConnectionRef = useRef<{ port: ConnectionPort; pointerId: number; dragging: boolean; sourcePoint?: Point } | undefined>(undefined);
   const [connectionPreview, setConnectionPreview] = useState<{ source: Point; target: Point } | undefined>(undefined);
@@ -388,10 +388,14 @@ export function App() {
   );
 
   const onCopy = useCallback(() => {
+    const placements = loaded?.resolved.drawing.symbolPlacements ?? [];
     const symbols = (loaded?.resolved.circuit.moduleDefinitions ?? []).flatMap((module) => module.symbols.filter((symbol) => selection.has(symbol.id)));
-    clipboardRef.current = symbols.map((symbol) => structuredClone(symbol));
+    clipboardRef.current = symbols.map((symbol) => ({
+      symbol: structuredClone(symbol),
+      layerId: placements.find((placement) => (placement.instanceId ?? placement.id) === symbol.id)?.layerId,
+    }));
     if (symbols.length > 0) setHierarchyNotice(`${symbols.length}個のSymbolをコピーしました`);
-  }, [loaded?.resolved.circuit.moduleDefinitions, selection]);
+  }, [loaded?.resolved.circuit.moduleDefinitions, loaded?.resolved.drawing.symbolPlacements, selection]);
 
   const onCut = useCallback(() => {
     onCopy();
@@ -412,13 +416,15 @@ export function App() {
     const source = clipboardRef.current;
     if (source.length === 0) return;
     const target = effectiveRoot;
+    const activeLayerId = (layers.drawingDefaults as DrawingJson | undefined)?.activeLayerId ?? 'default';
+    let pastedIds: string[] = [];
     void editCircuitAt('Symbol貼り付け', (current) => {
       const moduleIndex = current.moduleDefinitions.findIndex((module) => module.moduleName === target);
       if (moduleIndex < 0) return current;
       const module = current.moduleDefinitions[moduleIndex]!;
       const usedIds = new Set(current.moduleDefinitions.flatMap((item) => item.symbols.map((symbol) => symbol.id)));
       const usedNames = new Set(module.symbols.map((symbol) => symbol.instanceName));
-      const pasted: SymbolJson[] = source.map((symbol) => {
+      const pasted: SymbolJson[] = source.map(({ symbol }) => {
         let id = `${symbol.id}-copy`;
         let n = 2;
         while (usedIds.has(id)) id = `${symbol.id}-copy${n++}`;
@@ -429,11 +435,23 @@ export function App() {
         usedNames.add(instanceName);
         return { ...structuredClone(symbol), id, instanceName };
       });
+      pastedIds = pasted.map((symbol) => symbol.id);
       const moduleDefinitions = [...current.moduleDefinitions];
       moduleDefinitions[moduleIndex] = { ...module, symbols: [...module.symbols, ...pasted] };
       return { ...current, moduleDefinitions };
+    }).then(() => {
+      // Drawing placementは回路Symbolとは別ファイルだが、既存Placementがある
+      // 場合はPaste先のActive Layerへ明示的に移す。配置が未生成の形式では、
+      // レイアウト側の通常生成を尊重してCircuitだけを更新する。
+      if (pastedIds.length === 0) return;
+      editDrawing('Paste symbols to active layer', (drawing) => {
+        const placements = (drawing.symbolPlacements ?? []).map((placement) => pastedIds.includes(placement.instanceId ?? placement.id)
+          ? { ...placement, layerId: activeLayerId }
+          : placement);
+        return { ...drawing, symbolPlacements: placements };
+      });
     });
-  }, [editCircuitAt, effectiveRoot]);
+  }, [editCircuitAt, editDrawing, effectiveRoot, layers.drawingDefaults]);
 
   /**
    * net segment の右クリックで手動 Junction を追加する (JCT-1 の第一歩、
