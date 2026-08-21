@@ -1255,6 +1255,18 @@ export function App() {
     }));
   }, [diagram?.settings.grid, editDrawing, viewPrefs.snapToGrid]);
 
+  const onAssetDoubleClick = useCallback((assetId: string) => {
+    const asset = (layers.drawingDefaults as DrawingJson | undefined)?.assets?.find((item) => item.id === assetId);
+    if (!asset) return;
+    const width = Number(window.prompt('Asset Width', String(asset.geometry.width)));
+    const height = Number(window.prompt('Asset Height', String(asset.geometry.height)));
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 8 || height < 8) return;
+    editDrawing(`Assetリサイズ: ${assetId}`, (drawing) => ({
+      ...drawing,
+      assets: (drawing.assets ?? []).map((item) => item.id === assetId ? { ...item, geometry: { ...item.geometry, width, height } } : item),
+    }));
+  }, [editDrawing, layers.drawingDefaults]);
+
   useEffect(() => {
     if (interaction.tool !== 'connect') setConnectionSource(undefined);
   }, [interaction.tool]);
@@ -1891,6 +1903,7 @@ export function App() {
                     onAssetPointerMove={onAssetPointerMove}
                     onAssetPointerUp={onAssetPointerUp}
                     assetDragPreview={assetDragPreview}
+                    onAssetDoubleClick={onAssetDoubleClick}
                     connectionPreview={connectionPreview}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}

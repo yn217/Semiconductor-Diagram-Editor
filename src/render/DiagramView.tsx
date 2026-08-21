@@ -48,11 +48,12 @@ export interface DiagramViewProps {
   onAssetPointerDown?: (assetId: string, pointerId: number, point: Point) => void;
   onAssetPointerMove?: (pointerId: number, point: Point) => void;
   onAssetPointerUp?: (pointerId: number, point: Point) => void;
+  onAssetDoubleClick?: (assetId: string) => void;
   assetDragPreview?: { id: string; dx: number; dy: number };
   connectionPreview?: { source: Point; target: Point };
 }
 
-export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, onEdgeDoubleClick, onNetLabelPointerDown, onNetLabelPointerMove, onNetLabelPointerUp, onAnnotationDoubleClick, onAnnotationPointerDown, onAnnotationPointerMove, onAnnotationPointerUp, onShapePointerDown, onShapePointerMove, onShapePointerUp, onShapeDoubleClick, shapeDragPreview, onAssetPointerDown, onAssetPointerMove, onAssetPointerUp, assetDragPreview, connectionPreview }: DiagramViewProps) {
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, onEdgeDoubleClick, onNetLabelPointerDown, onNetLabelPointerMove, onNetLabelPointerUp, onAnnotationDoubleClick, onAnnotationPointerDown, onAnnotationPointerMove, onAnnotationPointerUp, onShapePointerDown, onShapePointerMove, onShapePointerUp, onShapeDoubleClick, shapeDragPreview, onAssetPointerDown, onAssetPointerMove, onAssetPointerUp, onAssetDoubleClick, assetDragPreview, connectionPreview }: DiagramViewProps) {
   return (
     <g className="diagram">
       <NodeView
@@ -64,7 +65,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onEdgeDoubleClick={onEdgeDoubleClick} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp}
         ownerModuleName={layout.root.moduleName ?? ''}
       />
-      <AssetViews assets={settings.assets} selection={selection} preview={assetDragPreview} onPointerDown={onAssetPointerDown} onPointerMove={onAssetPointerMove} onPointerUp={onAssetPointerUp} />
+      <AssetViews assets={settings.assets} selection={selection} preview={assetDragPreview} onPointerDown={onAssetPointerDown} onPointerMove={onAssetPointerMove} onPointerUp={onAssetPointerUp} onDoubleClick={onAssetDoubleClick} />
       <SharedBusViews buses={settings.sharedBuses} />
       <ShapeViews shapes={settings.shapes} selection={selection} preview={shapeDragPreview} onPointerDown={onShapePointerDown} onPointerMove={onShapePointerMove} onPointerUp={onShapePointerUp} onDoubleClick={onShapeDoubleClick} />
       <StructuredBlockViews blocks={settings.structuredBlocks} />
@@ -347,12 +348,12 @@ function BusArrow({ x, y, vertical, reverse, color }: { x: number; y: number; ve
   return <polygon points={points} fill={color} />;
 }
 
-function AssetViews({ assets, selection, preview, onPointerDown, onPointerMove, onPointerUp }: { assets: LayoutSettings['assets']; selection?: ReadonlySet<string>; preview?: DiagramViewProps['assetDragPreview']; onPointerDown?: DiagramViewProps['onAssetPointerDown']; onPointerMove?: DiagramViewProps['onAssetPointerMove']; onPointerUp?: DiagramViewProps['onAssetPointerUp'] }) {
+function AssetViews({ assets, selection, preview, onPointerDown, onPointerMove, onPointerUp, onDoubleClick }: { assets: LayoutSettings['assets']; selection?: ReadonlySet<string>; preview?: DiagramViewProps['assetDragPreview']; onPointerDown?: DiagramViewProps['onAssetPointerDown']; onPointerMove?: DiagramViewProps['onAssetPointerMove']; onPointerUp?: DiagramViewProps['onAssetPointerUp']; onDoubleClick?: DiagramViewProps['onAssetDoubleClick'] }) {
   return <g className="drawing-assets" pointerEvents="none">
     {assets.filter((asset) => asset.visible !== false).map((asset) => {
       const { x, y, width, height } = asset.geometry;
       const dx = preview?.id === asset.id ? preview.dx : 0; const dy = preview?.id === asset.id ? preview.dy : 0;
-      return <image key={asset.id} className={`drawing-asset${selection?.has(asset.id) ? ' is-selected' : ''}`} x={x + dx} y={y + dy} width={width} height={height} href={asset.source} opacity={asset.opacity ?? 1} preserveAspectRatio={asset.preserveAspectRatio === false ? 'none' : 'xMidYMid meet'} aria-label={asset.alt ?? asset.id} pointerEvents="all" onPointerDown={(event) => { event.stopPropagation(); const point = svgPointerPoint(event); if (point) { event.currentTarget.setPointerCapture?.(event.pointerId); onPointerDown?.(asset.id, event.pointerId, point); } }} onPointerMove={(event) => { const point = svgPointerPoint(event); if (point) onPointerMove?.(event.pointerId, point); }} onPointerUp={(event) => { event.stopPropagation(); const point = svgPointerPoint(event); if (point) onPointerUp?.(event.pointerId, point); }} />;
+      return <image key={asset.id} className={`drawing-asset${selection?.has(asset.id) ? ' is-selected' : ''}`} x={x + dx} y={y + dy} width={width} height={height} href={asset.source} opacity={asset.opacity ?? 1} preserveAspectRatio={asset.preserveAspectRatio === false ? 'none' : 'xMidYMid meet'} aria-label={asset.alt ?? asset.id} pointerEvents="all" onPointerDown={(event) => { event.stopPropagation(); const point = svgPointerPoint(event); if (point) { event.currentTarget.setPointerCapture?.(event.pointerId); onPointerDown?.(asset.id, event.pointerId, point); } }} onPointerMove={(event) => { const point = svgPointerPoint(event); if (point) onPointerMove?.(event.pointerId, point); }} onPointerUp={(event) => { event.stopPropagation(); const point = svgPointerPoint(event); if (point) onPointerUp?.(event.pointerId, point); }} onDoubleClick={(event) => { event.stopPropagation(); onDoubleClick?.(asset.id); }} />;
     })}
   </g>;
 }
