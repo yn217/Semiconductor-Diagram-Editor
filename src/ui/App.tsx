@@ -84,6 +84,7 @@ export function App() {
   const [connectionPreview, setConnectionPreview] = useState<{ source: Point; target: Point } | undefined>(undefined);
   const pendingModulePortRef = useRef<{ endpoint: string; moduleName: string; pointerId: number; start: Point; current: Point } | undefined>(undefined);
   const pendingNetLabelRef = useRef<{ netId: string; labelId: string; pointerId: number; point?: Point } | undefined>(undefined);
+  const pendingAnnotationRef = useRef<{ annotationId: string; pointerId: number; start: Point; current: Point } | undefined>(undefined);
   const [modulePortPreview, setModulePortPreview] = useState<Point | undefined>(undefined);
   const [hierarchyDrag, setHierarchyDrag] = useState<{
     ids: readonly string[];
@@ -963,6 +964,33 @@ export function App() {
     });
   }, [diagram?.settings.routingGrid, editDrawing, viewPrefs.snapToGrid]);
 
+  const onAnnotationPointerDown = useCallback((annotationId: string, pointerId: number, point: Point) => {
+    pendingAnnotationRef.current = { annotationId, pointerId, start: point, current: point };
+  }, []);
+  const onAnnotationPointerMove = useCallback((pointerId: number, point: Point) => {
+    const pending = pendingAnnotationRef.current;
+    if (pending?.pointerId === pointerId) pending.current = point;
+  }, []);
+  const onAnnotationPointerUp = useCallback((pointerId: number, point: Point) => {
+    const pending = pendingAnnotationRef.current;
+    pendingAnnotationRef.current = undefined;
+    if (!pending || pending.pointerId !== pointerId) return;
+    const dx = point.x - pending.start.x;
+    const dy = point.y - pending.start.y;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    const grid = diagram?.settings.grid ?? 5;
+    const snap = viewPrefs.snapToGrid;
+    editDrawing(`自由テキスト移動: ${pending.annotationId}`, (drawing) => ({
+      ...drawing,
+      labels: (drawing.labels ?? []).map((annotation) => {
+        if (annotation.id !== pending.annotationId) return annotation;
+        const x = annotation.geometry.x + dx;
+        const y = annotation.geometry.y + dy;
+        return { ...annotation, geometry: { ...annotation.geometry, x: snap ? Math.round(x / grid) * grid : x, y: snap ? Math.round(y / grid) * grid : y } };
+      }),
+    }));
+  }, [diagram?.settings.grid, editDrawing, viewPrefs.snapToGrid]);
+
   useEffect(() => {
     if (interaction.tool !== 'connect') setConnectionSource(undefined);
   }, [interaction.tool]);
@@ -1560,6 +1588,9 @@ export function App() {
                     onNetLabelPointerMove={onNetLabelPointerMove}
                     onNetLabelPointerUp={onNetLabelPointerUp}
                     onAnnotationDoubleClick={onAnnotationDoubleClick}
+                    onAnnotationPointerDown={onAnnotationPointerDown}
+                    onAnnotationPointerMove={onAnnotationPointerMove}
+                    onAnnotationPointerUp={onAnnotationPointerUp}
                     connectionPreview={connectionPreview}
                 >
                   {showDebugOverlay ? <DebugOverlay scene={renderScene} /> : undefined}

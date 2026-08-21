@@ -36,6 +36,9 @@ export interface CanvasProps {
   onNetLabelPointerMove?: (pointerId: number, point: Point) => void;
   onNetLabelPointerUp?: (pointerId: number, point: Point) => void;
   onAnnotationDoubleClick?: (annotationId: string) => void;
+  onAnnotationPointerDown?: (annotationId: string, pointerId: number, point: Point) => void;
+  onAnnotationPointerMove?: (pointerId: number, point: Point) => void;
+  onAnnotationPointerUp?: (pointerId: number, point: Point) => void;
   connectionPreview?: { source: Point; target: Point };
 }
 
@@ -59,6 +62,9 @@ export function Canvas({
   onNetLabelPointerMove,
   onNetLabelPointerUp,
   onAnnotationDoubleClick,
+  onAnnotationPointerDown,
+  onAnnotationPointerMove,
+  onAnnotationPointerUp,
   connectionPreview,
 }: CanvasProps) {
   const {
@@ -105,7 +111,7 @@ export function Canvas({
       {settings.view.showGrid && <VisualGrid spacing={settings.grid} viewport={v} />}
       {settings.view.showGuides && <PersistentGuides guides={settings.guides} viewport={v} />}
 
-      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp} onAnnotationDoubleClick={onAnnotationDoubleClick} connectionPreview={connectionPreview} />
+      <DiagramView layout={layout} settings={settings} selection={selection} dragPreview={dragPreview} onSelect={onSelect} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp} onAnnotationDoubleClick={onAnnotationDoubleClick} onAnnotationPointerDown={onAnnotationPointerDown} onAnnotationPointerMove={onAnnotationPointerMove} onAnnotationPointerUp={onAnnotationPointerUp} connectionPreview={connectionPreview} />
 
       {snapGuides && <SnapGuideLines guides={snapGuides} viewport={v} />}
       {resizeHandles && <ResizeHandles handles={resizeHandles} viewport={v} />}

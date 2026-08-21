@@ -36,10 +36,13 @@ export interface DiagramViewProps {
   onNetLabelPointerMove?: (pointerId: number, point: Point) => void;
   onNetLabelPointerUp?: (pointerId: number, point: Point) => void;
   onAnnotationDoubleClick?: (annotationId: string) => void;
+  onAnnotationPointerDown?: (annotationId: string, pointerId: number, point: Point) => void;
+  onAnnotationPointerMove?: (pointerId: number, point: Point) => void;
+  onAnnotationPointerUp?: (pointerId: number, point: Point) => void;
   connectionPreview?: { source: Point; target: Point };
 }
 
-export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, onNetLabelPointerDown, onNetLabelPointerMove, onNetLabelPointerUp, onAnnotationDoubleClick, connectionPreview }: DiagramViewProps) {
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortPointerDown, onPortPointerMove, onPortPointerUp, onModulePortPointerDown, onModulePortPointerMove, onModulePortPointerUp, onEdgeContextMenu, onNetLabelPointerDown, onNetLabelPointerMove, onNetLabelPointerUp, onAnnotationDoubleClick, onAnnotationPointerDown, onAnnotationPointerMove, onAnnotationPointerUp, connectionPreview }: DiagramViewProps) {
   return (
     <g className="diagram">
       <NodeView
@@ -51,7 +54,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp}
         ownerModuleName={layout.root.moduleName ?? ''}
       />
-      <AnnotationViews annotations={settings.annotations} onDoubleClick={onAnnotationDoubleClick} />
+      <AnnotationViews annotations={settings.annotations} onDoubleClick={onAnnotationDoubleClick} onPointerDown={onAnnotationPointerDown} onPointerMove={onAnnotationPointerMove} onPointerUp={onAnnotationPointerUp} />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
     </g>
   );
@@ -231,7 +234,7 @@ function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, o
   })}</g>;
 }
 
-function AnnotationViews({ annotations, onDoubleClick }: { annotations: LayoutSettings['annotations']; onDoubleClick?: (annotationId: string) => void }) {
+function AnnotationViews({ annotations, onDoubleClick, onPointerDown, onPointerMove, onPointerUp }: { annotations: LayoutSettings['annotations']; onDoubleClick?: (annotationId: string) => void; onPointerDown?: DiagramViewProps['onAnnotationPointerDown']; onPointerMove?: DiagramViewProps['onAnnotationPointerMove']; onPointerUp?: DiagramViewProps['onAnnotationPointerUp'] }) {
   return <g className="drawing-annotations" pointerEvents="visiblePainted">
     {annotations.filter((annotation) => annotation.visible !== false).map((annotation) => {
       const { x, y, width, height } = annotation.geometry;
@@ -244,7 +247,7 @@ function AnnotationViews({ annotations, onDoubleClick }: { annotations: LayoutSe
       const lineHeight = fontSize * 1.2;
       const textHeight = lines.length * lineHeight;
       const ty = annotation.verticalAlign === 'middle' ? y + (height - textHeight) / 2 + fontSize : annotation.verticalAlign === 'bottom' ? y + height - textHeight + fontSize : y + fontSize;
-      return <g key={annotation.id} className="drawing-annotation" transform={`translate(${x} ${y})`} onDoubleClick={(event) => { event.stopPropagation(); onDoubleClick?.(annotation.id); }}>
+      return <g key={annotation.id} className="drawing-annotation" transform={`translate(${x} ${y})`} onPointerDown={(event) => { event.stopPropagation(); const point = annotationPointerPoint(event); if (point) onPointerDown?.(annotation.id, event.pointerId, point); }} onPointerMove={(event) => { const point = annotationPointerPoint(event); if (point) onPointerMove?.(event.pointerId, point); }} onPointerUp={(event) => { event.stopPropagation(); const point = annotationPointerPoint(event); if (point) onPointerUp?.(event.pointerId, point); }} onDoubleClick={(event) => { event.stopPropagation(); onDoubleClick?.(annotation.id); }}>
         {annotation.callout && <line className="drawing-annotation__leader" x1={width / 2} y1={height / 2} x2={annotation.callout.x - x} y2={annotation.callout.y - y} stroke={color} strokeWidth={annotation.borderWidth ?? 1} />}
         {annotation.background && <rect className="drawing-annotation__background" x={0} y={0} width={width} height={height} rx={3} fill={annotation.background} fillOpacity={annotation.backgroundOpacity ?? 1} stroke={annotation.border ?? 'none'} strokeWidth={annotation.borderWidth ?? 1} />}
         <text x={tx - x} y={ty - y} textAnchor={anchor} fill={color} fontFamily={annotation.fontFamily ?? 'Arial, sans-serif'} fontSize={fontSize} fontWeight={annotation.fontWeight} fontStyle={annotation.fontStyle}>
@@ -253,6 +256,17 @@ function AnnotationViews({ annotations, onDoubleClick }: { annotations: LayoutSe
       </g>;
     })}
   </g>;
+}
+
+function annotationPointerPoint(event: ReactPointerEvent<SVGGElement>): Point | undefined {
+  const svg = event.currentTarget.ownerSVGElement;
+  const ctm = svg?.getScreenCTM();
+  if (!svg || !ctm) return undefined;
+  const point = svg.createSVGPoint();
+  point.x = event.clientX;
+  point.y = event.clientY;
+  const model = point.matrixTransform(ctm.inverse());
+  return { x: model.x, y: model.y };
 }
 
 /** Convert a pointer event to the model coordinates used by the SVG diagram. */
