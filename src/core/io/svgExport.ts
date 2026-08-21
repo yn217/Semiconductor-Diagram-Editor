@@ -285,6 +285,10 @@ function renderAnnotation(annotation: LayoutSettings['annotations'][number]): Sv
   const textHeight = lines.length * lineHeight;
   const ty = annotation.verticalAlign === 'middle' ? (height - textHeight) / 2 + fontSize : annotation.verticalAlign === 'bottom' ? height - textHeight + fontSize : fontSize;
   const children: SvgNode[] = [];
+  const end = annotation.end ?? { x: x + width, y };
+  if (annotation.kind && annotation.kind !== 'text') {
+    children.push(line(0, 0, end.x - x, end.y - y, { stroke: annotation.lineColor ?? annotation.textColor ?? '#1f2937', 'stroke-width': annotation.lineWidth ?? 1.5, ...(annotation.lineDash ? { 'stroke-dasharray': annotation.lineDash } : {}) }));
+  }
   if (annotation.callout) children.push(line(width / 2, height / 2, annotation.callout.x - x, annotation.callout.y - y, { stroke: color, 'stroke-width': annotation.borderWidth ?? 1 }));
   if (annotation.background) children.push(rect(0, 0, width, height, { fill: annotation.background, 'fill-opacity': annotation.backgroundOpacity ?? 1, stroke: annotation.border ?? 'none', 'stroke-width': annotation.borderWidth ?? 1, rx: 3 }));
   children.push({ tag: 'text', attrs: { x: tx, y: ty, 'text-anchor': anchor, fill: color, 'font-family': annotation.fontFamily ?? 'Arial, sans-serif', 'font-size': fontSize, 'font-weight': annotation.fontWeight, 'font-style': annotation.fontStyle }, children: lines.map((value, index) => ({ tag: 'tspan', attrs: { x: tx, dy: index === 0 ? 0 : lineHeight }, text: value })) });

@@ -465,6 +465,27 @@ export function App() {
     }));
   }, [editDrawing]);
 
+  const onInsertStageSpan = useCallback(() => {
+    editDrawing('Stage Span挿入', (drawing) => ({
+      ...drawing,
+      labels: [...(drawing.labels ?? []), {
+        id: `stage_span_${Date.now()}`,
+        kind: 'span',
+        layerId: drawing.activeLayerId ?? 'default',
+        text: 'Stage 1',
+        geometry: { x: 120, y: 80, width: 220, height: 24 },
+        end: { x: 340, y: 80 },
+        arrow: 'both',
+        lineColor: '#2563eb',
+        lineWidth: 1.5,
+        fontSize: 12,
+        textColor: '#2563eb',
+        textAlign: 'center',
+        verticalAlign: 'bottom',
+      }],
+    }));
+  }, [editDrawing]);
+
   const onCopy = useCallback(() => {
     const placements = loaded?.resolved.drawing.symbolPlacements ?? [];
     const symbols = (loaded?.resolved.circuit.moduleDefinitions ?? []).flatMap((module) => module.symbols.filter((symbol) => selection.has(symbol.id)));
@@ -1538,6 +1559,7 @@ export function App() {
             onInsertAnnotation={onInsertAnnotation}
             onInsertAsset={onInsertAsset}
             onInsertSharedBus={onInsertSharedBus}
+            onInsertStageSpan={onInsertStageSpan}
             onApplyStyle={(property, value) => {
               const selectedNode = flat.find((node) => selection.has(node.id));
               if (!selectedNode) return;

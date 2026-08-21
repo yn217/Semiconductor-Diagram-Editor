@@ -294,7 +294,17 @@ function AnnotationViews({ annotations, onDoubleClick, onPointerDown, onPointerM
       const lineHeight = fontSize * 1.2;
       const textHeight = lines.length * lineHeight;
       const ty = annotation.verticalAlign === 'middle' ? y + (height - textHeight) / 2 + fontSize : annotation.verticalAlign === 'bottom' ? y + height - textHeight + fontSize : y + fontSize;
+      const end = annotation.end ?? { x: x + width, y };
+      const localEnd = { x: end.x - x, y: end.y - y };
+      const lineColor = annotation.lineColor ?? color;
+      const lineWidth = annotation.lineWidth ?? 1.5;
+      const annotationKind = annotation.kind ?? 'text';
+      const lineShape = annotationKind === 'bracket' || annotationKind === 'brace'
+        ? <path d={annotationKind === 'bracket' ? `M0,0 L0,${height} M0,0 L${localEnd.x},0 M0,${height} L${localEnd.x},${height}` : `M0,0 Q${localEnd.x / 2},${height / 2} ${localEnd.x},0 M0,${height} Q${localEnd.x / 2},${height / 2} ${localEnd.x},${height}`} fill="none" stroke={lineColor} strokeWidth={lineWidth} strokeDasharray={annotation.lineDash} />
+        : <line x1={0} y1={0} x2={localEnd.x} y2={localEnd.y} stroke={lineColor} strokeWidth={lineWidth} strokeDasharray={annotation.lineDash} />;
       return <g key={annotation.id} className="drawing-annotation" transform={`translate(${x} ${y})`} onPointerDown={(event) => { event.stopPropagation(); const point = annotationPointerPoint(event); if (point) onPointerDown?.(annotation.id, event.pointerId, point); }} onPointerMove={(event) => { const point = annotationPointerPoint(event); if (point) onPointerMove?.(event.pointerId, point); }} onPointerUp={(event) => { event.stopPropagation(); const point = annotationPointerPoint(event); if (point) onPointerUp?.(event.pointerId, point); }} onDoubleClick={(event) => { event.stopPropagation(); onDoubleClick?.(annotation.id); }}>
+        {annotationKind !== 'text' && lineShape}
+        {annotationKind !== 'text' && annotation.arrow && <AnnotationArrows start={{ x: 0, y: 0 }} end={localEnd} mode={annotation.arrow} size={8} color={lineColor} />}
         {annotation.callout && <line className="drawing-annotation__leader" x1={width / 2} y1={height / 2} x2={annotation.callout.x - x} y2={annotation.callout.y - y} stroke={color} strokeWidth={annotation.borderWidth ?? 1} />}
         {annotation.background && <rect className="drawing-annotation__background" x={0} y={0} width={width} height={height} rx={3} fill={annotation.background} fillOpacity={annotation.backgroundOpacity ?? 1} stroke={annotation.border ?? 'none'} strokeWidth={annotation.borderWidth ?? 1} />}
         <text x={tx - x} y={ty - y} textAnchor={anchor} fill={color} fontFamily={annotation.fontFamily ?? 'Arial, sans-serif'} fontSize={fontSize} fontWeight={annotation.fontWeight} fontStyle={annotation.fontStyle}>
@@ -303,6 +313,14 @@ function AnnotationViews({ annotations, onDoubleClick, onPointerDown, onPointerM
       </g>;
     })}
   </g>;
+}
+
+function AnnotationArrows({ start, end, mode, size, color }: { start: Point; end: Point; mode: NonNullable<LayoutSettings['annotations'][number]['arrow']>; size: number; color: string }) {
+  const head = (tip: Point, other: Point, key: string) => {
+    const dx = tip.x - other.x; const dy = tip.y - other.y; const len = Math.hypot(dx, dy) || 1; const ux = dx / len; const uy = dy / len; const nx = -uy; const ny = ux; const base = { x: tip.x - ux * size, y: tip.y - uy * size };
+    return <polygon key={key} points={`${tip.x},${tip.y} ${base.x + nx * size * .45},${base.y + ny * size * .45} ${base.x - nx * size * .45},${base.y - ny * size * .45}`} fill={color} />;
+  };
+  return <>{(mode === 'start' || mode === 'both') && head(start, end, 'start')}{(mode === 'end' || mode === 'both') && head(end, start, 'end')}</>;
 }
 
 function annotationPointerPoint(event: ReactPointerEvent<SVGGElement>): Point | undefined {

@@ -438,6 +438,12 @@ export interface DrawingGeometryJson {
 }
 
 export interface DrawingAnnotationJson extends DrawingGeometryJson {
+  kind?: 'text' | 'line' | 'span' | 'bracket' | 'brace' | 'leader';
+  end?: Point;
+  arrow?: 'none' | 'start' | 'end' | 'both';
+  lineColor?: string;
+  lineWidth?: number;
+  lineDash?: string;
   text?: string;
   fontFamily?: string;
   fontSize?: number;
