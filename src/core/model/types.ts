@@ -321,7 +321,8 @@ export interface DrawingJson {
   symbolPlacements?: DrawingGeometryJson[];
   portPlacements?: DrawingPortPlacementJson[];
   netRoutes?: DrawingNetRouteJson[];
-  labels?: DrawingGeometryJson[];
+  /** Free presentation text/callouts. These are not electrical net labels. */
+  labels?: DrawingAnnotationJson[];
   /** Net/signal labels are presentation-only and never affect connectivity. */
   netLabels?: DrawingNetLabelJson[];
   module?: {
@@ -417,11 +418,28 @@ export interface DrawingLayerJson {
 
 export interface DrawingGeometryJson {
   id: string;
+  visible?: boolean;
   layerId?: string;
   instanceId?: string;
   moduleId?: string;
   geometry: { x: number; y: number; width: number; height: number; rotation?: number };
   zIndex?: number;
+}
+
+export interface DrawingAnnotationJson extends DrawingGeometryJson {
+  text?: string;
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: string | number;
+  fontStyle?: string;
+  textColor?: string;
+  textAlign?: 'left' | 'center' | 'right';
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+  background?: string;
+  backgroundOpacity?: number;
+  border?: string;
+  borderWidth?: number;
+  callout?: { x: number; y: number };
 }
 
 export interface DrawingPortPlacementJson {

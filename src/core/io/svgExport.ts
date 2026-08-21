@@ -44,6 +44,7 @@ export function exportSvg(
   children.push(styleNode());
   children.push(rect(-margin, -margin, fullW, fullH, { fill: settings.background }));
   children.push(renderNode(layout.root, settings));
+  children.push(...settings.annotations.filter((annotation) => annotation.visible !== false).map(renderAnnotation));
 
   const root = node(
     'svg',
@@ -232,6 +233,23 @@ function edge(e: LayoutEdge, settings: LayoutSettings): SvgNode {
   });
 
   return g({ class: `edge edge--${e.net.role ?? 'data'}` }, children);
+}
+
+function renderAnnotation(annotation: LayoutSettings['annotations'][number]): SvgNode {
+  const { x, y, width, height } = annotation.geometry;
+  const lines = (annotation.text ?? annotation.id).split(/\r?\n/);
+  const fontSize = annotation.fontSize ?? 14;
+  const color = annotation.textColor ?? '#1f2937';
+  const anchor = annotation.textAlign === 'center' ? 'middle' : annotation.textAlign === 'right' ? 'end' : 'start';
+  const tx = annotation.textAlign === 'center' ? width / 2 : annotation.textAlign === 'right' ? width : 0;
+  const lineHeight = fontSize * 1.2;
+  const textHeight = lines.length * lineHeight;
+  const ty = annotation.verticalAlign === 'middle' ? (height - textHeight) / 2 + fontSize : annotation.verticalAlign === 'bottom' ? height - textHeight + fontSize : fontSize;
+  const children: SvgNode[] = [];
+  if (annotation.callout) children.push(line(width / 2, height / 2, annotation.callout.x - x, annotation.callout.y - y, { stroke: color, 'stroke-width': annotation.borderWidth ?? 1 }));
+  if (annotation.background) children.push(rect(0, 0, width, height, { fill: annotation.background, 'fill-opacity': annotation.backgroundOpacity ?? 1, stroke: annotation.border ?? 'none', 'stroke-width': annotation.borderWidth ?? 1, rx: 3 }));
+  children.push({ tag: 'text', attrs: { x: tx, y: ty, 'text-anchor': anchor, fill: color, 'font-family': annotation.fontFamily ?? 'Arial, sans-serif', 'font-size': fontSize, 'font-weight': annotation.fontWeight, 'font-style': annotation.fontStyle }, children: lines.map((value, index) => ({ tag: 'tspan', attrs: { x: tx, dy: index === 0 ? 0 : lineHeight }, text: value })) });
+  return g({ class: 'drawing-annotation', transform: `translate(${r2(x)} ${r2(y)})` }, children);
 }
 
 function arrow(a: { x: number; y: number } | undefined, b: { x: number; y: number } | undefined, size: number): SvgNode {

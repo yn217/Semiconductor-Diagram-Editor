@@ -5,7 +5,7 @@
  * px も 1:1、% は与えられた基準値に対する割合として解く。
  */
 
-import type { DrawingJson, DrawingNetLabelJson, EdgeMeasures, GuideJson, Measure, Point, SignalVisibility } from '../model/types';
+import type { DrawingAnnotationJson, DrawingJson, DrawingNetLabelJson, EdgeMeasures, GuideJson, Measure, Point, SignalVisibility } from '../model/types';
 
 export interface Edges {
   top: number;
@@ -51,6 +51,7 @@ export interface LayoutSettings {
   portPlacements: Record<string, Point>;
   symbolRotations: Record<string, number>;
   netLabels: Record<string, DrawingNetLabelJson[]>;
+  annotations: DrawingAnnotationJson[];
 
   /** 配置の間隔。 */
   spacing: { node: number; layer: number; edge: number };
@@ -125,6 +126,7 @@ export function resolveLayoutSettings(drawing: DrawingJson | undefined): LayoutS
       (d.symbolPlacements ?? []).filter((placement) => typeof placement.id === 'string' && Number.isFinite(placement.geometry?.rotation)).map((placement) => [placement.instanceId ?? placement.id, normalizeRotation(placement.geometry.rotation!)]),
     ),
     netLabels: groupNetLabels(d.netLabels),
+    annotations: d.labels ?? [],
 
     spacing: {
       node: pickNumber(spacing['node'], 48),

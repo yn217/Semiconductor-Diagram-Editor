@@ -50,6 +50,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} onPortPointerMove={onPortPointerMove} onPortPointerUp={onPortPointerUp} onModulePortPointerDown={onModulePortPointerDown} onModulePortPointerMove={onModulePortPointerMove} onModulePortPointerUp={onModulePortPointerUp} onEdgeContextMenu={onEdgeContextMenu} onNetLabelPointerDown={onNetLabelPointerDown} onNetLabelPointerMove={onNetLabelPointerMove} onNetLabelPointerUp={onNetLabelPointerUp}
         ownerModuleName={layout.root.moduleName ?? ''}
       />
+      <AnnotationViews annotations={settings.annotations} />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
     </g>
   );
@@ -227,6 +228,30 @@ function PortHitAreas({ node, ownerModuleName, onPortClick, onPortPointerDown, o
       onPointerUp={(event: ReactPointerEvent<SVGRectElement>) => { event.stopPropagation(); const port = { endpoint, moduleName: ownerModuleName, direction: placement.port.direction, width: placement.port.width }; onPortPointerUp?.(port, event.pointerId); if (endpoint.startsWith('$self.')) onModulePortPointerUp?.(port, event.pointerId, svgPointerPoint(event)); }}
       onClick={(event) => event.stopPropagation()} />;
   })}</g>;
+}
+
+function AnnotationViews({ annotations }: { annotations: LayoutSettings['annotations'] }) {
+  return <g className="drawing-annotations" pointerEvents="none">
+    {annotations.filter((annotation) => annotation.visible !== false).map((annotation) => {
+      const { x, y, width, height } = annotation.geometry;
+      const textValue = annotation.text ?? annotation.id;
+      const lines = textValue.split(/\r?\n/);
+      const fontSize = annotation.fontSize ?? 14;
+      const color = annotation.textColor ?? '#1f2937';
+      const anchor = annotation.textAlign === 'center' ? 'middle' : annotation.textAlign === 'right' ? 'end' : 'start';
+      const tx = annotation.textAlign === 'center' ? x + width / 2 : annotation.textAlign === 'right' ? x + width : x;
+      const lineHeight = fontSize * 1.2;
+      const textHeight = lines.length * lineHeight;
+      const ty = annotation.verticalAlign === 'middle' ? y + (height - textHeight) / 2 + fontSize : annotation.verticalAlign === 'bottom' ? y + height - textHeight + fontSize : y + fontSize;
+      return <g key={annotation.id} className="drawing-annotation" transform={`translate(${x} ${y})`}>
+        {annotation.callout && <line className="drawing-annotation__leader" x1={width / 2} y1={height / 2} x2={annotation.callout.x - x} y2={annotation.callout.y - y} stroke={color} strokeWidth={annotation.borderWidth ?? 1} />}
+        {annotation.background && <rect className="drawing-annotation__background" x={0} y={0} width={width} height={height} rx={3} fill={annotation.background} fillOpacity={annotation.backgroundOpacity ?? 1} stroke={annotation.border ?? 'none'} strokeWidth={annotation.borderWidth ?? 1} />}
+        <text x={tx - x} y={ty - y} textAnchor={anchor} fill={color} fontFamily={annotation.fontFamily ?? 'Arial, sans-serif'} fontSize={fontSize} fontWeight={annotation.fontWeight} fontStyle={annotation.fontStyle}>
+          {lines.map((line, index) => <tspan key={`${annotation.id}-${index}`} x={tx - x} dy={index === 0 ? 0 : lineHeight}>{line}</tspan>)}
+        </text>
+      </g>;
+    })}
+  </g>;
 }
 
 /** Convert a pointer event to the model coordinates used by the SVG diagram. */
