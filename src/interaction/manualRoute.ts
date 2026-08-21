@@ -23,6 +23,15 @@ export function setManualWaypointsMutator(moduleName: string, netName: string, w
   };
 }
 
+/** Set the visual flow indicator without changing Net endpoints or geometry. */
+export function setNetArrowMutator(moduleName: string, netName: string, arrow: NetJson['arrow'], arrowSize?: number): (current: CircuitJson) => CircuitJson {
+  return (current) => updateNet(current, moduleName, netName, (net) => ({
+    ...net,
+    arrow,
+    ...(arrowSize !== undefined ? { arrowSize } : {}),
+  }));
+}
+
 export function addManualWaypointMutator(moduleName: string, netName: string, index: number, point: Point): (current: CircuitJson) => CircuitJson {
   return (current) => updateNet(current, moduleName, netName, (net) => {
     if (!validPoint(point)) return net;

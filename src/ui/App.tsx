@@ -48,7 +48,7 @@ import { getRoutingCoverage, getRoutingApplicationRate } from '../core/routing/o
 import { DebugOverlay } from '../render/DebugOverlay';
 import { insertSymbolMutator, type InsertSymbolSpec } from '../interaction/symbolInsert';
 import { addJunctionMutator, moveJunctionMutator } from '../interaction/junctionEdit';
-import { addManualWaypointMutator } from '../interaction/manualRoute';
+import { addManualWaypointMutator, setNetArrowMutator } from '../interaction/manualRoute';
 import { groupDrawingObjects, ungroupDrawingObject } from '../core/model/drawingGroups';
 import { moveSymbolsToModule, validateHierarchyMove } from '../interaction/hierarchyMove';
 import { connectPortsMutator, validateConnection, type ConnectionPort } from '../interaction/connection';
@@ -687,6 +687,11 @@ export function App() {
       const svg = event.currentTarget.ownerSVGElement;
       const ctm = svg?.getScreenCTM();
       if (!svg || !ctm || path.length < 2) return;
+      if (event.shiftKey) {
+        void editCircuitAt(`Net矢印設定: ${netName}`, setNetArrowMutator(moduleName || effectiveRoot, netName, 'end'));
+        setHierarchyNotice(`Net矢印: ${netName}`);
+        return;
+      }
       const point = svg.createSVGPoint();
       point.x = event.clientX;
       point.y = event.clientY;

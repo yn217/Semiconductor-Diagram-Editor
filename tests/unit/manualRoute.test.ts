@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addManualWaypointMutator, deleteManualWaypointMutator, moveManualSegmentMutator, moveManualWaypointMutator } from '../../src/interaction/manualRoute';
+import { addManualWaypointMutator, deleteManualWaypointMutator, moveManualSegmentMutator, moveManualWaypointMutator, setNetArrowMutator } from '../../src/interaction/manualRoute';
 import type { CircuitJson } from '../../src/core/model/types';
 
 const circuit = (): CircuitJson => ({ topModule: 'top', moduleDefinitions: [{ moduleName: 'top', ports: [], symbols: [], nets: [{ name: 'data', endpoints: ['u_a.Y', 'u_b.D'], waypoints: [{ x: 10, y: 20 }, { x: 40, y: 20 }, { x: 40, y: 60 }] }] }] });
@@ -18,5 +18,14 @@ describe('manual route mutators', () => {
   it('moves only an orthogonal segment coordinate', () => {
     const moved = moveManualSegmentMutator('top', 'data', 0, 35)(circuit());
     expect(moved.moduleDefinitions[0]!.nets[0]!.waypoints).toEqual([{ x: 10, y: 35 }, { x: 40, y: 35 }, { x: 40, y: 60 }]);
+  });
+
+  it('sets a visual arrow without changing endpoints or waypoints', () => {
+    const before = circuit();
+    const after = setNetArrowMutator('top', 'data', 'end', 10)(before);
+    expect(after.moduleDefinitions[0]!.nets[0]!.arrow).toBe('end');
+    expect(after.moduleDefinitions[0]!.nets[0]!.arrowSize).toBe(10);
+    expect(after.moduleDefinitions[0]!.nets[0]!.endpoints).toEqual(before.moduleDefinitions[0]!.nets[0]!.endpoints);
+    expect(after.moduleDefinitions[0]!.nets[0]!.waypoints).toEqual(before.moduleDefinitions[0]!.nets[0]!.waypoints);
   });
 });
