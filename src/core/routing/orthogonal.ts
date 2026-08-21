@@ -179,7 +179,7 @@ function routeNet(
   const obstacles = buildObstacleSet(frame);
 
   // Router v2 対応: keep-out リストを一度だけ構築
-  const keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }> = [];
+  const keepoutList: RoutingKeepout[] = [];
   if (ctx.settings.routing.avoidSymbols) {
     for (const child of frame.children) {
       if (child.instance && child.instance.routingGeometryVersion === 2) {
@@ -196,7 +196,7 @@ function routeNet(
           childPorts,
           DEFAULT_ROUTING_POLICY.symbolClearance,
         );
-        keepoutList.push({ bounds: child.rect, keepout, corridors });
+        keepoutList.push({ bounds: child.rect, keepout, corridors, ports: childPorts.map((port) => port.at) });
       }
     }
   }
@@ -388,6 +388,8 @@ export interface RouteScore {
   portDirectionViolations: number;
   /** Expanded symbol-clearance violations (soft; body penetration remains hard). */
   symbolClearanceViolations?: number;
+  /** Soft proximity violations near an unrelated Symbol Port. */
+  foreignPortClearanceViolations?: number;
   falseConnectionRisk: number;    // Priority 3 implementation
   bendCount: number;
   /** Soft preference penalty for exceeding RoutingPolicy.maxPreferredBends. */
@@ -446,6 +448,9 @@ export function compareRouteScore(a: RouteScore, b: RouteScore): number {
   if (a.portDirectionViolations !== b.portDirectionViolations) {
     return a.portDirectionViolations - b.portDirectionViolations;
   }
+  const aPortClearance = a.foreignPortClearanceViolations ?? 0;
+  const bPortClearance = b.foreignPortClearanceViolations ?? 0;
+  if (aPortClearance !== bPortClearance) return aPortClearance - bPortClearance;
   const aClearance = a.symbolClearanceViolations ?? 0;
   const bClearance = b.symbolClearanceViolations ?? 0;
   if (aClearance !== bClearance) return aClearance - bClearance;
@@ -580,7 +585,7 @@ export function computeFalseConnectionRisk(path: Point[], existingPaths: Point[]
  */
 function computeRouteScore(
   path: Point[],
-  keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[] }>,
+  keepoutList: Array<{ bounds: Rect; keepout: Rect; corridors: Rect[]; ports?: Point[] }>,
   existingPaths: Point[][],
   bendCount: number,
   source?: PortDirectionConstraint,
@@ -589,6 +594,7 @@ function computeRouteScore(
   // Count keep-out violations (segments violating keep-out)
   let invalidObstacleCount = 0;
   let symbolClearanceViolations = 0;
+  let foreignPortClearanceViolations = 0;
   for (const item of keepoutList) {
     for (let i = 0; i < path.length - 1; i++) {
       const p1 = path[i]!;
@@ -607,6 +613,18 @@ function computeRouteScore(
   }
 
   const portDirectionViolations = countPortDirectionViolations(path, source, destination);
+
+  // A near pass to an unrelated port is a soft false-connection risk. Count
+  // each port once; the two endpoints of this branch are explicitly exempt.
+  const endpointAt = [source?.at, destination?.at].filter((point): point is Point => point !== undefined);
+  for (const item of keepoutList) {
+    for (const port of item.ports ?? []) {
+      if (endpointAt.some((endpoint) => Math.hypot(endpoint.x - port.x, endpoint.y - port.y) < 0.01)) continue;
+      if (path.some((from, index) => index < path.length - 1 && pointToSegmentDistance(port, from, path[index + 1]!) < DEFAULT_ROUTING_POLICY.foreignPortClearance)) {
+        foreignPortClearanceViolations++;
+      }
+    }
+  }
 
   // False-connection risk
   const falseConnectionRisk = computeFalseConnectionRisk(path, existingPaths);
@@ -682,6 +700,7 @@ function computeRouteScore(
     invalidObstacleCount,
     portDirectionViolations,
     symbolClearanceViolations,
+    foreignPortClearanceViolations,
     falseConnectionRisk,
     bendCount,
     preferredBendExcess: Math.max(0, bendCount - DEFAULT_ROUTING_POLICY.maxPreferredBends),
@@ -1163,8 +1182,8 @@ function routeBranchV2(
       { name: '', score: (score) => score },
       { name: 'parallel-spacing', score: (score) => ({ ...score, falseConnectionRisk: 0 }) },
       { name: 'preferred-bend-count', score: (score) => ({ ...score, falseConnectionRisk: 0, preferredBendExcess: 0 }) },
-      { name: 'foreign-port-clearance', score: (score) => ({ ...score, falseConnectionRisk: 0, preferredBendExcess: 0 }) },
-      { name: 'symbol-clearance', score: (score) => ({ ...score, falseConnectionRisk: 0, preferredBendExcess: 0, symbolClearanceViolations: 0 }) },
+      { name: 'foreign-port-clearance', score: (score) => ({ ...score, falseConnectionRisk: 0, preferredBendExcess: 0, foreignPortClearanceViolations: 0 }) },
+      { name: 'symbol-clearance', score: (score) => ({ ...score, falseConnectionRisk: 0, preferredBendExcess: 0, foreignPortClearanceViolations: 0, symbolClearanceViolations: 0 }) },
     ];
     let bestCandidate: { path: Point[]; score: RouteScore; bendCount: number } | undefined;
     for (let stageIndex = 0; stageIndex < stages.length; stageIndex++) {
@@ -1172,6 +1191,7 @@ function routeBranchV2(
       const viable = candidates
         .filter((candidate) => candidate.score.invalidObstacleCount === 0
           && candidate.score.portDirectionViolations === 0
+          && (stageIndex >= 3 || (candidate.score.foreignPortClearanceViolations ?? 0) === 0)
           && (stageIndex >= 4 || (candidate.score.symbolClearanceViolations ?? 0) === 0))
         .map((candidate) => ({ ...candidate, score: stage.score(candidate.score) }))
         .sort((a, b) => compareRouteScore(a.score, b.score));
@@ -1223,6 +1243,22 @@ function routeBranchV2(
   return [trunk.at, trunkLeadEnd, branchLeadEnd, branch.at];
 }
 
+interface RoutingKeepout {
+  bounds: Rect;
+  keepout: Rect;
+  corridors: Rect[];
+  ports: Point[];
+}
+
+function pointToSegmentDistance(point: Point, from: Point, to: Point): number {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared <= 0.000001) return Math.hypot(point.x - from.x, point.y - from.y);
+  const t = Math.max(0, Math.min(1, ((point.x - from.x) * dx + (point.y - from.y) * dy) / lengthSquared));
+  return Math.hypot(point.x - (from.x + t * dx), point.y - (from.y + t * dy));
+}
+
 /**
  * Reject a candidate that immediately backtracks inside a port escape channel.
  * A longer lead is useless if the next candidate segment turns back toward the
@@ -1266,6 +1302,7 @@ function relaxationRulesFor(score: RouteScore): string[] {
   if ((score.preferredBendExcess ?? Math.max(0, score.bendCount - DEFAULT_ROUTING_POLICY.maxPreferredBends)) > 0) {
     rules.push('preferred-bend-count');
   }
+  if ((score.foreignPortClearanceViolations ?? 0) > 0) rules.push('foreign-port-clearance');
   if ((score.symbolClearanceViolations ?? 0) > 0) rules.push('symbol-clearance');
   return rules;
 }
