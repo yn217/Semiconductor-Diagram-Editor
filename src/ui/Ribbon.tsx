@@ -69,6 +69,9 @@ export function Ribbon({
   onAddVerticalGuide,
   onDeleteGuide,
   onDeleteAllGuides,
+  onCopy = () => undefined,
+  onCut = () => undefined,
+  onPaste = () => undefined,
 }: {
   tool: Tool;
   setTool: (t: Tool) => void;
@@ -119,6 +122,9 @@ export function Ribbon({
   onAddVerticalGuide: () => void;
   onDeleteGuide: (id: string) => void;
   onDeleteAllGuides: () => void;
+  onCopy?: () => void;
+  onCut?: () => void;
+  onPaste?: () => void;
 }) {
   const [activeTab, setActiveTab] = useState('ホーム');
 
@@ -231,6 +237,9 @@ export function Ribbon({
             <div className="ribbon-group">
               <div className="ribbon-group__rows">
                 <div className="ribbon-row">
+                  <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onCopy} disabled={selection.size === 0} title="選択Symbolをコピー">コピー</button>
+                  <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onCut} disabled={selection.size === 0} title="選択Symbolを切り取り">切り取り</button>
+                  <button type="button" className="ribbon-btn ribbon-btn--small" onClick={onPaste} title="Symbolを貼り付け">貼り付け</button>
                   <button
                     type="button"
                     className={`ribbon-btn ribbon-btn--icon ${tool === 'select' ? 'ribbon-btn--active' : ''}`}

@@ -18,7 +18,7 @@ import { resolveSymbolStyle } from '../core/symbols/style';
 import { useCanvasInteraction, type HierarchyDropTarget } from '../interaction/useCanvasInteraction';
 import { isTextEntryTarget } from '../interaction/bindings';
 import { positionConstraint, sizeConstraint, upsertConstraint } from '../interaction/symbolEdits';
-import type { DetailLevel, GuideJson, Point, Rect } from '../core/model/types';
+import type { DetailLevel, GuideJson, Point, Rect, SymbolJson } from '../core/model/types';
 import { parseStylesheet } from '../core/style/parser';
 import type { StyleUpdateOp } from '../core/document/styleMutation';
 import { locateAllInSource, type SourceRange } from '../core/io/sourceLocate';
@@ -78,6 +78,7 @@ export function App() {
     return () => window.removeEventListener('symbol-definition-saved', registerStored);
   }, []);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  const clipboardRef = useRef<SymbolJson[]>([]);
   const [connectionSource, setConnectionSource] = useState<ConnectionPort | undefined>();
   const pendingConnectionRef = useRef<{ port: ConnectionPort; pointerId: number; dragging: boolean; sourcePoint?: Point } | undefined>(undefined);
   const [connectionPreview, setConnectionPreview] = useState<{ source: Point; target: Point } | undefined>(undefined);
@@ -385,6 +386,54 @@ export function App() {
     },
     [editCircuitAt, effectiveRoot],
   );
+
+  const onCopy = useCallback(() => {
+    const symbols = (loaded?.resolved.circuit.moduleDefinitions ?? []).flatMap((module) => module.symbols.filter((symbol) => selection.has(symbol.id)));
+    clipboardRef.current = symbols.map((symbol) => structuredClone(symbol));
+    if (symbols.length > 0) setHierarchyNotice(`${symbols.length}個のSymbolをコピーしました`);
+  }, [loaded?.resolved.circuit.moduleDefinitions, selection]);
+
+  const onCut = useCallback(() => {
+    onCopy();
+    const selected = new Set(selection);
+    if (selected.size === 0) return;
+    void editCircuitAt('Symbol切り取り', (current) => ({
+      ...current,
+      moduleDefinitions: current.moduleDefinitions.map((module) => ({
+        ...module,
+        symbols: module.symbols.filter((symbol) => !selected.has(symbol.id)),
+        nets: module.nets.map((net) => ({ ...net, endpoints: net.endpoints.filter((endpoint) => !selected.has(endpoint.split('.')[0] ?? '')) })).filter((net) => net.endpoints.length >= 2),
+      })),
+    }));
+    setSelection(new Set());
+  }, [editCircuitAt, onCopy, selection]);
+
+  const onPaste = useCallback(() => {
+    const source = clipboardRef.current;
+    if (source.length === 0) return;
+    const target = effectiveRoot;
+    void editCircuitAt('Symbol貼り付け', (current) => {
+      const moduleIndex = current.moduleDefinitions.findIndex((module) => module.moduleName === target);
+      if (moduleIndex < 0) return current;
+      const module = current.moduleDefinitions[moduleIndex]!;
+      const usedIds = new Set(current.moduleDefinitions.flatMap((item) => item.symbols.map((symbol) => symbol.id)));
+      const usedNames = new Set(module.symbols.map((symbol) => symbol.instanceName));
+      const pasted: SymbolJson[] = source.map((symbol) => {
+        let id = `${symbol.id}-copy`;
+        let n = 2;
+        while (usedIds.has(id)) id = `${symbol.id}-copy${n++}`;
+        usedIds.add(id);
+        let instanceName = `${symbol.instanceName}_copy`;
+        n = 2;
+        while (usedNames.has(instanceName)) instanceName = `${symbol.instanceName}_copy${n++}`;
+        usedNames.add(instanceName);
+        return { ...structuredClone(symbol), id, instanceName };
+      });
+      const moduleDefinitions = [...current.moduleDefinitions];
+      moduleDefinitions[moduleIndex] = { ...module, symbols: [...module.symbols, ...pasted] };
+      return { ...current, moduleDefinitions };
+    });
+  }, [editCircuitAt, effectiveRoot]);
 
   /**
    * net segment の右クリックで手動 Junction を追加する (JCT-1 の第一歩、
@@ -866,6 +915,17 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const onClipboardShortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || isTextEntryTarget(event.target)) return;
+      if (event.key.toLowerCase() === 'c') { event.preventDefault(); onCopy(); }
+      else if (event.key.toLowerCase() === 'x') { event.preventDefault(); onCut(); }
+      else if (event.key.toLowerCase() === 'v') { event.preventDefault(); onPaste(); }
+    };
+    window.addEventListener('keydown', onClipboardShortcut);
+    return () => window.removeEventListener('keydown', onClipboardShortcut);
+  }, [onCopy, onCut, onPaste]);
+
+  useEffect(() => {
     setPortProvider(createPortProvider(resolveSymbolStyle(undefined)));
     // PRJ-001 (CHATGPT_CONVERSATION_PRODUCT_SPEC.md §6.1 / GAP_CLOSURE_IMPLEMENTATION_SPEC.md
     // §11.1): 起動時に debug 用 Sample を自動選択しない。代わりに Welcome 画面
@@ -1284,6 +1344,9 @@ export function App() {
             onAddVerticalGuide={addVerticalGuide}
             onDeleteGuide={deleteGuide}
             onDeleteAllGuides={deleteAllGuides}
+            onCopy={onCopy}
+            onCut={onCut}
+            onPaste={onPaste}
             zoomPercent={interaction.zoomPercent}
             onOpenProjectFolder={onOpenProjectFolder}
             onSaveProjectFolder={onSaveProjectFolder}
