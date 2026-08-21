@@ -100,10 +100,10 @@ project.json ─┬─ circuit.json
 
 | 項目 | Implemented | Verified | Visually Approved | 根拠 |
 |---|---:|---:|---:|---|
-| Module resize Undo | 未実装 | 未検証 | 未承認 | Issue #15 / Draft PR #41 |
-| Rerouteの共有Undo/Redo | 未実装 | 未検証 | 未承認 | Issue #16 / Draft PR #46 |
-| Module self-port Router v2 | 未実装 | 未検証 | 未承認 | Issue #17 / Draft PR #44 |
-| File System Access API fallback | 未実装 | 未検証 | N/A | Issue #32 / Draft PR #43 |
+| Module resize Undo | ✅ | ✅ | 未承認 | `e2e/module-resize.spec.ts` |
+| Rerouteの共有Undo/Redo | ✅ | ✅ | 未承認 | `e2e/r2-mux-dff-vertical-slice.spec.ts` |
+| Module self-port Router v2 | ✅ | ✅ | 未承認 | `tests/unit/routingMicrobench.test.ts` |
+| File System Access API fallback | ✅ | ✅ | N/A | `tests/unit/documentStoreWorkspace.test.ts` |
 | RoutingPolicy clearances / role lead | 一部 | ✅ | N/A | `src/core/routing/policy.ts`, `tests/unit/schematicLint.test.ts` |
 | 必須6 Golden | ✅ | ✅ | 未承認 | `tests/golden/manifest.json` |
 
@@ -138,7 +138,7 @@ project.json ─┬─ circuit.json
 - 固定サイズ Symbol のリサイズ制約は Canvas/Inspector/Ribbon/MCP 全経路で統一済み
   ([`src/core/symbols/capability.ts`](src/core/symbols/capability.ts)) だが、これは
   レイアウトの Geometry 一元化そのものではない。
-- PR-10 (統一履歴と再配線Undo、`GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §12) は未着手。
+- PR-10 (統一履歴と再配線Undo、`GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §12) は共有履歴へ統合済み。
   原因を具体的に特定済み: `runReroute()` ([`src/ui/useDiagramLayout.ts`](src/ui/useDiagramLayout.ts))
   は `setRefined()` でReactのローカルstateを直接書き換えるだけで、
   document store ([`src/state/documentStore.ts`](src/state/documentStore.ts)、
@@ -163,7 +163,7 @@ project.json ─┬─ circuit.json
 - 起動時に v1 サンプルを自動で開くのをやめ、Welcome 画面から既存プロジェクトを開く
   ことに加え、新規 v2 project 作成フロー (`✨ 新規プロジェクトを作成`) も実装済み
   ([`src/core/io/createProject.ts`](src/core/io/createProject.ts))。File System
-  Access API 非対応ブラウザでの fallback は未実装。
+  Access API 非対応ブラウザでは従来のダウンロード保存へフォールバックする。
 - 必須6記号 (MUX/DFF/DFFE/2FF Synchronizer/ICG/Logic Cloud) の Golden 承認は
   MUX/DFF の2件のみで、承認 workflow (manifest + human approval) も未整備。
 - 配線マイクロベンチ4回路 (`GAP_CLOSURE_IMPLEMENTATION_SPEC.md` §7.6) は fixture と
