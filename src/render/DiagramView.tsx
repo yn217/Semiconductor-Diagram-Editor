@@ -5,7 +5,7 @@
  * ここでレイアウト計算をしないこと——描いたものと配置結果が食い違う原因になる。
  */
 
-import { Fragment, type ReactElement, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactElement } from 'react';
 
 import type { DiagramLayout, LayoutEdge, LayoutNode, PortPlacement, SymbolGeometry } from '../core/layout/types';
 import { frameStyleFor, type LayoutSettings } from '../core/layout/settings';
@@ -14,7 +14,6 @@ import { symbolGeometryOf } from '../core/layout/renderScene';
 import { SvgTree } from './SvgTree';
 import type { DragPreview } from '../interaction/useCanvasInteraction';
 import type { ConnectionPort } from '../interaction/connection';
-import type { Point } from '../core/model/types';
 
 export interface DiagramViewProps {
   layout: DiagramLayout;
@@ -25,59 +24,11 @@ export interface DiagramViewProps {
   /** `alt` は Alt+クリックによる「JSON へ移動」ジェスチャーを示す。 */
   onSelect?: (id: string, additive: boolean, alt: boolean) => void;
   onPortClick?: (port: ConnectionPort) => void;
-  onPortDragDrop?: (source: ConnectionPort, destination: ConnectionPort) => void;
-  onPortDragCancel?: () => void;
 }
 
-export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick, onPortDragDrop, onPortDragCancel }: DiagramViewProps) {
-  const [connectionPreview, setConnectionPreview] = useState<{ source: Point; current: Point }>();
-  const [connectionSource, setConnectionSource] = useState<{ port: ConnectionPort; at: Point }>();
-  const beginConnectionDrag = (port: ConnectionPort, at: Point) => {
-    setConnectionSource({ port, at });
-    setConnectionPreview({ source: at, current: at });
-  };
-  const updateConnectionDrag = (current: Point) => {
-    setConnectionPreview((preview) => (preview ? { ...preview, current } : preview));
-  };
-  const finishConnectionDrag = (destination?: ConnectionPort) => {
-    if (connectionSource && destination) onPortDragDrop?.(connectionSource.port, destination);
-    else onPortDragCancel?.();
-    setConnectionSource(undefined);
-    setConnectionPreview(undefined);
-  };
-  useEffect(() => {
-    if (!connectionSource) return;
-    const onMove = (event: PointerEvent) => updateConnectionDrag(documentPointFromPointer(event));
-    const onUp = (event: PointerEvent) => {
-      if (!event.defaultPrevented) finishConnectionDrag();
-    };
-    const onCancel = () => finishConnectionDrag();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') finishConnectionDrag();
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onCancel);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [connectionSource]);
+export function DiagramView({ layout, settings, selection, dragPreview, onSelect, onPortClick }: DiagramViewProps) {
   return (
     <g className="diagram">
-      {connectionPreview && (
-        <line
-          className="connection-drag-preview"
-          x1={connectionPreview.source.x}
-          y1={connectionPreview.source.y}
-          x2={connectionPreview.current.x}
-          y2={connectionPreview.current.y}
-          pointerEvents="none"
-        />
-      )}
       <NodeView
         node={layout.root}
         settings={settings}
@@ -85,9 +36,6 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
         dragPreview={dragPreview}
         onSelect={onSelect}
         onPortClick={onPortClick}
-        onPortDragStart={beginConnectionDrag}
-        onPortDragMove={updateConnectionDrag}
-        onPortDragEnd={finishConnectionDrag}
       />
     </g>
   );
@@ -102,9 +50,6 @@ function NodeView({
   dragPreview,
   onSelect,
   onPortClick,
-  onPortDragStart,
-  onPortDragMove,
-  onPortDragEnd,
 }: {
   node: LayoutNode;
   settings: LayoutSettings;
@@ -112,9 +57,6 @@ function NodeView({
   dragPreview?: DragPreview;
   onSelect?: (id: string, additive: boolean, alt: boolean) => void;
   onPortClick?: (port: ConnectionPort) => void;
-  onPortDragStart?: (port: ConnectionPort, at: Point) => void;
-  onPortDragMove?: (at: Point) => void;
-  onPortDragEnd?: (port?: ConnectionPort) => void;
 }): ReactElement {
   const selected = selection?.has(node.id) ?? false;
   const dragOffset = dragPreview?.offsets.get(node.id);
@@ -136,7 +78,7 @@ function NodeView({
         transform={transform}
         onClick={handle}
       >
-        <ModuleFrame node={node} settings={settings} selected={selected} onPortClick={onPortClick} onPortDragStart={onPortDragStart} onPortDragMove={onPortDragMove} onPortDragEnd={onPortDragEnd} />
+        <ModuleFrame node={node} settings={settings} selected={selected} onPortClick={onPortClick} />
 
         {/* 内部配線は子ノードの下に敷く */}
         <g className="node__edges" transform={`translate(${-node.rect.x} ${-node.rect.y})`}>
@@ -155,9 +97,6 @@ function NodeView({
               dragPreview={dragPreview}
               onSelect={onSelect}
               onPortClick={onPortClick}
-              onPortDragStart={onPortDragStart}
-              onPortDragMove={onPortDragMove}
-              onPortDragEnd={onPortDragEnd}
             />
           ))}
         </g>
@@ -182,7 +121,7 @@ function NodeView({
       onClick={handle}
     >
       {geom.renderNode && <SvgTree node={geom.renderNode} />}
-      <PortHitAreas node={node} onPortClick={onPortClick} onPortDragStart={onPortDragStart} onPortDragMove={onPortDragMove} onPortDragEnd={onPortDragEnd} />
+      <PortHitAreas node={node} onPortClick={onPortClick} />
 
       {selected && <SelectionOutline node={node} geom={geom} />}
 
@@ -235,83 +174,15 @@ function InstanceLabel({ node, settings }: { node: LayoutNode; settings: LayoutS
   );
 }
 
-function PortHitAreas({ node, onPortClick, onPortDragStart, onPortDragMove, onPortDragEnd }: {
-  node: LayoutNode;
-  onPortClick?: (port: ConnectionPort) => void;
-  onPortDragStart?: (port: ConnectionPort, at: Point) => void;
-  onPortDragMove?: (at: Point) => void;
-  onPortDragEnd?: (port?: ConnectionPort) => void;
-}) {
+function PortHitAreas({ node, onPortClick }: { node: LayoutNode; onPortClick?: (port: ConnectionPort) => void }) {
   if (!onPortClick) return null;
   return <g className="port-hit-areas">{[...node.ports.values()].map((placement) => {
     const point = placement.outer;
     const endpoint = node.instance ? `${node.instanceName}.${placement.port.name}` : `$self.${placement.port.name}`;
-    const port: ConnectionPort = { endpoint, moduleName: node.moduleName ?? '', direction: placement.port.direction, width: placement.port.width };
-    return <PortHitArea key={placement.port.name} node={node} point={point} port={port} onPortClick={onPortClick} onPortDragStart={onPortDragStart} onPortDragMove={onPortDragMove} onPortDragEnd={onPortDragEnd} />;
+    return <rect key={placement.port.name} className="port__hit-area" x={point.x - node.rect.x - 8} y={point.y - node.rect.y - 8} width={16} height={16}
+      onPointerDown={(event) => { event.stopPropagation(); onPortClick({ endpoint, moduleName: node.moduleName ?? '', direction: placement.port.direction, width: placement.port.width }); }}
+      onClick={(event) => event.stopPropagation()} />;
   })}</g>;
-}
-
-function PortHitArea({ node, point, port, onPortClick, onPortDragStart, onPortDragMove, onPortDragEnd }: {
-  node: LayoutNode;
-  point: Point;
-  port: ConnectionPort;
-  onPortClick?: (port: ConnectionPort) => void;
-  onPortDragStart?: (port: ConnectionPort, at: Point) => void;
-  onPortDragMove?: (at: Point) => void;
-  onPortDragEnd?: (port?: ConnectionPort) => void;
-}) {
-  const moved = useRef(false);
-  const start = useRef<{ x: number; y: number } | undefined>(undefined);
-  return <rect
-    className="port__hit-area"
-    x={point.x - node.rect.x - 8}
-    y={point.y - node.rect.y - 8}
-    width={16}
-    height={16}
-    onPointerDown={(event) => {
-      event.stopPropagation();
-      moved.current = false;
-      start.current = { x: event.clientX, y: event.clientY };
-      onPortDragStart?.(port, point);
-    }}
-    onPointerMove={(event) => {
-      const origin = start.current;
-      if (!origin) return;
-      if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >= 4) moved.current = true;
-      if (moved.current) onPortDragMove?.(svgPointFromPointer(event));
-    }}
-    onPointerUp={(event) => {
-      event.stopPropagation();
-      event.preventDefault();
-      start.current = undefined;
-      if (moved.current) onPortDragEnd?.(port);
-      else onPortClick?.(port);
-      moved.current = false;
-    }}
-    onPointerCancel={(event) => {
-      event.stopPropagation();
-      start.current = undefined;
-      if (moved.current) onPortDragEnd?.();
-      moved.current = false;
-    }}
-    onClick={(event) => event.stopPropagation()}
-  />;
-}
-
-function svgPointFromPointer(event: React.PointerEvent<SVGRectElement>): Point {
-  const svg = event.currentTarget.ownerSVGElement;
-  const matrix = svg?.getScreenCTM();
-  if (!matrix) return { x: event.clientX, y: event.clientY };
-  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-  return { x: point.x, y: point.y };
-}
-
-function documentPointFromPointer(event: PointerEvent): Point {
-  const svg = document.querySelector<SVGSVGElement>('svg.canvas');
-  const matrix = svg?.getScreenCTM();
-  if (!matrix) return { x: event.clientX, y: event.clientY };
-  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-  return { x: point.x, y: point.y };
 }
 
 // ---------------------------------------------------------------- Module 枠
@@ -325,17 +196,11 @@ function ModuleFrame({
   settings,
   selected,
   onPortClick,
-  onPortDragStart,
-  onPortDragMove,
-  onPortDragEnd,
 }: {
   node: LayoutNode;
   settings: LayoutSettings;
   selected: boolean;
   onPortClick?: (port: ConnectionPort) => void;
-  onPortDragStart?: (port: ConnectionPort, at: Point) => void;
-  onPortDragMove?: (at: Point) => void;
-  onPortDragEnd?: (port?: ConnectionPort) => void;
 }) {
   const style = frameStyleFor(settings, node.depth);
   const { w, h } = node.rect;
@@ -372,7 +237,7 @@ function ModuleFrame({
       {[...node.ports.values()].map((p) => (
         <PortMarker key={p.port.name} placement={p} node={node} settings={settings} />
       ))}
-      <PortHitAreas node={node} onPortClick={onPortClick} onPortDragStart={onPortDragStart} onPortDragMove={onPortDragMove} onPortDragEnd={onPortDragEnd} />
+      <PortHitAreas node={node} onPortClick={onPortClick} />
     </g>
   );
 }
