@@ -10,6 +10,7 @@
  */
 
 import type { CircuitJson, DrawingJson, UserOverridesJson } from '../core/model/types';
+import type { DiagramLayout } from '../core/layout/types';
 
 /**
  * 履歴が持つ状態。編集できるレイヤをまとめてスナップショットする。
@@ -28,6 +29,7 @@ export interface EditableLayers {
    * snapshot/restore するだけ (既存の circuit/drawingDefaults/overrides と同じ扱い)。
    */
   fileOverlay: Record<string, string>;
+  layout?: DiagramLayout;
 }
 
 export interface HistoryEntry {
@@ -38,6 +40,9 @@ export interface HistoryEntry {
   /** 連続した同種の操作をまとめるための鍵。ドラッグ中の連続更新など。 */
   mergeKey?: string;
   at: number;
+  /** Layout-only edits (currently explicit Reroute) are restored without rerunning the router. */
+  layoutBefore?: DiagramLayout;
+  layoutAfter?: DiagramLayout;
 }
 
 export interface History {
@@ -81,6 +86,7 @@ export interface UndoResult {
   history: History;
   layers: EditableLayers;
   label: string;
+  layout: DiagramLayout | undefined;
 }
 
 export function undo(history: History): UndoResult | undefined {
@@ -91,6 +97,7 @@ export function undo(history: History): UndoResult | undefined {
     history: { past: history.past.slice(0, -1), future: [entry, ...history.future] },
     layers: entry.before,
     label: entry.label,
+    layout: entry.layoutBefore,
   };
 }
 
@@ -102,6 +109,7 @@ export function redo(history: History): UndoResult | undefined {
     history: { past: [...history.past, entry], future: history.future.slice(1) },
     layers: entry.after,
     label: entry.label,
+    layout: entry.layoutAfter,
   };
 }
 
