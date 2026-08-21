@@ -1,13 +1,25 @@
 import type { SymbolDefinition, SymbolPrimitive } from '../symbolLibrary/types';
+import { validateSymbolDefinition } from '../symbolLibrary/validate';
 import type { PortAnchor, SymbolDef, SymbolProps, SymbolStyle, SvgNode } from './types';
 import { register } from './registry';
 import { node } from './svg';
 
 const customDefinitions = new Map<string, SymbolDefinition>();
+const customRoutingDiagnostics = new Map<string, string[]>();
+
+const NORMAL_BY_ORIENTATION = {
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+  top: { x: 0, y: -1 },
+  bottom: { x: 0, y: 1 },
+} as const;
 
 export function registerCustomDefinition(definition: SymbolDefinition): void {
-  customDefinitions.set(definition.id, structuredClone(definition));
-  register(toSymbolDef(definition));
+  const copy = structuredClone(definition);
+  customDefinitions.set(copy.id, copy);
+  const diagnostics = routingDiagnostics(copy);
+  customRoutingDiagnostics.set(copy.id, diagnostics);
+  register(toSymbolDef(copy, diagnostics.length === 0));
 }
 
 export function getCustomDefinition(id: string): SymbolDefinition | undefined {
@@ -15,25 +27,60 @@ export function getCustomDefinition(id: string): SymbolDefinition | undefined {
   return value ? structuredClone(value) : undefined;
 }
 
-function toSymbolDef(definition: SymbolDefinition): SymbolDef {
+/** Returns non-fatal routing validation messages for a custom definition. */
+export function getCustomRoutingDiagnostics(id: string): readonly string[] {
+  return [...(customRoutingDiagnostics.get(id) ?? [])];
+}
+
+function toSymbolDef(definition: SymbolDefinition, routingV2: boolean): SymbolDef {
   return {
     type: 'custom' as SymbolDef['type'],
     variant: definition.id,
     title: definition.name,
     specRef: 'User Library',
     specVersion: String(definition.revision),
+    routingGeometryVersion: routingV2 ? 2 : 1,
+    routingMinimumLead: routingV2 ? customMinimumLead(definition) : undefined,
     measure: () => ({ w: definition.defaultSize.width, h: definition.defaultSize.height }),
     ports: () => definition.ports.map((port) => ({
       name: port.name,
       direction: port.direction,
       side: port.orientation,
       at: { ...port.position },
+      normal: routingV2 ? { ...NORMAL_BY_ORIENTATION[port.orientation] } : undefined,
+      minimumLead: routingV2 ? customMinimumLead(definition) : undefined,
       width: typeof port.width === 'string' ? Number(port.width) || 1 : port.width,
       role: port.role as PortAnchor['role'],
       label: port.name,
     })),
     render: (props: SymbolProps, style: SymbolStyle) => { const primitives = visualPrimitives(definition, props); const byId = new Map(primitives.map((primitive) => [primitive.id, primitive])); return node('g', undefined, primitives.flatMap((primitive) => primitive.type === 'group' ? groupNodes(primitive, byId, style, new Set()) : primitiveNode(primitive, style))); },
   };
+}
+
+function customMinimumLead(definition: SymbolDefinition): number {
+  const value = definition.routing?.minimumLead;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 14;
+}
+
+function routingDiagnostics(definition: SymbolDefinition): string[] {
+  const issues = validateSymbolDefinition(definition);
+  const diagnostics = issues
+    .filter((issue) => issue.severity === 'error')
+    .map((issue) => `${issue.path}: ${issue.message}`);
+  for (const [index, port] of (definition.ports ?? []).entries()) {
+    if (!port || !NORMAL_BY_ORIENTATION[port.orientation]) {
+      diagnostics.push(`/ports/${index}/orientation: routing requires left/right/top/bottom`);
+      continue;
+    }
+    if (!Number.isFinite(port.position?.x) || !Number.isFinite(port.position?.y)) {
+      diagnostics.push(`/ports/${index}/position: routing requires finite x/y`);
+    }
+  }
+  const lead = definition.routing?.minimumLead;
+  if (lead !== undefined && (!Number.isFinite(lead) || lead <= 0)) {
+    diagnostics.push('/routing/minimumLead: must be a positive finite number');
+  }
+  return [...new Set(diagnostics)];
 }
 
 function visualPrimitives(definition: SymbolDefinition, props: SymbolProps): SymbolPrimitive[] {

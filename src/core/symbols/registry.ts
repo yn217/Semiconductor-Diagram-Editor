@@ -172,7 +172,7 @@ export function instantiate(
     at: { x: p.at.x * scale.x, y: p.at.y * scale.y },
   }));
 
-  const routingGeometryVersion = routingGeometryVersionFor(symbol.type, symbol.variant ?? 'default');
+  const routingGeometryVersion = def.routingGeometryVersion ?? routingGeometryVersionFor(symbol.type, symbol.variant ?? 'default');
 
   return { def, natural, size, scale, ports, node, routingGeometryVersion, localGeometry };
 }

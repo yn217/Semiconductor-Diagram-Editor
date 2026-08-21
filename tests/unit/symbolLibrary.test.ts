@@ -10,7 +10,7 @@ import { duplicatePrimitive, movePrimitiveZ } from '../../src/core/symbolLibrary
 import { clearPrimitiveImageFill, setPrimitiveImageFill } from '../../src/core/symbolLibrary/appearance';
 import { canUpdateInstance, createImagePlacement, pinSymbolRevision, updateInstanceExplicitly } from '../../src/core/symbolLibrary/instancePolicy';
 import { addVariant, duplicateVariant, removeVariant } from '../../src/core/symbolLibrary/variantCommands';
-import { registerCustomDefinition } from '../../src/core/symbols/customRegistry';
+import { getCustomRoutingDiagnostics, registerCustomDefinition } from '../../src/core/symbols/customRegistry';
 import { lookup } from '../../src/core/symbols/registry';
 import { instantiate } from '../../src/core/symbols/registry';
 import { DEFAULT_SYMBOL_STYLE } from '../../src/core/symbols/style';
@@ -30,4 +30,33 @@ describe('symbol definition/library/editor', () => {
   it('pins revisions and requires explicit instance updates', () => { const instance = pinSymbolRevision(mux); const next = { ...mux, revision: 2 }; expect(canUpdateInstance(instance, next)).toBe(true); expect(updateInstanceExplicitly(instance, next).revision).toBe(2); expect(createImagePlacement('logo.png', { x: 1, y: 2, width: 10, height: 20 })).toMatchObject({ mode: 'fit', x: 1, height: 20 }); });
   it('adds, duplicates, and removes visual variants explicitly', () => { const detailed = addVariant(mux, { id: 'detailed', name: 'Detailed' }); const compact = duplicateVariant(detailed, 'detailed', 'compact', 'Compact'); expect(compact.variants?.map((v) => v.id)).toEqual(['detailed', 'compact']); expect(removeVariant(compact, 'detailed').variants?.map((v) => v.id)).toEqual(['compact']); });
   it('bridges a custom JSON definition into the runtime symbol registry', () => { const grouped = { ...mux, id: 'logic.grouped', primitives: [{ id: 'body', type: 'rect', x: 0, y: 0, width: 80, height: 120 }, { id: 'group', type: 'group', children: ['body'] }], variants: [{ id: 'compact', name: 'Compact', primitives: [{ id: 'compact-body', type: 'ellipse', x: 5, y: 5, width: 70, height: 110 }] }] } as SymbolDefinition; registerCustomDefinition(grouped); const def = lookup('custom', grouped.id); expect(def?.title).toBe('MUX'); expect(def?.measure({}, {} as never)).toEqual({ w: 80, h: 120 }); expect(def?.ports({}, {} as never)[0]?.name).toBe('A'); const instance = instantiate({ type: 'custom', variant: grouped.id, properties: {} }, DEFAULT_SYMBOL_STYLE); const compact = instantiate({ type: 'custom', variant: grouped.id, properties: { variantId: 'compact' } }, DEFAULT_SYMBOL_STYLE); expect(instance?.size).toEqual({ w: 80, h: 120 }); expect(instance?.ports[0]?.name).toBe('A'); expect(instance?.node.tag).toBe('g'); expect(instance?.node.children).toHaveLength(2); expect(compact?.node.children?.[0]?.tag).toBe('ellipse'); });
+  it('promotes valid custom ports to routing v2 in all four orientations', () => {
+    const definition: SymbolDefinition = {
+      ...mux,
+      id: 'logic.four-way-custom',
+      routing: { minimumLead: 22 },
+      ports: [
+        { id: 'l', name: 'L', direction: 'input', position: { x: 0, y: 20 }, orientation: 'left' },
+        { id: 'r', name: 'R', direction: 'output', position: { x: 80, y: 20 }, orientation: 'right' },
+        { id: 't', name: 'T', direction: 'input', position: { x: 40, y: 0 }, orientation: 'top' },
+        { id: 'b', name: 'B', direction: 'output', position: { x: 40, y: 120 }, orientation: 'bottom' },
+      ],
+    };
+    registerCustomDefinition(definition);
+    const runtime = lookup('custom', definition.id)!;
+    expect(runtime.routingGeometryVersion).toBe(2);
+    expect(runtime.ports({}, {} as never).map((port) => port.normal)).toEqual([
+      { x: -1, y: 0 }, { x: 1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 },
+    ]);
+    expect(runtime.ports({}, {} as never).every((port) => port.minimumLead === 22)).toBe(true);
+    expect(getCustomRoutingDiagnostics(definition.id)).toEqual([]);
+    expect(instantiate({ type: 'custom', variant: definition.id, properties: {} }, DEFAULT_SYMBOL_STYLE)?.routingGeometryVersion).toBe(2);
+  });
+  it('falls back to v1 with a diagnostic for incomplete custom routing data', () => {
+    const definition = { ...mux, id: 'logic.invalid-custom', ports: [{ ...mux.ports[0]!, orientation: 'diagonal' as never }] };
+    registerCustomDefinition(definition);
+    expect(lookup('custom', definition.id)?.routingGeometryVersion).toBe(1);
+    expect(getCustomRoutingDiagnostics(definition.id).length).toBeGreaterThan(0);
+    expect(() => instantiate({ type: 'custom', variant: definition.id, properties: {} }, DEFAULT_SYMBOL_STYLE)).not.toThrow();
+  });
 });

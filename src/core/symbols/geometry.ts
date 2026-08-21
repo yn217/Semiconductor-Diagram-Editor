@@ -285,8 +285,8 @@ export function computeConnectionPinGeometry(
   anchor: PortAnchor,
 ): { normal: PortNormal; minimumLead: number } {
   const side = anchor.side as 'left' | 'right' | 'top' | 'bottom';
-  const normal = SIDE_TO_NORMAL[side] ?? { x: 0, y: 0 };
-  const minimumLead = DEFAULT_ROUTING_POLICY.minimumLead.default;
+  const normal = anchor.normal ?? SIDE_TO_NORMAL[side] ?? { x: 0, y: 0 };
+  const minimumLead = anchor.minimumLead ?? DEFAULT_ROUTING_POLICY.minimumLead.default;
   return { normal, minimumLead };
 }
 

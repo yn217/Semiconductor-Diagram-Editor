@@ -204,6 +204,10 @@ export interface SymbolDef {
    * ここを更新すれば全画面へ一括反映される (画面ごとに別の SVG Path は持たない)。
    */
   specVersion?: string;
+  /** Explicit routing capability for data-driven/custom symbols. */
+  routingGeometryVersion?: 1 | 2;
+  /** Optional lead override; the geometry engine uses the policy default when omitted. */
+  routingMinimumLead?: number;
   measure(props: SymbolProps, style: SymbolStyle): Size;
   ports(props: SymbolProps, style: SymbolStyle): PortAnchor[];
   render(props: SymbolProps, style: SymbolStyle, ctx: RenderContext): SvgNode;
