@@ -81,6 +81,8 @@ export interface InteractionOptions {
   profile: InputProfileJson | undefined;
   /** 図全体の外接矩形。Fit All に使う。 */
   contentRect: Rect;
+  /** 初期表示対象が変わったときだけFit Allを再実行する識別子。 */
+  viewIdentity?: string;
   /** 選択中の要素の矩形。Fit Selection に使う。 */
   selectionRects: readonly Rect[];
   undo: () => void;
@@ -355,7 +357,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
   // ただし初回マウント直後は Canvas 要素がまだ 0 サイズのことがあり、
   // そこで fit すると縮退した viewBox のまま固まる。実サイズが確定してから
   // 呼び直すために ResizeObserver も併用する。
-  const contentKey = `${contentRect.x},${contentRect.y},${contentRect.w},${contentRect.h}`;
+  const viewIdentity = options.viewIdentity ?? 'default';
   useEffect(() => {
     fitAll();
 
@@ -376,7 +378,7 @@ export function useCanvasInteraction(options: InteractionOptions): CanvasInterac
     ro.observe(el);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contentKey]);
+  }, [viewIdentity]);
 
   /**
    * 対象を画面内へ入れる。既に見えているなら動かさない——

@@ -571,6 +571,7 @@ export function App() {
   const interaction = useCanvasInteraction({
     profile: loaded?.resolved.drawing.inputProfile,
     contentRect,
+    viewIdentity: `${loaded?.model.topModule ?? ''}:${rootModule ?? ''}:${isV2 ? 'v2' : 'v1'}`,
     selectionRects,
     undo: undoWithLayoutPreservation,
     redo,
