@@ -57,6 +57,7 @@ export function DiagramView({ layout, settings, selection, dragPreview, onSelect
       <AssetViews assets={settings.assets} />
       <SharedBusViews buses={settings.sharedBuses} />
       <ShapeViews shapes={settings.shapes} />
+      <StructuredBlockViews blocks={settings.structuredBlocks} />
       <AnnotationViews annotations={settings.annotations} onDoubleClick={onAnnotationDoubleClick} onPointerDown={onAnnotationPointerDown} onPointerMove={onAnnotationPointerMove} onPointerUp={onAnnotationPointerUp} />
       {connectionPreview && <line className="connection-preview" x1={connectionPreview.source.x} y1={connectionPreview.source.y} x2={connectionPreview.target.x} y2={connectionPreview.target.y} pointerEvents="none" />}
     </g>
@@ -246,6 +247,54 @@ function ShapeViews({ shapes }: { shapes: LayoutSettings['shapes'] }) {
     const transform = shape.rotation ? `translate(${x + width / 2} ${y + height / 2}) rotate(${shape.rotation}) translate(${-width / 2} ${-height / 2})` : `translate(${x} ${y})`;
     return <g key={shape.id} className="drawing-shape" transform={transform}>{points ? <polygon points={points} {...common} /> : shape.shape === 'ellipse' ? <ellipse cx={width / 2} cy={height / 2} rx={width / 2} ry={height / 2} {...common} /> : <rect width={width} height={height} rx={shape.shape === 'rounded-rectangle' ? shape.radius ?? 8 : 0} {...common} />}{shape.text && <text x={width / 2} y={height / 2} textAnchor="middle" dominantBaseline="middle" fill={shape.textColor ?? stroke} fontSize={shape.fontSize ?? 14}>{shape.text}</text>}</g>;
   })}</g>;
+}
+
+function StructuredBlockViews({ blocks }: { blocks: LayoutSettings['structuredBlocks'] }) {
+  return <g className="drawing-structured-blocks" pointerEvents="none">
+    {blocks.filter((block) => block.visible !== false).map((block) => {
+      const { x, y, width, height } = block.geometry;
+      const padding = block.padding ?? 6;
+      const columns = Math.max(1, Math.floor(block.columns));
+      const rows = Math.max(1, Math.floor(block.rows));
+      const innerX = x + padding;
+      const innerY = y + padding + (block.title ? 18 : 0);
+      const innerWidth = Math.max(1, width - padding * 2);
+      const innerHeight = Math.max(1, height - padding * 2 - (block.title ? 18 : 0));
+      const columnWidths = normalizedSpans(block.columnWidths, columns, innerWidth);
+      const rowHeights = normalizedSpans(block.rowHeights, rows, innerHeight);
+      const columnOffsets = offsets(columnWidths);
+      const rowOffsets = offsets(rowHeights);
+      return <g key={block.id} className="drawing-structured-block">
+        <rect x={x} y={y} width={width} height={height} rx={block.radius ?? 0} fill={block.fill ?? '#f8fafc'} fillOpacity={block.fillOpacity ?? 1} stroke={block.stroke ?? '#334155'} strokeWidth={block.strokeWidth ?? 1.5} />
+        {block.title && <text x={x + padding} y={y + padding + 12} fill="#1f2937" fontSize={14} fontWeight={600}>{block.title}</text>}
+        {block.cells.map((cell, index) => {
+          const row = Math.max(0, Math.min(rows - 1, Math.floor(cell.row)));
+          const column = Math.max(0, Math.min(columns - 1, Math.floor(cell.column)));
+          const rowSpan = Math.max(1, Math.min(rows - row, Math.floor(cell.rowSpan ?? 1)));
+          const columnSpan = Math.max(1, Math.min(columns - column, Math.floor(cell.columnSpan ?? 1)));
+          const cellX = innerX + columnOffsets[column]!;
+          const cellY = innerY + rowOffsets[row]!;
+          const cellWidth = columnWidths.slice(column, column + columnSpan).reduce((sum, value) => sum + value, 0);
+          const cellHeight = rowHeights.slice(row, row + rowSpan).reduce((sum, value) => sum + value, 0);
+          const textX = cell.textAlign === 'center' ? cellX + cellWidth / 2 : cell.textAlign === 'right' ? cellX + cellWidth - 5 : cellX + 5;
+          const textY = cell.verticalAlign === 'top' ? cellY + 14 : cell.verticalAlign === 'bottom' ? cellY + cellHeight - 5 : cellY + cellHeight / 2;
+          return <g key={`${block.id}-${index}`}><rect x={cellX} y={cellY} width={cellWidth} height={cellHeight} fill={cell.fill ?? 'transparent'} stroke={block.stroke ?? '#94a3b8'} strokeWidth={Math.max(0.5, (block.strokeWidth ?? 1) * 0.75)} />{cell.text && <text x={textX} y={textY} textAnchor={cell.textAlign === 'center' ? 'middle' : cell.textAlign === 'right' ? 'end' : 'start'} dominantBaseline={cell.verticalAlign === 'top' ? 'auto' : cell.verticalAlign === 'bottom' ? 'auto' : 'middle'} fill={cell.textColor ?? '#1f2937'} fontSize={cell.fontSize ?? 12} fontWeight={cell.fontWeight}>{cell.text}</text>}</g>;
+        })}
+      </g>;
+    })}
+  </g>;
+}
+
+function normalizedSpans(values: readonly number[] | undefined, count: number, total: number): number[] {
+  if (!values || values.length !== count || values.some((value) => !Number.isFinite(value) || value <= 0)) return Array.from({ length: count }, () => total / count);
+  const sum = values.reduce((a, b) => a + b, 0);
+  return values.map((value) => total * value / sum);
+}
+
+function offsets(values: readonly number[]): number[] {
+  const result = [0];
+  for (const value of values) result.push(result[result.length - 1]! + value);
+  return result;
 }
 
 function SharedBusViews({ buses }: { buses: LayoutSettings['sharedBuses'] }) {

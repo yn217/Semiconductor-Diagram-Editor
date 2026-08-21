@@ -509,6 +509,31 @@ export function App() {
     }));
   }, [editDrawing]);
 
+  const onInsertStructuredBlock = useCallback(() => {
+    editDrawing('Structured Block挿入', (drawing) => ({
+      ...drawing,
+      structuredBlocks: [...(drawing.structuredBlocks ?? []), {
+        id: `structured_${Date.now()}`,
+        layerId: drawing.activeLayerId ?? 'default',
+        geometry: { x: 120, y: 480, width: 280, height: 150 },
+        rows: 4,
+        columns: 1,
+        title: 'Structured Block',
+        fill: '#f8fafc',
+        stroke: '#334155',
+        strokeWidth: 1.5,
+        radius: 8,
+        padding: 8,
+        cells: [
+          { row: 0, column: 0, text: 'Row 1' },
+          { row: 1, column: 0, text: 'Row 2' },
+          { row: 2, column: 0, text: 'Row 3' },
+          { row: 3, column: 0, text: 'Row 4' },
+        ],
+      }],
+    }));
+  }, [editDrawing]);
+
   const onGroup = useCallback(() => {
     const ids = [...selection];
     if (ids.length === 0) return;
@@ -1630,6 +1655,7 @@ export function App() {
             onInsertSharedBus={onInsertSharedBus}
             onInsertStageSpan={onInsertStageSpan}
             onInsertShape={onInsertShape}
+            onInsertStructuredBlock={onInsertStructuredBlock}
             onGroup={onGroup}
             onUngroup={onUngroup}
             onRepeatArray={onRepeatArray}

@@ -346,6 +346,8 @@ export interface DrawingJson {
   sharedBuses?: DrawingSharedBusJson[];
   /** Presentation-only PowerPoint-like shapes. */
   shapes?: DrawingShapeJson[];
+  /** Presentation-only structured table/block primitives. */
+  structuredBlocks?: DrawingStructuredBlockJson[];
   /** Presentation grouping, independent from circuit hierarchy. */
   groups?: DrawingGroupJson[];
   /** Net/signal labels are presentation-only and never affect connectivity. */
@@ -503,6 +505,35 @@ export interface DrawingShapeJson extends DrawingGeometryJson {
   textColor?: string;
   fontSize?: number;
   rotation?: number;
+}
+
+export interface DrawingStructuredCellJson {
+  row: number;
+  column: number;
+  rowSpan?: number;
+  columnSpan?: number;
+  text?: string;
+  fill?: string;
+  textColor?: string;
+  fontSize?: number;
+  fontWeight?: string | number;
+  textAlign?: 'left' | 'center' | 'right';
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+}
+
+export interface DrawingStructuredBlockJson extends DrawingGeometryJson {
+  rows: number;
+  columns: number;
+  title?: string;
+  fill?: string;
+  fillOpacity?: number;
+  stroke?: string;
+  strokeWidth?: number;
+  radius?: number;
+  padding?: number;
+  rowHeights?: number[];
+  columnWidths?: number[];
+  cells: DrawingStructuredCellJson[];
 }
 
 export interface DrawingGroupJson extends DrawingGeometryJson {
