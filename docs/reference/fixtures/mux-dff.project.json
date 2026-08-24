@@ -1,0 +1,10 @@
+{
+  "format": "semiconductor-diagram-project",
+  "version": "1.0",
+  "circuit": "./mb1-mux-dff.circuit.json",
+  "drawing": {
+    "defaults": "./drawing-defaults.json"
+  }
+}
+
+

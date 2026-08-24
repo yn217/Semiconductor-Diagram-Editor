@@ -1,0 +1,32 @@
+{
+  "format": "semiconductor-circuit",
+  "version": "1.0",
+  "topModule": "mb1_mux_dff",
+  "moduleDefinitions": [
+    {
+      "moduleName": "mb1_mux_dff",
+      "displayName": "MB1: MUX -> DFF (SEL/CLK from different sides)",
+      "ports": [
+        { "name": "D0", "direction": "input", "width": 8, "side": "left" },
+        { "name": "D1", "direction": "input", "width": 8, "side": "left" },
+        { "name": "SEL", "direction": "input", "width": 1, "role": "select", "side": "bottom" },
+        { "name": "CLK", "direction": "input", "width": 1, "role": "clock", "side": "left" },
+        { "name": "Y", "direction": "output", "width": 8, "side": "right" }
+      ],
+      "symbols": [
+        { "id": "mux-1", "type": "mux", "variant": "selector", "instanceName": "u_mux0", "properties": { "inputCount": 2, "width": 8 } },
+        { "id": "ff-1", "type": "ff", "variant": "dff", "instanceName": "u_ff0", "properties": { "width": 8 } }
+      ],
+      "nets": [
+        { "name": "d0", "width": 8, "endpoints": ["$self.D0", "u_mux0.I0"] },
+        { "name": "d1", "width": 8, "endpoints": ["$self.D1", "u_mux0.I1"] },
+        { "name": "sel", "width": 1, "role": "select", "endpoints": ["$self.SEL", "u_mux0.SEL"] },
+        { "name": "mux_to_ff", "width": 8, "endpoints": ["u_mux0.Y", "u_ff0.D"] },
+        { "name": "clk", "width": 1, "role": "clock", "endpoints": ["$self.CLK", "u_ff0.CLK"] },
+        { "name": "y", "width": 8, "endpoints": ["u_ff0.Q", "$self.Y"] }
+      ]
+    }
+  ]
+}
+
+

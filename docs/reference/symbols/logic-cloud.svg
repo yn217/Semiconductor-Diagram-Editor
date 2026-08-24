@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 221.20000000000005 64" width="221.20000000000005" height="64">
+  <g>
+    <path d="M0 21.33 H28.52" stroke="#1f2937" stroke-width="1.6" vector-effect="non-scaling-stroke" fill="none"/>
+    <path d="M0 42.67 H28.52" stroke="#1f2937" stroke-width="1.6" vector-effect="non-scaling-stroke" fill="none"/>
+    <path d="M192.68 32 H221.2" stroke="#1f2937" stroke-width="1.6" vector-effect="non-scaling-stroke" fill="none"/>
+    <path d="M26.88 0 C57.46 -2.69 69.77 -3.84 86.18 5.12 C102.6 -1.15 114.91 -1.15 127.22 5.12 C143.64 -3.84 155.95 -2.69 178.32 0 A26.88 26.88 0 0 1 178.32 64 C155.95 66.69 143.64 67.84 127.22 58.88 C114.91 65.15 102.6 65.15 86.18 58.88 C69.77 67.84 57.46 66.69 26.88 64 A26.88 26.88 0 0 1 26.88 0 Z" stroke="#1f2937" stroke-width="1.6" vector-effect="non-scaling-stroke" fill="#fff4a8" transform="translate(8 0)"/>
+    <text x="110.6" y="32" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="700" font-family="Arial, Helvetica, sans-serif" fill="#1f2937">Combinational Logic</text>
+  </g>
+</svg>
+
+

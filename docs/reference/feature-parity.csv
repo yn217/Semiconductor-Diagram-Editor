@@ -1,0 +1,14 @@
+Feature,Required in new v1,Changed behavior,Reference,Phase,Acceptance
+Project open/create,Yes,New versioned schema and best-effort adapter,legacy welcome flow,12,Round-trip and invalid-input tests
+Module definition/instance,Yes,Stable IDs and exact instance paths,legacy hierarchy examples,2/9,Duplicate-instance navigation
+Symbol library,Yes,New Core geometry and Pixi projection,legacy symbol SVGs,2/5,Geometry and visual Goldens
+Ports/nets/junctions,Yes,Affected-net-only routing,legacy MUX-DFF fixture,2/8,Connectivity and route tests
+Selection/pan/zoom,Yes,Transient UI state only,legacy input profile,6,No dirty or undo mutation
+Move/resize,Yes,Preview then one transaction; no implicit fit/layout,legacy failure cases,7,Drag isolation gate
+Undo/redo,Yes,Application transaction owner from initial editing phase,legacy history gaps,3,Exact before/after restoration
+Auto layout,Yes,Explicit command only,legacy layout UX,10,No invocation from normal move
+DRC,Yes,Plugin rule framework and headless geometry checks,legacy Problems behavior,11,Deterministic rule results
+Design system,Yes,Tokens and Storybook before full shell,legacy visual references,4,Human-approved component states
+AI editing,Deferred to Phase 13,Same command path as human input,legacy AI preview concept,13,Preview/apply/cancel invariants
+CDC/FF analysis,Deferred to Phase 14,Plugin rules outside generic DRC core,legacy CDC examples,14,Reference semantic cases
+

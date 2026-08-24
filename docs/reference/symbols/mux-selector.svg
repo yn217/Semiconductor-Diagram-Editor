@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 128" width="32" height="128">
+  <g>
+    <path d="M0 0 L32 16 L32 112 L0 128 Z" stroke="#1f2937" stroke-width="1.6" vector-effect="non-scaling-stroke" fill="#e8ddff"/>
+    <path d="M16 128 V112" stroke="#1f2937" stroke-width="1.6" vector-effect="non-scaling-stroke" fill="none"/>
+    <text x="6.4" y="32" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="700" font-family="Arial, Helvetica, sans-serif" fill="#1f2937">0</text>
+    <text x="6.4" y="96" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="700" font-family="Arial, Helvetica, sans-serif" fill="#1f2937">1</text>
+    <text x="16" y="110" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="700" font-family="Arial, Helvetica, sans-serif" fill="#1f2937">SEL</text>
+    <text x="29" y="64" text-anchor="end" dominant-baseline="middle" font-size="11" font-weight="700" font-family="Arial, Helvetica, sans-serif" fill="#1f2937">Y</text>
+  </g>
+</svg>
+
+
