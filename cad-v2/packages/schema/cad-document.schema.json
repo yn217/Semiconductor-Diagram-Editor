@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/yn217/Semiconductor-Timing-Chart-Editor/cad-v2/cad-document.schema.json",
+  "title": "Semiconductor CAD Document",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "id", "name", "topModuleId", "modules", "styles", "metadata"],
+  "properties": {
+    "formatVersion": { "const": 1 },
+    "id": { "$ref": "#/$defs/stableId" },
+    "name": { "type": "string", "minLength": 1 },
+    "topModuleId": { "$ref": "#/$defs/stableId" },
+    "modules": { "type": "object", "additionalProperties": { "$ref": "#/$defs/module" } },
+    "styles": { "$ref": "#/$defs/documentStyles" },
+    "metadata": { "type": "object" }
+  },
+  "$defs": {
+    "stableId": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9][a-z0-9-]*)+$" },
+    "point": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y"],
+      "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+    },
+    "size": {
+      "type": "object", "additionalProperties": false, "required": ["width", "height"],
+      "properties": { "width": { "type": "number", "exclusiveMinimum": 0 }, "height": { "type": "number", "exclusiveMinimum": 0 } }
+    },
+    "styleValues": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "strokeColor": { "type": "string" }, "fillColor": { "type": "string" }, "textColor": { "type": "string" },
+        "strokeWidth": { "type": "number", "minimum": 0 }, "fontSize": { "type": "number", "exclusiveMinimum": 0 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "styleOverride": {
+      "type": "object", "additionalProperties": false, "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stableId" }, "strokeColor": { "type": "string" }, "fillColor": { "type": "string" },
+        "textColor": { "type": "string" }, "strokeWidth": { "type": "number", "minimum": 0 },
+        "fontSize": { "type": "number", "exclusiveMinimum": 0 }, "opacity": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "documentStyles": {
+      "type": "object", "additionalProperties": false, "required": ["overrides"],
+      "properties": {
+        "global": { "$ref": "#/$defs/styleValues" },
+        "symbolTypes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/styleValues" } },
+        "overrides": { "type": "object", "additionalProperties": { "$ref": "#/$defs/styleOverride" } }
+      }
+    },
+    "port": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "direction", "width", "owner", "position", "side"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stableId" }, "name": { "type": "string" }, "direction": { "enum": ["input", "output", "inout"] },
+        "width": { "type": "integer", "minimum": 1 },
+        "owner": { "type": "object", "additionalProperties": false, "required": ["kind", "id"], "properties": { "kind": { "enum": ["module", "symbol"] }, "id": { "$ref": "#/$defs/stableId" } } },
+        "position": { "$ref": "#/$defs/point" }, "side": { "enum": ["left", "right", "top", "bottom"] }, "semanticAttributes": { "type": "object" }
+      }
+    },
+    "symbol": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "symbolType", "position", "size", "rotation", "portIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stableId" }, "name": { "type": "string" }, "symbolType": { "type": "string" },
+        "position": { "$ref": "#/$defs/point" }, "size": { "$ref": "#/$defs/size" }, "rotation": { "enum": [0, 90, 180, 270] },
+        "portIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/stableId" } },
+        "styleOverrideId": { "$ref": "#/$defs/stableId" }, "semanticAttributes": { "type": "object" }
+      }
+    },
+    "instance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "moduleId", "position", "size", "rotation"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stableId" }, "name": { "type": "string" }, "moduleId": { "$ref": "#/$defs/stableId" },
+        "position": { "$ref": "#/$defs/point" }, "size": { "$ref": "#/$defs/size" }, "rotation": { "enum": [0, 90, 180, 270] },
+        "styleOverrideId": { "$ref": "#/$defs/stableId" }, "semanticAttributes": { "type": "object" }
+      }
+    },
+    "junction": {
+      "type": "object", "additionalProperties": false, "required": ["id", "position"],
+      "properties": { "id": { "$ref": "#/$defs/stableId" }, "position": { "$ref": "#/$defs/point" } }
+    },
+    "net": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name", "portIds", "junctionIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stableId" }, "name": { "type": "string" },
+        "portIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/stableId" } },
+        "junctionIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/stableId" } },
+        "styleOverrideId": { "$ref": "#/$defs/stableId" }, "semanticAttributes": { "type": "object" }
+      }
+    },
+    "constraint": {
+      "type": "object", "additionalProperties": false, "required": ["id", "kind", "entityIds", "parameters"],
+      "properties": { "id": { "$ref": "#/$defs/stableId" }, "kind": { "type": "string" }, "entityIds": { "type": "array", "items": { "$ref": "#/$defs/stableId" } }, "parameters": { "type": "object" } }
+    },
+    "annotation": {
+      "type": "object", "additionalProperties": false, "required": ["id", "kind", "text", "position"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stableId" }, "kind": { "enum": ["text", "note", "callout"] }, "text": { "type": "string" },
+        "position": { "$ref": "#/$defs/point" }, "targetEntityId": { "$ref": "#/$defs/stableId" }, "styleOverrideId": { "$ref": "#/$defs/stableId" }
+      }
+    },
+    "module": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "frame", "ports", "symbols", "instances", "junctions", "nets", "constraints", "annotations"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stableId" }, "name": { "type": "string", "minLength": 1 },
+        "frame": { "type": "object", "additionalProperties": false, "required": ["position", "size"], "properties": { "position": { "$ref": "#/$defs/point" }, "size": { "$ref": "#/$defs/size" } } },
+        "ports": { "type": "object", "additionalProperties": { "$ref": "#/$defs/port" } },
+        "symbols": { "type": "object", "additionalProperties": { "$ref": "#/$defs/symbol" } },
+        "instances": { "type": "object", "additionalProperties": { "$ref": "#/$defs/instance" } },
+        "junctions": { "type": "object", "additionalProperties": { "$ref": "#/$defs/junction" } },
+        "nets": { "type": "object", "additionalProperties": { "$ref": "#/$defs/net" } },
+        "constraints": { "type": "object", "additionalProperties": { "$ref": "#/$defs/constraint" } },
+        "annotations": { "type": "object", "additionalProperties": { "$ref": "#/$defs/annotation" } },
+        "semanticAttributes": { "type": "object" }
+      }
+    }
+  }
+}

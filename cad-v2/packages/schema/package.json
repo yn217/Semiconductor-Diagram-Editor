@@ -9,10 +9,11 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./cad-document.schema.json": "./cad-document.schema.json"
   },
+  "files": ["dist", "cad-document.schema.json"],
   "scripts": {
     "build": "tsc -b"
   }
 }
-
