@@ -18,15 +18,18 @@ npm run check
 
 ## Current phase
 
-Phase 0 and Phase 1 only:
+Phase 0 through Phase 2:
 
 - specifications and frozen reference inventory;
 - package boundaries;
 - TypeScript/Vite/Vitest infrastructure;
 - Node-only Core probe;
-- dependency-boundary CI gate.
+- dependency-boundary CI gate;
+- versioned JSON Schema and deterministic migration/serialization;
+- stable-ID document/module/instance/symbol/port/net/junction model;
+- headless hierarchy, connectivity, semantic validation, and typed style resolution.
 
-Not implemented: CAD schema/model, commands, PixiJS renderer, Storybook/design system implementation, routing, layout, DRC, persistence, AI protocol behavior.
+Not implemented: commands/transactions/undo, PixiJS renderer, Storybook/design system implementation, routing, layout, DRC, project UI persistence, AI protocol behavior.
 
 ## Dependency direction
 
@@ -40,4 +43,3 @@ renderer-pixi -> core/geometry
 ai-protocol -> application/schema
 exporters -> core/geometry
 ```
-

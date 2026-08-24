@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import {
   CURRENT_FORMAT_VERSION, SchemaMigrationError, SchemaValidationError, createStableEntityId,
   deserializeCadDocument, migrateToCurrent, serializeCadDocument,
 } from '../../packages/schema/src/index';
 import type { CadDocumentV1 } from '../../packages/schema/src/index';
+import { createHierarchyDocument } from '../fixtures/core/hierarchy-document';
 
 const emptyDocument: CadDocumentV1 = {
   formatVersion: CURRENT_FORMAT_VERSION, id: 'doc_roundtrip', name: 'Round trip', topModuleId: 'mod_top',
@@ -20,6 +22,10 @@ describe('versioned CAD schema', () => {
     expect(Object.keys(schema.$defs ?? {})).toEqual(expect.arrayContaining([
       'module', 'port', 'symbol', 'instance', 'junction', 'net', 'constraint', 'annotation', 'styleOverride',
     ]));
+    const validate = new Ajv2020({ allErrors: true }).compile(schema);
+    expect(validate(emptyDocument), validate.errors?.map(({ instancePath, message }) => `${instancePath} ${message}`).join('\n')).toBe(true);
+    expect(validate(createHierarchyDocument()), validate.errors?.map(({ instancePath, message }) => `${instancePath} ${message}`).join('\n')).toBe(true);
+    expect(validate({ ...emptyDocument, formatVersion: 2 })).toBe(false);
   });
 
   it('serializes canonically and round-trips without identity loss', () => {
