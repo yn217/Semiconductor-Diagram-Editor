@@ -7,5 +7,6 @@ test-results/
 e2e-test-output.txt
 .DS_Store
 *.log
+cad-v2/storybook-static/
 .tmp_gui_reference/
 .tmp_wave.json5
