@@ -18,7 +18,7 @@ npm run check
 
 ## Current phase
 
-Phase 0 through Phase 2:
+Phase 0 through Phase 3:
 
 - specifications and frozen reference inventory;
 - package boundaries;
@@ -28,8 +28,13 @@ Phase 0 through Phase 2:
 - versioned JSON Schema and deterministic migration/serialization;
 - stable-ID document/module/instance/symbol/port/net/junction model;
 - headless hierarchy, connectivity, semantic validation, and typed style resolution.
+- Application-owned immutable document state;
+- Domain Command planning and structured rejection;
+- atomic transactions and batches;
+- Preview/Apply/Cancel and stale-preview protection;
+- deterministic Undo/Redo and Dirty-state restoration.
 
-Not implemented: commands/transactions/undo, PixiJS renderer, Storybook/design system implementation, routing, layout, DRC, project UI persistence, AI protocol behavior.
+Not implemented: pointer drag lifecycle, PixiJS renderer, Storybook/design system implementation, routing, layout, DRC, project UI persistence, AI protocol behavior.
 
 ## Dependency direction
 
