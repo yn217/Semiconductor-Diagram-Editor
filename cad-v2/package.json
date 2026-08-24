@@ -1,0 +1,31 @@
+{
+  "name": "@semiconductor-cad/v2-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "npm --workspace @cad-v2/web run dev",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "typecheck": "tsc -b && tsc -p apps/web/tsconfig.json",
+    "test": "vitest run",
+    "test:core": "vitest run tests/unit/core-node.test.ts",
+    "build": "npm run typecheck && npm --workspace @cad-v2/web run build",
+    "check": "npm run check:boundaries && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.5",
+    "@vitejs/plugin-react": "5.2.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.6",
+    "vitest": "4.1.11"
+  }
+}
+

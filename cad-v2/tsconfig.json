@@ -1,0 +1,45 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./packages/application"
+    },
+    {
+      "path": "./packages/geometry"
+    },
+    {
+      "path": "./packages/connectivity"
+    },
+    {
+      "path": "./packages/router"
+    },
+    {
+      "path": "./packages/layout"
+    },
+    {
+      "path": "./packages/drc"
+    },
+    {
+      "path": "./packages/renderer-pixi"
+    },
+    {
+      "path": "./packages/ui"
+    },
+    {
+      "path": "./packages/design-system"
+    },
+    {
+      "path": "./packages/ai-protocol"
+    },
+    {
+      "path": "./packages/exporters"
+    },
+    {
+      "path": "./packages/schema"
+    }
+  ]
+}
+
