@@ -18,7 +18,7 @@ npm run check
 
 ## Current phase
 
-Phase 0 through Phase 3:
+Phase 0 through Phase 3 complete; Phase 4 implementation pending human visual approval:
 
 - specifications and frozen reference inventory;
 - package boundaries;
@@ -33,8 +33,11 @@ Phase 0 through Phase 3:
 - atomic transactions and batches;
 - Preview/Apply/Cancel and stale-preview protection;
 - deterministic Undo/Redo and Dirty-state restoration.
+- explicit design tokens and shadcn-style owned source components;
+- Storybook component-state galleries and accessibility scans;
+- proposed review screenshots that are not approved Goldens.
 
-Not implemented: pointer drag lifecycle, PixiJS renderer, Storybook/design system implementation, routing, layout, DRC, project UI persistence, AI protocol behavior.
+Not implemented: approved visual Golden, full application composition, pointer drag lifecycle, PixiJS renderer, routing, layout, DRC, project UI persistence, AI protocol behavior.
 
 ## Dependency direction
 

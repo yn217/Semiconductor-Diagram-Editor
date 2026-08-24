@@ -1,0 +1,36 @@
+{
+  "status": "technical-pass-human-approval-pending",
+  "goldenCreatedOrUpdated": false,
+  "storybook": {
+    "stories": 5,
+    "build": "pass"
+  },
+  "designTokenContract": {
+    "tests": 3,
+    "pass": true
+  },
+  "accessibility": {
+    "toolbar-ribbon": 0,
+    "navigation-panels": 0,
+    "property-editor": 0,
+    "status-problems-tooltip": 0,
+    "dialog": 0
+  },
+  "browserInteractions": {
+    "tabs": "pass",
+    "toggle": "pass",
+    "select": "pass",
+    "splitterFocus": "pass",
+    "tooltipHover": "pass",
+    "dialogFocusAndClose": "pass",
+    "isolatedStoryConsoleErrors": 0
+  },
+  "screenshots": [
+    "proposed-toolbar-ribbon.png",
+    "proposed-navigation-panels.png",
+    "proposed-property-editor.png",
+    "proposed-status-problems.png",
+    "proposed-tooltip-hover.png",
+    "proposed-dialog.png"
+  ]
+}
