@@ -1,0 +1,33 @@
+name: CAD v2 Architecture Gate
+
+on:
+  push:
+    branches: [rebuild/cad-v2]
+    paths:
+      - 'cad-v2/**'
+      - 'docs/reimplementation/**'
+      - 'docs/reference/**'
+      - '.github/workflows/cad-v2-architecture.yml'
+  pull_request:
+    paths:
+      - 'cad-v2/**'
+      - 'docs/reimplementation/**'
+      - 'docs/reference/**'
+      - '.github/workflows/cad-v2-architecture.yml'
+
+jobs:
+  architecture:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cad-v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: cad-v2/package-lock.json
+      - run: npm ci
+      - run: npm run check
+
