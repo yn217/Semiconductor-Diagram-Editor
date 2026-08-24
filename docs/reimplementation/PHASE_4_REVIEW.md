@@ -47,6 +47,10 @@ No Golden was created or updated. Screenshots under `artifacts/cad-v2-phase4/` a
 
 ## Approval gate
 
-Status: **PENDING HUMAN VISUAL APPROVAL**.
+Status: **APPROVED BY USER ON 2026-08-24**.
 
-Phase 5 application composition and Pixi renderer work must not begin until the component baseline is approved or review feedback is incorporated.
+The approval applies to the component baseline at commit
+`6b45086421dc0a0da851204c94faedadd380f09d`. The proposed screenshots were not
+renamed, regenerated, or modified as part of approval. They remain review
+evidence; the source-owned tokens and Storybook stories are the approved
+production baseline.

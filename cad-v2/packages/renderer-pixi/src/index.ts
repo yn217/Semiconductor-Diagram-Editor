@@ -1,3 +1,16 @@
-/** Phase 1 package boundary marker. Domain behavior is intentionally deferred. */
-export const packageBoundary = '@cad-v2/renderer-pixi' as const;
-
+export { PixiCadRenderer } from './pixi-renderer';
+export type { PixiCadRendererOptions, RenderReconcileMetrics } from './pixi-renderer';
+export { CAD_SCENE_LAYER_ORDER, projectCadDocumentToScene } from './scene';
+export type {
+  CadDocumentV1,
+  CadScene,
+  CadSceneLayer,
+  CadSceneNode,
+  EntityId,
+  PointDto,
+  SceneCircleNode,
+  ScenePolylineNode,
+  SceneProjectionOptions,
+  SceneRectNode,
+  SceneTextNode,
+} from './scene';
