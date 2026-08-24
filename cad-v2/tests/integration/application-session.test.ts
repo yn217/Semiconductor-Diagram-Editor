@@ -28,6 +28,18 @@ describe('ApplicationSession command ownership', () => {
     }
   });
 
+  it('preserves unchanged entity identity through a local structural-sharing update', () => {
+    const session = new ApplicationSession(createHierarchyDocument());
+    const beforeDocument = session.state.document;
+    const beforeSink = beforeDocument.modules.mod_top?.symbols.sym_sink;
+    const beforeFrame = beforeDocument.modules.mod_top?.frame;
+    session.execute(new MoveSymbolCommand('cmd_move-local', 'mod_top', 'sym_source', { x: 205, y: 185 }));
+    expect(session.state.document.modules.mod_top?.symbols.sym_sink).toBe(beforeSink);
+    expect(session.state.document.modules.mod_top?.frame).toBe(beforeFrame);
+    session.undo();
+    expect(session.state.document).toBe(beforeDocument);
+  });
+
   it('undoes and redoes the exact semantic document and dirty baseline', () => {
     const session = new ApplicationSession(createHierarchyDocument());
     const before = saveCadDocument(session.state.document);
