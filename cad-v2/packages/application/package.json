@@ -13,6 +13,9 @@
   },
   "scripts": {
     "build": "tsc -b"
+  },
+  "dependencies": {
+    "@cad-v2/core": "*",
+    "@cad-v2/schema": "*"
   }
 }
-
